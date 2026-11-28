@@ -180,6 +180,8 @@ Without Nix, install CMake 3.28+, Ninja, GCC and SDL3's build dependencies, then
 M = mic (shout), N = blow, C = close the lid. F1 or Esc opens the menu. F5/F8 save/load a state, F9 continues.
 Tab/F2 switch screens, F11 fullscreen, \` (hold) fast-forward. Gamepads work too.
 
+**Gamepad (PC):** Start taps the game's Menu button (on the touch screen), Select + Start opens the menu, L3 swaps the screen shown, R3 blows into the microphone. In the menu: D-pad, A to choose, B to close, L / R for the settings' categories (Display, Graphics, Game, Dev), Select for the next page.
+
 **Android:** touch is the stylus. The small buttons are the menu (≡), TOP (top screen), ⟳ (portrait), MAP (the minimap), MIC, BLOW and
 LID.
 The menu has the renderer, save states and "Move and resize controls".
