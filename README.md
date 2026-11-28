@@ -247,6 +247,8 @@ M (hold) = blow into the microphone, C (hold) = close the lid. F1 or Esc opens t
 Tab/F2 switch screens, F3 sharp/smooth, F4 FPS counter, F11 fullscreen, F12 screenshot, \` (hold) fast-forward.
 Gamepads work too (the menu can make the left stick an analog stick).
 
+**Gamepad (PC):** Start taps the game's Menu button (on the touch screen), Select + Start opens the menu, L3 swaps the screen shown, R3 blows into the microphone. In the menu: D-pad, A to choose, B to close, L / R for the settings' categories (Display, Graphics, Game, Dev), Select for the next page.
+
 **Android:** touch is the stylus. The small buttons are the menu (≡), TOP (the top screen), ⟳ (portrait), MAP (the
 minimap), MIC, BLOW and LID. The menu has the renderer, widescreen, HD text, save states, the analog stick and
 "Move and resize controls".

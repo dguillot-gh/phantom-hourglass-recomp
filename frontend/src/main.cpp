@@ -129,6 +129,9 @@ constexpr int kSlots = 12;  // save state slots
 constexpr int kWideExtra = 43;  // widescreen (a test): 256 + 2 x 43 = 342 pixels across 192, about 16:9
 constexpr int kUltraWideExtra = 96;  // 256 + 2 x 96 = 448 pixels across 192, 21:9
 constexpr int kWide1610Extra = 26;  // 256 + 2 x 26 = 308 pixels across 192, 16:10 (Steam Deck, tablets)
+// Spirit Tracks's Menu button on the touch screen (DS pixels, the HUD's bottom band, at the right): a gamepad's
+// Start taps it, since the game opens its menu only by touch (issue #24).
+constexpr int kMenuButtonX = 236, kMenuButtonY = 182;
 constexpr int kResumeSlot = 99;  // the state written at quit, for Continue (resume.*)
 constexpr uint64_t kResumeStaleFrames = 1800;  // a cartridge save after this much play makes the resume state old
 
@@ -439,6 +442,7 @@ struct Shared {
     bool menu_open = false;
     int menu_selected = 0;
     int menu_page = 0;
+    int menu_category = 0;
     bool video_dirty = false;
     std::atomic<bool> gpu_failed{false};  // the GPU renderer could not start
     std::atomic<bool> compute_failed{false};  // the compute renderer was asked for and cannot run (the OpenGL one does)
@@ -725,13 +729,14 @@ private:
     void draw(const ntr::Frame& frame, bool count_game_frame = true) {
         Settings view;
         bool menu_open, video_dirty;
-        int selected, page;
+        int selected, page, category = 0;
         {
             std::lock_guard<std::mutex> lock(s_.view_mutex);
             view = s_.view;
             menu_open = s_.menu_open;
             selected = s_.menu_selected;
             page = s_.menu_page;
+            category = s_.menu_category;
             (void)selected, (void)page;
             video_dirty = s_.video_dirty;
             s_.video_dirty = false;
@@ -899,6 +904,7 @@ private:
             st::Menu menu;
             menu.open = true;
             menu.page = page;
+            menu.category = category;
             menu.selected = selected;
             st::MenuState ms{view.layout, view.gpu, view.scale, view.smooth, view.fps, view.fullscreen, s_.gpu_failed.load(),
                              view.slot, times_};
@@ -1704,6 +1710,7 @@ int main(int argc, char** argv) {
         shared.menu_open = menu.open;
         shared.menu_selected = menu.selected;
         shared.menu_page = menu.page;
+        shared.menu_category = menu.category;
         menu_open = menu.open;
 #endif
         if (video) shared.video_dirty = true;
@@ -1792,6 +1799,7 @@ int main(int argc, char** argv) {
     // The finger on the touch screen (phones, touch PCs): the first one down is the stylus.
     SDL_FingerID finger = 0;
     bool finger_down = false;
+    int menu_tap = 0;  // a gamepad's Start: main-loop turns left of a tap on the game's Menu button
     float finger_x = 0, finger_y = 0;  // window pixels
     std::vector<uint32_t> pixels(size_t(kW) * kH * 2);
     while (!shared.game_done) {
@@ -1832,7 +1840,51 @@ int main(int argc, char** argv) {
                 case SDL_EVENT_GAMEPAD_REMOVED:
                     if (pad && SDL_GetGamepadID(pad) == e.gdevice.which) SDL_CloseGamepad(pad), pad = nullptr;
                     break;
-                case SDL_EVENT_GAMEPAD_BUTTON_DOWN: shared.pressed |= pad_button_bit(e.gbutton.button); break;
+                case SDL_EVENT_GAMEPAD_BUTTON_DOWN: {
+                    const int b = e.gbutton.button;
+#ifndef __ANDROID__
+                    // Select + Start, either one first: opens or closes this menu (issue #24).
+                    const bool combo = pad && ((b == SDL_GAMEPAD_BUTTON_START && SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_BACK)) ||
+                                               (b == SDL_GAMEPAD_BUTTON_BACK && SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_START)));
+                    if (combo && !testing) {
+                        menu.open = !menu.open;
+                        publish(false);
+                        break;
+                    }
+                    if (menu.open) {  // the gamepad drives the menu as the keyboard does
+                        SDL_Scancode k = SDL_SCANCODE_UNKNOWN;
+                        switch (b) {
+                            case SDL_GAMEPAD_BUTTON_DPAD_UP: k = SDL_SCANCODE_UP; break;
+                            case SDL_GAMEPAD_BUTTON_DPAD_DOWN: k = SDL_SCANCODE_DOWN; break;
+                            case SDL_GAMEPAD_BUTTON_DPAD_LEFT: k = SDL_SCANCODE_LEFT; break;
+                            case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: k = SDL_SCANCODE_RIGHT; break;
+                            case SDL_GAMEPAD_BUTTON_EAST: k = SDL_SCANCODE_RETURN; break;    // A (by position)
+                            case SDL_GAMEPAD_BUTTON_SOUTH:                                   // B
+                            case SDL_GAMEPAD_BUTTON_START: k = SDL_SCANCODE_ESCAPE; break;
+                            case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: k = SDL_SCANCODE_PAGEUP; break;    // category
+                            case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: k = SDL_SCANCODE_PAGEDOWN; break;
+                            case SDL_GAMEPAD_BUTTON_BACK: k = SDL_SCANCODE_TAB; break;       // next page
+                            case SDL_GAMEPAD_BUTTON_NORTH: k = SDL_SCANCODE_S; break;        // save states: save
+                            case SDL_GAMEPAD_BUTTON_WEST: k = SDL_SCANCODE_L; break;         // ...load
+                            default: break;
+                        }
+                        if (k != SDL_SCANCODE_UNKNOWN) {
+                            st::MenuState ms = menu_state();
+                            menu_done(ms, menu.key(k, ms));
+                        }
+                        break;
+                    }
+                    if (b == SDL_GAMEPAD_BUTTON_LEFT_STICK && !testing) {  // L3: swap the screen shown (issue #28)
+                        settings.layout = settings.layout == Layout::Top ? Layout::Bottom : Layout::Top;
+                        publish(false);
+                        break;
+                    }
+                    // Start: also a tap on the game's Menu button, which is on the touch screen (issue #24).
+                    if (b == SDL_GAMEPAD_BUTTON_START && !testing) menu_tap = 6;
+#endif
+                    shared.pressed |= pad_button_bit(b);
+                    break;
+                }
 #ifndef __ANDROID__
                 case SDL_EVENT_MOUSE_BUTTON_DOWN:
                     if (testing) break;  // (a test run's input is its script's alone)
@@ -1888,7 +1940,7 @@ int main(int argc, char** argv) {
 
         // Buttons held (the keyboard's only while the menu is closed), fast-forward on the ` key.
         const bool* keys = SDL_GetKeyboardState(nullptr);
-        shared.held = (menu_open ? 0u : keyboard_buttons()) | gamepad_buttons(pad, settings.stick) | st::pad::held.load();
+        shared.held = (menu_open ? 0u : keyboard_buttons() | gamepad_buttons(pad, settings.stick)) | st::pad::held.load();
         // The analog stick: the gamepad's left stick or the phone's on-screen one, whichever is pushed farther.
         if (const int want = st::pad::stick_mode.exchange(-1); want >= 0) settings.stick = want != 0;
         shared.stick_on = settings.stick && !menu_open;
@@ -1973,6 +2025,12 @@ int main(int argc, char** argv) {
             st::to_ds(views.bottom, wide_layer != 0 ? wide_extra : 0, mx, my, tx, ty, hud.data(), hud_count);
             shared.touch_x = tx;
             shared.touch_y = ty;
+        }
+        if (menu_tap > 0 && !menu_open) {  // a gamepad's Start: the stylus on the game's Menu button for a moment
+            menu_tap--;
+            touching = true;
+            shared.touch_x = kMenuButtonX;
+            shared.touch_y = kMenuButtonY;
         }
         shared.touching = touching;
 
