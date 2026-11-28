@@ -1087,6 +1087,14 @@ void error_box(const std::string& text, SDL_Window* window = nullptr) {
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, kTitle, text.c_str(), window);
 }
 
+#ifndef __ANDROID__
+// The renderer chosen, in short, for a bug report ("GPU 4x").
+std::string renderer_text(const Settings& s) {
+    const char* const renderers[] = {"Software", "GPU", "Compute"};
+    return std::string(renderers[!s.gpu ? 0 : s.compute ? 2 : 1]) + " " + std::to_string(s.gpu ? s.scale : 1) + "x";
+}
+#endif
+
 #ifdef PH_PC_SETUP
 // ---- first-run setup (PC): the player's ROM → ph_game.dll in the data folder, built here (game_builder.cpp) ----
 
@@ -1259,6 +1267,24 @@ bool supported_rom(const fs::path& path, std::string& why) {
     return false;
 }
 
+// "Report a bug" in the launcher (before the game starts): the ROM kept, if there is one, and the settings.
+void launcher_bug_report(const fs::path& data_dir, const fs::path& rom, const Settings& s) {
+    ph::BugReportInfo info{data_dir, "none", "(no ROM yet)", "-", renderer_text(s)};
+    if (!rom.empty()) {
+        const std::vector<uint8_t> bytes = read_file(rom);
+        const ntr::Sha1Digest digest = ntr::sha1(bytes);
+        const ntr::KnownRom* k = ntr::find_known_rom(digest);
+        info.rom_sha1 = ntr::to_hex(digest);
+        info.rom_code = k ? k->game_code
+                          : bytes.size() >= 16 ? std::string(reinterpret_cast<const char*>(&bytes[12]), 4) : "?";
+        info.rom_release = k ? k->description : "(not a known dump)";
+    }
+    std::string error;
+    const fs::path report = ph::write_bug_report(info, error);
+    if (!report.empty()) ph::open_bug_report(report, info, error);
+    if (!error.empty()) error_box(error);
+}
+
 std::string mib(uintmax_t bytes) { return std::to_string((bytes + (1u << 19)) >> 20) + " MB"; }
 
 std::string u8_string(const fs::path& p) {
@@ -1352,6 +1378,7 @@ int run_launcher(const fs::path& data_dir, fs::path& rom_path, const fs::path& m
                 if (!SDL_OpenURL(url.c_str())) error_box("Cannot open " + url + ": " + SDL_GetError());
                 break;
             }
+            case ph::launcher::Action::ReportBug: launcher_bug_report(data_dir, rom, s); break;
             case ph::launcher::Action::Changed: {
                 const int c = v.options[size_t(win.changed_option)].chosen;
                 switch (win.changed_option) {
@@ -1730,10 +1757,8 @@ int main(int argc, char** argv) {
             // The report file in the data folder, then the folder and GitHub's new-issue page (the browser over a
             // windowed game).
             if (!testing) save_settings(settings_path, settings);
-            const char* const renderers[] = {"Software", "GPU", "Compute"};
             ph::BugReportInfo info{data_dir, known->game_code, known->description, ntr::to_hex(rom_digest),
-                                   std::string(renderers[!settings.gpu ? 0 : settings.compute ? 2 : 1]) + " " +
-                                       std::to_string(settings.gpu ? settings.scale : 1) + "x"};
+                                   renderer_text(settings)};
             std::string report_error;
             const fs::path report = ph::write_bug_report(info, report_error);
             if (!report.empty()) {

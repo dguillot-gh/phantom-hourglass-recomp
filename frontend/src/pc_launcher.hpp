@@ -1,7 +1,7 @@
 // The PC launcher: a window shown before the game starts (PC builds that build the game from the player's ROM,
 // PH_PC_SETUP), laid out like the OpenGOAL launcher: a header with the version, an icon rail (the game, settings,
 // quit), the game's page (a drawn background, the title, PLAY / CONTINUE) and a settings page with two tabs (Display:
-// the main settings; Game files: Change ROM, Rebuild game, Open data folder). Mouse, keyboard (arrows, Enter, Esc) and
+// the main settings; Game files: Change ROM, Rebuild game, Open data folder, Report a bug). Mouse, keyboard (arrows, Enter, Esc) and
 // gamepad (D-pad, A, B, shoulder buttons). Text: the embedded Inter font (stb_truetype).
 // It only shows what main.cpp gives it (View) and says what was chosen (Action); main.cpp does the work.
 #pragma once
@@ -16,7 +16,7 @@
 
 namespace ph::launcher {
 
-enum class Action { None, Play, Continue, ChangeRom, Rebuild, OpenFolder, Quit, Changed };
+enum class Action { None, Play, Continue, ChangeRom, Rebuild, OpenFolder, ReportBug, Quit, Changed };
 
 // A setting: its label and a line of choices (a disabled choice is greyed out and cannot be chosen).
 struct Option {
