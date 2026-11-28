@@ -1314,10 +1314,12 @@ int run_launcher(const fs::path& data_dir, fs::path& rom_path, const fs::path& m
             {"Screen", {"Touch", "Top", "Both"}, int(s.layout), {true, true, true}},
             {"Renderer", {"Software", "GPU", "Compute"}, !s.gpu ? 0 : s.compute ? 2 : 1, {true, true, true}},
             {"Resolution", {"2x", "4x", "6x", "8x"}, res, {s.gpu, s.gpu, s.gpu, s.gpu}},
-            {"3D textures", {"Pixels", "Smooth", "Sharp"}, gl ? s.textures : 0, {true, gl, gl}},
+            {"3D textures", {"Pixels", "Smooth", "Sharp", "xBR"}, gl ? s.textures : 0, {true, gl, gl, gl}},
             {"Widescreen", {"4:3", "16:9", "21:9"}, s.gpu && s.wide ? s.wide_mode : 0, {true, s.gpu, s.gpu}},
             {"Fullscreen", {"Off", "On"}, s.fullscreen ? 1 : 0, {true, true}},
             {"HD text", {"Off", "On"}, s.hd_text ? 1 : 0, {true, true}},
+            // Developer option, for testing only (gameplay bugs may happen; not saved): no 60 fps limit, no sound.
+            {"Developer (testing only)", {"60 fps", "Unpaced"}, ph::pad::unpaced.load() ? 1 : 0, {true, true}},
         };
         switch (win.run(v)) {
             case ph::launcher::Action::Quit: return 0;
@@ -1359,6 +1361,7 @@ int run_launcher(const fs::path& data_dir, fs::path& rom_path, const fs::path& m
                         break;
                     case 5: s.fullscreen = c == 1; break;
                     case 6: s.hd_text = c == 1; break;
+                    case 7: ph::pad::unpaced = c == 1; break;  // (not saved: the next start is paced)
                     default: break;
                 }
                 save_settings(settings_path, s);
