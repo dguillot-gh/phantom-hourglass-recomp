@@ -10,5 +10,7 @@ Each component keeps its own licence.
 
 `compat/` holds small build shims for compiling the melonDS core with clang-cl/MSVC (from FFCCEOT-Recomp).
 
-Developer-only, not in the build: the [zeldaret/ph](https://github.com/zeldaret/ph) decomp's dsd configuration is the
-source of `frontend/config/bkie/functions.txt` (addresses, sizes and names only), imported with `tools/import_dsd.py`.
+Developer-only, not in the build: the [zeldaret/st](https://github.com/zeldaret/st) decomp's dsd configuration is the
+source of `frontend/config/bk*/functions.txt` (addresses, sizes and names only), imported with `tools/import_dsd.py`.
+The names were last brought up to date from zeldaret/st commit 00c6fc7 (2026-11-27): names only, every address, size
+and mode unchanged.
