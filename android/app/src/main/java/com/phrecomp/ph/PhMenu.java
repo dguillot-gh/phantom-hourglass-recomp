@@ -222,6 +222,7 @@ final class PhMenu {
         final File achFile = new File(activity.getFilesDir(), "saves/achievements.txt");
         row(list, "Achievements (" + PhAchievementsUi.summaryText(achFile, true) + ")", () ->
                 PhAchievementsUi.showDialog(activity, achFile, true, this::refresh));
+        row(list, "Report a bug", () -> BugReport.share(activity));
         row(list, "Quit the game", () -> {
             close();
             activity.onBackPressed();
