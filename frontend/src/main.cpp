@@ -48,6 +48,7 @@
 #include "achievements.hpp"
 #include "game_module.hpp"
 #include "layout.hpp"
+#include "log_file.hpp"
 #include "ntr/rom.hpp"
 #include "ntr/runtime.hpp"
 #include "pad_input.hpp"
@@ -66,6 +67,7 @@
 #include "png.hpp"
 #include "gl_present.hpp"
 #ifndef __ANDROID__
+#include "bug_report.hpp"
 #include "menu.hpp"
 #ifdef PH_PC_SETUP
 #include <thread>
@@ -973,6 +975,7 @@ int SDLCALL game_thread(void* p) {
     const bool have_gl = gl.init(a->window, error);
     if (have_gl) {
         std::fprintf(stderr, "video: OpenGL %s%s\n", gl.version().c_str(), gl.gpu_ok() ? "" : " (no GPU renderer)");
+        ph::log::set_gpu("OpenGL " + gl.version() + (gl.gpu_ok() ? "" : " (no GPU renderer)"));
         a->host->set_gl(&gl);
         if (!gl.gpu_ok()) a->options.video = ntr::VideoSettings{}, a->shared->gpu_failed = true;
         a->shared->gl_display = 1;
@@ -980,6 +983,7 @@ int SDLCALL game_thread(void* p) {
 #ifdef __ANDROID__
         // The main thread draws the software renderer's frames with SDL's renderer instead.
         std::fprintf(stderr, "video: %s: the phone's fallback display, software renderer\n", error.c_str());
+        ph::log::set_gpu("no OpenGL ES 3: " + error);
         a->options.video = ntr::VideoSettings{};
         a->shared->gpu_failed = true;
         a->shared->gl_display = -1;
@@ -1439,6 +1443,11 @@ int main(int argc, char** argv) {
             SDL_free(pref);
         }
     }
+    // Everything printed from here on also goes to <data>/log.txt (log_file.hpp), for bug reports.
+    if (!testing) {
+        ph::log::start(data_dir);
+        std::fprintf(stderr, "%s, %s\n", kTitle, SDL_GetPlatform());
+    }
 #ifdef __ANDROID__
     // A shell APK (built with -PphShell) carries no game: the game is built on the phone from the player's ROM into
     // game/libph_game.so in the app's files (LauncherActivity + GameBuilder), so a change to the program needs only the
@@ -1491,7 +1500,8 @@ int main(int argc, char** argv) {
     // ---- the ROM and the recompiled game ----
     std::vector<uint8_t> rom = read_file(rom_path);
     if (rom.empty()) return error_box("Cannot read the game ROM: " + rom_path.string()), 1;
-    const ntr::KnownRom* known = ntr::find_known_rom(ntr::sha1(rom));
+    const ntr::Sha1Digest rom_digest = ntr::sha1(rom);
+    const ntr::KnownRom* known = ntr::find_known_rom(rom_digest);
     if (!known || !known->supported || !ph::select_release(known->game_code))
         return error_box(rom_path.string() + " is not a supported Phantom Hourglass dump (USA or Europe, clean or patched)."), 1;
     if (save_path.empty()) {
@@ -1715,6 +1725,24 @@ int main(int argc, char** argv) {
         if (r == ph::MenuResult::ResetAchievements) {
             shared.achievements.reset_all();
             shared.say("Achievements reset");
+        }
+        if (r == ph::MenuResult::ReportBug) {
+            // The report file in the data folder, then the folder and GitHub's new-issue page (the browser over a
+            // windowed game).
+            if (!testing) save_settings(settings_path, settings);
+            const char* const renderers[] = {"Software", "GPU", "Compute"};
+            ph::BugReportInfo info{data_dir, known->game_code, known->description, ntr::to_hex(rom_digest),
+                                   std::string(renderers[!settings.gpu ? 0 : settings.compute ? 2 : 1]) + " " +
+                                       std::to_string(settings.gpu ? settings.scale : 1) + "x"};
+            std::string report_error;
+            const fs::path report = ph::write_bug_report(info, report_error);
+            if (!report.empty()) {
+                if (settings.fullscreen) set_fullscreen(false);
+                menu.open = false;
+                ph::open_bug_report(report, info, report_error);
+            }
+            if (!report_error.empty()) error_box(report_error, window);
+            else shared.say("Bug report saved: attach " + report.filename().string() + " to the GitHub page", 8000);
         }
         publish(video);
     };
