@@ -14,7 +14,7 @@ constexpr uint32_t kShade = 0x55000000, kPanel = 0xF0181820, kRow = 0xFF2A2A34, 
                    kEmpty = 0xFF121218;
 
 enum RowId { kScreen, kRenderer, kResolution, kTextures, kFixes, kPicture, kHdText, kSize, kWide, kFps, kFullscreen, kStick, kLanguage,
-             kContinue, kQuit,
+             kDev, kContinue, kQuit,
              kRowCount };
 constexpr int kScales[] = {2, 4, 6, 8};
 constexpr int kWideModes[] = {0, 3, 1, 2};  // the Widescreen row: 4:3 (off), 16:10, 16:9, 21:9
@@ -80,6 +80,8 @@ Menu::Geometry Menu::geometry(const MenuState& s, float win_w, float win_h, floa
         else
             r[kLanguage] = {"Language (restart)", {"Auto", "EN", "FR", "ES"}, chosen, {true, true, true, true}, {}, {}};
     }
+    // Developer options, for testing only (the hint line below says so): no 60 fps limit, as --unpaced.
+    r[kDev] = {"Developer (testing only)", {"60 fps", "Unpaced"}, s.unpaced ? 1 : 0, {true, true}, {}, {}};
     r[kContinue] = {"", {s.resume_time.empty() ? std::string("Continue: nothing yet") : "Continue from " + s.resume_time},
                     -1, {!s.resume_time.empty()}, {}, {}};
     r[kQuit] = {"", {"Quit the game"}, -1, {true}, {}, {}};
@@ -154,6 +156,7 @@ MenuResult Menu::choose(int row, int choice, MenuState& s) {
         case kFullscreen: s.fullscreen = choice == 1; break;
         case kStick: s.stick = choice == 1; break;
         case kLanguage: s.language = (s.europe ? kEurLanguages : kUsaLanguages)[choice]; break;
+        case kDev: s.unpaced = choice == 1; break;
         case kContinue: return s.resume_time.empty() ? MenuResult::None : MenuResult::Continue;
         case kQuit: return MenuResult::Quit;
         default: return MenuResult::None;
@@ -297,7 +300,9 @@ void Menu::draw_panel(GlPresenter& gl, const MenuState& s, float win_w, float wi
         for (size_t c = 0; c < row.chips.size(); c++)
             chip(gl, row.chips[c], row.choices[c], int(c) == row.chosen, row.enabled[c], text, ui);
     }
-    const char* hint = s.gpu_failed ? "The GPU renderer could not start: software only."
+    const char* hint = s.unpaced ? "Unpaced (testing only): no frame limit, no sound; gameplay bugs may happen."
+                     : selected == kDev ? "Developer options are for testing only: gameplay bugs may happen."
+                     : s.gpu_failed ? "The GPU renderer could not start: software only."
                                     : "F1 or Esc: close. Arrows: choose. Tab: page.";
     gl.text(p.x + pad, win_h - pad - small, small, hint, kHint);
 }

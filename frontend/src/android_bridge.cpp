@@ -89,6 +89,10 @@ extern "C" JNIEXPORT void JNICALL Java_com_strecomp_st_StInput_nativeSetFpsCorne
     st::pad::fps_corner.store(int(corner) & 3);
 }
 
+extern "C" JNIEXPORT void JNICALL Java_com_strecomp_st_StInput_nativeSetUnpaced(JNIEnv*, jclass, jboolean on) {
+    st::pad::unpaced.store(on != JNI_FALSE);
+}
+
 extern "C" JNIEXPORT void JNICALL Java_com_strecomp_st_StInput_nativeSetStretch(JNIEnv*, jclass, jboolean on) {
     st::pad::stretch.store(on != JNI_FALSE ? 1 : 0);
 }

@@ -52,6 +52,11 @@ public final class StInput {
     /** The picture stretched over the whole screen (on), or at the DS's shape with bars beside it (off). */
     public static native void nativeSetStretch(boolean on);
 
+    /** Developer option, for testing only: the game runs as fast as it can (no 60 fps limit) and without sound.
+     *  Not saved: every start of the app is paced again (unpacedOn mirrors it for the menu). */
+    public static native void nativeSetUnpaced(boolean on);
+    static boolean unpacedOn;
+
     /** Save states: save to slot 1-12 (at the next moment the game allows, within a frame or two), or load one. The
      *  files are files/states/slot-NN.state, .png (both screens) and .txt (when). */
     public static native void nativeSaveState(int slot);
