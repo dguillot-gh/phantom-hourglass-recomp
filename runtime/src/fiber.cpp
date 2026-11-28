@@ -46,15 +46,53 @@ void fiber_destroy(Fiber* f) {
 
 }  // namespace ntr
 
-#elif defined(__ANDROID__) && defined(__aarch64__)
-// Android's C library has no makecontext/swapcontext: a small context switch of our own. A suspended fiber's stack
-// holds its callee-saved registers (AAPCS64: x19-x30, d8-d15); its stack pointer is all a Fiber keeps.
+#elif (defined(__ANDROID__) || defined(__APPLE__)) && defined(__aarch64__)
+// Android and macOS (Apple Silicon) have no working makecontext/swapcontext: use our own ARM64 context switch.
 #include <cstdint>
 
 extern "C" void ntr_fiber_swap(void** save_sp, void* new_sp);
 extern "C" void ntr_fiber_start();
 extern "C" void ntr_fiber_run(void* fiber);
 
+#ifdef __APPLE__
+__asm__(
+    ".text\n"
+    ".p2align 2\n"
+    ".global _ntr_fiber_swap\n"
+    "_ntr_fiber_swap:\n"
+    "  sub sp, sp, #160\n"
+    "  stp x19, x20, [sp, #0]\n"
+    "  stp x21, x22, [sp, #16]\n"
+    "  stp x23, x24, [sp, #32]\n"
+    "  stp x25, x26, [sp, #48]\n"
+    "  stp x27, x28, [sp, #64]\n"
+    "  stp x29, x30, [sp, #80]\n"
+    "  stp d8, d9, [sp, #96]\n"
+    "  stp d10, d11, [sp, #112]\n"
+    "  stp d12, d13, [sp, #128]\n"
+    "  stp d14, d15, [sp, #144]\n"
+    "  mov x2, sp\n"
+    "  str x2, [x0]\n"
+    "  mov sp, x1\n"
+    "  ldp x19, x20, [sp, #0]\n"
+    "  ldp x21, x22, [sp, #16]\n"
+    "  ldp x23, x24, [sp, #32]\n"
+    "  ldp x25, x26, [sp, #48]\n"
+    "  ldp x27, x28, [sp, #64]\n"
+    "  ldp x29, x30, [sp, #80]\n"
+    "  ldp d8, d9, [sp, #96]\n"
+    "  ldp d10, d11, [sp, #112]\n"
+    "  ldp d12, d13, [sp, #128]\n"
+    "  ldp d14, d15, [sp, #144]\n"
+    "  add sp, sp, #160\n"
+    "  ret\n"
+    ".p2align 2\n"
+    ".global _ntr_fiber_start\n"
+    "_ntr_fiber_start:\n"
+    "  mov x0, x19\n"
+    "  bl _ntr_fiber_run\n"
+    "  brk #0\n");
+#else
 __asm__(
     ".text\n"
     ".global ntr_fiber_swap\n"
@@ -95,6 +133,7 @@ __asm__(
     "  bl ntr_fiber_run\n"
     "  brk #0\n"
     ".size ntr_fiber_start, .-ntr_fiber_start\n");
+#endif
 
 namespace ntr {
 
