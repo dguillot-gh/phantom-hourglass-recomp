@@ -91,6 +91,9 @@ final class PhMenu {
     }
 
     // ---- contents ---------------------------------------------------------------------------------------------------
+    private static final String[] TABS = {"Display", "Graphics", "Controls", "States", "Game"};
+    private int tab = 0;  // the part of the menu shown (TABS)
+
     private void build(LinearLayout list) {
         final LinearLayout head = new LinearLayout(activity);
         head.setGravity(Gravity.CENTER_VERTICAL);
@@ -106,172 +109,184 @@ final class PhMenu {
         head.addView(x);
         list.addView(head);
 
-        section(list, "Screen");
-        chips(list, new String[] {"Touch screen", "Top screen", "Both"}, pad.screen(), i -> {
-            pad.setScreen(i);
+        // Tabs, one part of the menu at a time (it had grown into one long list).
+        chips(list, TABS, tab, i -> {
+            if (i == tab) return;
+            tab = i;
             refresh();
+            scroll.post(() -> scroll.scrollTo(0, 0));
         }, null);
-        toggle(list, "Portrait", "Hold the phone upright: both screens stacked, like a DS held open, the controls "
-                + "under them (also the ⟳ button).", activity.portrait(), on -> {
-                    close();
-                    activity.setPortrait(on);
-                });
 
-        section(list, "Display");
-        list.addView(label("Picture", "Sharp keeps the DS's pixels crisp; smooth softens them when they are scaled up."));
-        final boolean smooth = prefs.getBoolean("smooth", false);
-        chips(list, new String[] {"Sharp", "Smooth"}, smooth ? 1 : 0, i -> {
-            prefs.edit().putBoolean("smooth", i == 1).apply();
-            PhInput.nativeSetSmooth(i == 1);
-            refresh();
-        }, null);
-        toggle(list, "HD text", "Renders dialogue text with a smooth vector font at screen resolution.",
-                prefs.getBoolean("hd_text", false), on -> {
-                    prefs.edit().putBoolean("hd_text", on).apply();
-                    PhInput.nativeSetHdText(on);
-                });
-        list.addView(label("Picture size", "Fit keeps the DS's shape; Stretch fills the whole screen (the controls sit "
-                + "over the picture)."));
-        chips(list, new String[] {"Fit", "Stretch"}, prefs.getBoolean("stretch", false) ? 1 : 0, i -> {
-            prefs.edit().putBoolean("stretch", i == 1).apply();
-            PhInput.nativeSetStretch(i == 1);
-            refresh();
-        }, null);
-        toggle(list, "FPS counter", "The game's frames per second. Drag it anywhere on the screen.",
-                prefs.getBoolean("fps", false), on -> {
-                    prefs.edit().putBoolean("fps", on).apply();
-                    activity.setFpsShown(on);
-                });
-        // Software, OpenGL (melonDS's OpenGL renderer: much faster on weak phones such as the LG V30, but its 3D can
-        // flicker in some scenes) or Compute (accurate). If a driver's compute feature is missing, the runtime falls
-        // back to OpenGL automatically; if graphics cannot start at all, it falls back to software.
-        final boolean graphicsFailed = PhInput.nativeGpuFailed();
-        final boolean computeFailed = !graphicsFailed && PhInput.nativeComputeFailed();
-        final boolean hardware = prefs.getBoolean("gpu", true) && !graphicsFailed;
-        final boolean software = !hardware;
-        final boolean opengl = hardware && (computeFailed || !prefs.getBoolean("compute", true));
-        final int scale = Math.min(4, prefs.getInt("scale", 2));
-        list.addView(label("Renderer", graphicsFailed
-                ? "Hardware rendering could not start; the DS software renderer is active."
-                : computeFailed
-                    ? "Compute is unavailable on this phone; the standard GPU renderer is drawing the game."
-                    : "Compute draws the game at higher resolution with accurate 3D. OpenGL is much faster on older "
-                        + "phones, but some 3D can flicker. Software uses the DS's native picture."));
-        final int current = software ? 0 : opengl ? 1 : 2;
-        chips(list, new String[] {"Software", "OpenGL", "Compute"}, current, i -> {
-            if (i == current) return;
-            final boolean useHardware = i > 0;
-            final boolean useCompute = i == 2;
-            final int newScale = Math.min(4, prefs.getInt("scale", 2));
-            prefs.edit().putBoolean("gpu", useHardware).putBoolean("compute", useCompute)
-                    .putInt("scale", newScale).apply();
-            if (useHardware) {
-                // A GPU renderer made in a running game can fail on some drivers (LG V30, Adreno 540: "Output oFlags
-                // location ... exceeds max allowed" at link, 2026-11-03), and the game then falls back to software
-                // for the rest of the run. At launch it starts fine: continue from here in a fresh game.
-                close();
-                activity.restartWithResume();
-                return;
-            }
-            PhInput.nativeSetCompute(false);
-            PhInput.nativeSetVideo(false, 1);
-            PhInput.nativeSetWide(0);
-            pad.setWide(0);
-            refresh();
-        }, new boolean[] {true, true, true});  // (each GPU choice restarts, so a failed start this run is no reason to grey it)
-        list.addView(label("Internal resolution", hardware ? "Higher resolution; up to 4× on Android."
-                : "Software runs at the DS's native resolution."));
-        // (Compute is capped at 4× on Android.)
-        final int[] scales = {1, 2, 4};
-        int chosen = 0;
-        for (int i = 1; i < scales.length; i++) if (hardware && scales[i] == scale) chosen = i;
-        chips(list, new String[] {"1×", "2×", "4×"}, chosen, i -> {
-            if (i == 0) return;
-            prefs.edit().putInt("scale", scales[i]).apply();
-            PhInput.nativeSetVideo(true, scales[i]);
-            refresh();
-        }, new boolean[] {software, hardware, hardware});
-        if (opengl) {
-            list.addView(label("3D textures", (computeFailed ? "Compute is unavailable, so the standard GPU renderer is active. "
-                    : "") + "Pixels keeps the DS's blocky texels; Smooth blends them; Sharp keeps them crisp with soft edges between; xBR redraws their edges as smooth lines, "
-                    + "like an emulator's xBRZ (more work for the GPU)."));
-            final int textures = Math.max(0, Math.min(3, prefs.getInt("textures", 0)));
-            chips(list, new String[] {"Pixels", "Smooth", "Sharp", "xBR"}, textures, i -> {
-                prefs.edit().putInt("textures", i).apply();
-                PhInput.nativeSetTextures(i);
+        if (tab == 0) {
+            section(list, "Screen");
+            chips(list, new String[] {"Touch screen", "Top screen", "Both"}, pad.screen(), i -> {
+                pad.setScreen(i);
                 refresh();
-            }, new boolean[] {true, true, true, true});
-        }
+            }, null);
+            toggle(list, "Portrait", "Hold the phone upright: both screens stacked, like a DS held open, the controls "
+                    + "under them (also the ⟳ button).", activity.portrait(), on -> {
+                        close();
+                        activity.setPortrait(on);
+                    });
 
-        states(list);
-
-        section(list, "Game");
-        list.addView(label("Language", "Takes effect next time you start from the title screen (not Continue)."));
-        final boolean eur = LauncherLook.isEuropeRom(activity.getFilesDir());
-        final String[] langValues = eur ? new String[] {"auto", "en", "fr", "de", "it", "es"}
-                                        : new String[] {"auto", "en", "fr", "es"};
-        final String[] langChips = eur ? new String[] {"Auto", "EN", "FR", "DE", "IT", "ES"}
-                                       : new String[] {"Auto", "EN", "FR", "ES"};
-        final String langNow = prefs.getString("language", "auto");
-        int langChosen = 0;
-        for (int i = 0; i < langValues.length; i++) if (langValues[i].equals(langNow)) langChosen = i;
-        chips(list, langChips, langChosen, i -> {
-            prefs.edit().putString("language", langValues[i]).apply();
-            refresh();
-        }, null);
-        final File achFile = new File(activity.getFilesDir(), "saves/achievements.txt");
-        row(list, "Achievements (" + PhAchievementsUi.summaryText(achFile, true) + ")", () ->
-                PhAchievementsUi.showDialog(activity, achFile, true, this::refresh));
-        row(list, "Report a bug", () -> BugReport.share(activity));
-        row(list, "Quit the game", () -> {
-            close();
-            activity.onBackPressed();
-        });
-
-        section(list, "Controls");
-        final boolean wideAvailable = prefs.getBoolean("gpu", true) && !PhInput.nativeGpuFailed();
-        final int wideMode = prefs.getBoolean("wide", false) ? Math.max(1, Math.min(2, prefs.getInt("wide_mode", 1))) : 0;
-        list.addView(label("Widescreen", "With OpenGL or Compute, shows more of the world at the sides. Some objects may appear late at the edges."));
-        chips(list, new String[] {"4:3", "16:9", "21:9"}, wideMode, i -> {
-            final int mode = wideAvailable ? i : 0;
-            if (mode == wideMode) return;
-            prefs.edit().putBoolean("wide", mode != 0).putInt("wide_mode", mode == 0 ? 1 : mode).apply();
-            if (wideAvailable) {  // a new width makes a new GPU renderer: same as a renderer change (above)
-                close();
-                activity.restartWithResume();
-                return;
+            section(list, "Display");
+            list.addView(label("Picture", "Sharp keeps the DS's pixels crisp; smooth softens them when they are scaled up."));
+            final boolean smooth = prefs.getBoolean("smooth", false);
+            chips(list, new String[] {"Sharp", "Smooth"}, smooth ? 1 : 0, i -> {
+                prefs.edit().putBoolean("smooth", i == 1).apply();
+                PhInput.nativeSetSmooth(i == 1);
+                refresh();
+            }, null);
+            toggle(list, "HD text", "Renders dialogue text with a smooth vector font at screen resolution.",
+                    prefs.getBoolean("hd_text", false), on -> {
+                        prefs.edit().putBoolean("hd_text", on).apply();
+                        PhInput.nativeSetHdText(on);
+                    });
+            list.addView(label("Picture size", "Fit keeps the DS's shape; Stretch fills the whole screen (the controls sit "
+                    + "over the picture)."));
+            chips(list, new String[] {"Fit", "Stretch"}, prefs.getBoolean("stretch", false) ? 1 : 0, i -> {
+                prefs.edit().putBoolean("stretch", i == 1).apply();
+                PhInput.nativeSetStretch(i == 1);
+                refresh();
+            }, null);
+            toggle(list, "FPS counter", "The game's frames per second. Drag it anywhere on the screen.",
+                    prefs.getBoolean("fps", false), on -> {
+                        prefs.edit().putBoolean("fps", on).apply();
+                        activity.setFpsShown(on);
+                    });
+        } else if (tab == 1) {
+            section(list, "Graphics");
+            // Software, OpenGL (melonDS's OpenGL renderer: much faster on weak phones such as the LG V30, but its 3D can
+            // flicker in some scenes) or Compute (accurate). If a driver's compute feature is missing, the runtime falls
+            // back to OpenGL automatically; if graphics cannot start at all, it falls back to software.
+            final boolean graphicsFailed = PhInput.nativeGpuFailed();
+            final boolean computeFailed = !graphicsFailed && PhInput.nativeComputeFailed();
+            final boolean hardware = prefs.getBoolean("gpu", true) && !graphicsFailed;
+            final boolean software = !hardware;
+            final boolean opengl = hardware && (computeFailed || !prefs.getBoolean("compute", true));
+            final int scale = Math.min(4, prefs.getInt("scale", 2));
+            list.addView(label("Renderer", graphicsFailed
+                    ? "Hardware rendering could not start; the DS software renderer is active."
+                    : computeFailed
+                        ? "Compute is unavailable on this phone; the standard GPU renderer is drawing the game."
+                        : "Compute draws the game at higher resolution with accurate 3D. OpenGL is much faster on older "
+                            + "phones, but some 3D can flicker. Software uses the DS's native picture."));
+            final int current = software ? 0 : opengl ? 1 : 2;
+            chips(list, new String[] {"Software", "OpenGL", "Compute"}, current, i -> {
+                if (i == current) return;
+                final boolean useHardware = i > 0;
+                final boolean useCompute = i == 2;
+                final int newScale = Math.min(4, prefs.getInt("scale", 2));
+                prefs.edit().putBoolean("gpu", useHardware).putBoolean("compute", useCompute)
+                        .putInt("scale", newScale).apply();
+                if (useHardware) {
+                    // A GPU renderer made in a running game can fail on some drivers (LG V30, Adreno 540: "Output oFlags
+                    // location ... exceeds max allowed" at link, 2026-11-03), and the game then falls back to software
+                    // for the rest of the run. At launch it starts fine: continue from here in a fresh game.
+                    close();
+                    activity.restartWithResume();
+                    return;
+                }
+                PhInput.nativeSetCompute(false);
+                PhInput.nativeSetVideo(false, 1);
+                PhInput.nativeSetWide(0);
+                pad.setWide(0);
+                refresh();
+            }, new boolean[] {true, true, true});  // (each GPU choice restarts, so a failed start this run is no reason to grey it)
+            list.addView(label("Internal resolution", hardware ? "Higher resolution; up to 4× on Android."
+                    : "Software runs at the DS's native resolution."));
+            // (Compute is capped at 4× on Android.)
+            final int[] scales = {1, 2, 4};
+            int chosen = 0;
+            for (int i = 1; i < scales.length; i++) if (hardware && scales[i] == scale) chosen = i;
+            chips(list, new String[] {"1×", "2×", "4×"}, chosen, i -> {
+                if (i == 0) return;
+                prefs.edit().putInt("scale", scales[i]).apply();
+                PhInput.nativeSetVideo(true, scales[i]);
+                refresh();
+            }, new boolean[] {software, hardware, hardware});
+            if (opengl) {
+                list.addView(label("3D textures", (computeFailed ? "Compute is unavailable, so the standard GPU renderer is active. "
+                        : "") + "Pixels keeps the DS's blocky texels; Smooth blends them; Sharp keeps them crisp with soft edges between; xBR redraws their edges as smooth lines, "
+                        + "like an emulator's xBRZ (more work for the GPU)."));
+                final int textures = Math.max(0, Math.min(3, prefs.getInt("textures", 0)));
+                chips(list, new String[] {"Pixels", "Smooth", "Sharp", "xBR"}, textures, i -> {
+                    prefs.edit().putInt("textures", i).apply();
+                    PhInput.nativeSetTextures(i);
+                    refresh();
+                }, new boolean[] {true, true, true, true});
             }
-            PhInput.nativeSetWide(mode);
-            pad.setWide(mode);
-            refresh();
-        }, new boolean[] {true, wideAvailable, wideAvailable});
-        toggle(list, "Analog stick", "In place of the D-pad, like the 3DS's circle pad: Link walks the way you push it, "
-                + "running at the rim. A controller's left stick does the same.", pad.stickMode(), pad::setStickMode);
-        row(list, "Move and resize controls", () -> {
-            close();
-            pad.startEditing();
-        });
-        for (String[] g : DsPad.GROUPS) {
-            final String id = g[0];
-            toggle(list, g[1], null, pad.groupOn(id), on -> pad.setGroup(id, on));
-        }
-        row(list, "Opacity: " + pad.opacityPercent() + "%", () -> {
-            pad.cycleOpacity();
-            refresh();
-        });
-        row(list, "Size: " + pad.sizeName(), () -> {
-            pad.cycleSize();
-            refresh();
-        });
+            final boolean wideAvailable = prefs.getBoolean("gpu", true) && !PhInput.nativeGpuFailed();
+            final int wideMode = prefs.getBoolean("wide", false) ? Math.max(1, Math.min(2, prefs.getInt("wide_mode", 1))) : 0;
+            list.addView(label("Widescreen", "With OpenGL or Compute, shows more of the world at the sides. Some objects may appear late at the edges."));
+            chips(list, new String[] {"4:3", "16:9", "21:9"}, wideMode, i -> {
+                final int mode = wideAvailable ? i : 0;
+                if (mode == wideMode) return;
+                prefs.edit().putBoolean("wide", mode != 0).putInt("wide_mode", mode == 0 ? 1 : mode).apply();
+                if (wideAvailable) {  // a new width makes a new GPU renderer: same as a renderer change (above)
+                    close();
+                    activity.restartWithResume();
+                    return;
+                }
+                PhInput.nativeSetWide(mode);
+                pad.setWide(mode);
+                refresh();
+            }, new boolean[] {true, wideAvailable, wideAvailable});
+        } else if (tab == 2) {
+            section(list, "Controls");
+            toggle(list, "Analog stick", "In place of the D-pad, like the 3DS's circle pad: Link walks the way you push it, "
+                    + "running at the rim. A controller's left stick does the same.", pad.stickMode(), pad::setStickMode);
+            row(list, "Move and resize controls", () -> {
+                close();
+                pad.startEditing();
+            });
+            for (String[] g : DsPad.GROUPS) {
+                final String id = g[0];
+                toggle(list, g[1], null, pad.groupOn(id), on -> pad.setGroup(id, on));
+            }
+            row(list, "Opacity: " + pad.opacityPercent() + "%", () -> {
+                pad.cycleOpacity();
+                refresh();
+            });
+            row(list, "Size: " + pad.sizeName(), () -> {
+                pad.cycleSize();
+                refresh();
+            });
+        } else if (tab == 3) {
+            states(list);
+        } else {
+            section(list, "Game");
+            list.addView(label("Language", "Takes effect next time you start from the title screen (not Continue)."));
+            final boolean eur = LauncherLook.isEuropeRom(activity.getFilesDir());
+            final String[] langValues = eur ? new String[] {"auto", "en", "fr", "de", "it", "es"}
+                                            : new String[] {"auto", "en", "fr", "es"};
+            final String[] langChips = eur ? new String[] {"Auto", "EN", "FR", "DE", "IT", "ES"}
+                                           : new String[] {"Auto", "EN", "FR", "ES"};
+            final String langNow = prefs.getString("language", "auto");
+            int langChosen = 0;
+            for (int i = 0; i < langValues.length; i++) if (langValues[i].equals(langNow)) langChosen = i;
+            chips(list, langChips, langChosen, i -> {
+                prefs.edit().putString("language", langValues[i]).apply();
+                refresh();
+            }, null);
+            final File achFile = new File(activity.getFilesDir(), "saves/achievements.txt");
+            row(list, "Achievements (" + PhAchievementsUi.summaryText(achFile, true) + ")", () ->
+                    PhAchievementsUi.showDialog(activity, achFile, true, this::refresh));
+            row(list, "Report a bug", () -> BugReport.share(activity));
+            row(list, "Quit the game", () -> {
+                close();
+                activity.onBackPressed();
+            });
 
-        section(list, "Developer (testing only)");
-        list.addView(label("For testing only", "These options help measure and test the game. Gameplay bugs may "
-                + "happen while they are on, and they are not saved: the next start is back to normal."));
-        toggle(list, "Unpaced", "No 60 fps limit: the game runs as fast as this device can, without sound. The FPS "
-                + "counter shows how much headroom there is.", PhInput.unpacedOn, on -> {
-            PhInput.unpacedOn = on;
-            PhInput.nativeSetUnpaced(on);
-        });
+            section(list, "Developer (testing only)");
+            list.addView(label("For testing only", "These options help measure and test the game. Gameplay bugs may "
+                    + "happen while they are on, and they are not saved: the next start is back to normal."));
+            toggle(list, "Unpaced", "No 60 fps limit: the game runs as fast as this device can, without sound. The FPS "
+                    + "counter shows how much headroom there is.", PhInput.unpacedOn, on -> {
+                PhInput.unpacedOn = on;
+                PhInput.nativeSetUnpaced(on);
+            });
+        }
 
         final TextView about = text("The game's own code runs natively (recompiled for this phone); melonDS provides "
                 + "the DS hardware. Touch the picture: it is the stylus.", 12, HINT);

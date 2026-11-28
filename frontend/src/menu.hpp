@@ -52,6 +52,7 @@ public:
     bool open = false;
     int page = 0;  // 0 Settings, 1 Save states, 2 Achievements
     int selected = 0;
+    int category = 0;    // Settings: 0 Display, 1 Graphics, 2 Game, 3 Dev (only that category's rows are shown)
     int ach_filter = 0;  // 0 All, 1 Unlocked, 2 Locked
     int ach_scroll = 0;
     bool ach_reset_confirm = false;
@@ -66,7 +67,7 @@ public:
     void draw(GlPresenter& gl, const MenuState& s, float win_w, float win_h, float ui, float fps, Thumb thumbnail) const {
         draw_panel(gl, s, win_w, win_h, ui, fps);
         if (page == 1) {
-            const Geometry g = geometry(s, win_w, win_h, ui);
+            const Geometry g = geometry(s, win_w, win_h, ui, category);
             for (int i = 0; i < kStateSlots; i++)
                 if (!s.slot_time[size_t(i)].empty()) thumbnail(i, g.thumbs[size_t(i)]);
         }
@@ -84,7 +85,8 @@ private:
     struct Geometry {
         Rect panel;
         std::array<Rect, 3> tabs;
-        std::vector<Row> rows;                  // Settings
+        std::vector<Row> rows;                  // Settings (only the chosen category's rows have chips)
+        float help_y = 0;                       // Settings, Game category: where the gamepad's buttons are listed
         std::array<Rect, kStateSlots> cards{};  // Save states: each slot's card, its picture, the save/load buttons
         std::array<Rect, kStateSlots> thumbs{};
         std::array<Rect, 2> buttons{};
@@ -93,7 +95,7 @@ private:
         std::array<Rect, 3> ach_buttons{};      // 0 Prev, 1 Next, 2 Reset
         Rect ach_list{};
     };
-    static Geometry geometry(const MenuState& s, float win_w, float win_h, float ui);
+    static Geometry geometry(const MenuState& s, float win_w, float win_h, float ui, int category);
     static Rect panel(float win_w, float win_h, float ui);
     static MenuResult choose(int row, int choice, MenuState& s);
     void draw_panel(GlPresenter& gl, const MenuState& s, float win_w, float win_h, float ui, float fps) const;
