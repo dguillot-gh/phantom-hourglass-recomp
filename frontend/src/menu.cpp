@@ -13,7 +13,9 @@ constexpr uint32_t kShade = 0x55000000, kPanel = 0xF0181820, kRow = 0xFF2A2A34, 
                    kAccent = 0xFF8AB4FF, kWhite = 0xFFFFFFFF, kHint = 0xFF9090A0, kOff = 0xFF606068,
                    kEmpty = 0xFF121218;
 
-enum RowId { kScreen, kRenderer, kResolution, kTextures, kFixes, kPicture, kHdText, kSize, kWide, kFps, kFullscreen, kStick, kLanguage,
+// The Settings page shows one category at a time (kCategory, the line of chips at its top); the buttons at the end
+// (Continue, Report a bug, Quit) are on every one.
+enum RowId { kCategory, kScreen, kRenderer, kResolution, kTextures, kFixes, kPicture, kHdText, kSize, kWide, kFps, kFullscreen, kStick, kLanguage,
              kDev, kContinue, kReport, kQuit,
              kRowCount };
 constexpr int kScales[] = {2, 4, 6, 8};
@@ -21,6 +23,32 @@ constexpr int kWideModes[] = {0, 3, 1, 2};  // the Widescreen row: 4:3 (off), 16
 constexpr int kUsaLanguages[] = {-1, 1, 2, 5};        // Auto (system locale), English, French, Spanish (BKIE)
 constexpr int kEurLanguages[] = {-1, 1, 2, 3, 4, 5};  // ...and German, Italian (BKIP)
 constexpr int kColumns = 4;  // of the save state slots
+constexpr int kCategories = 4;
+const char* const kCategoryNames[kCategories] = {"Display", "Graphics", "Game", "Dev"};
+
+// The category a Settings row is in (-1: on every one).
+int row_category(int row) {
+    switch (row) {
+        case kScreen: case kPicture: case kHdText: case kSize: case kFps: case kFullscreen: return 0;
+        case kRenderer: case kResolution: case kTextures: case kFixes: case kWide: return 1;
+        case kStick: case kLanguage: return 2;
+        case kDev: return 3;
+        default: return -1;
+    }
+}
+bool row_shown(int row, int category) {
+    const int c = row_category(row);
+    return c < 0 || c == category;
+}
+
+// The Game category's list of the gamepad's buttons (beside the left stick's row).
+const char* const kPadHelp[] = {
+    "Gamepad: Start = the game's Menu button",
+    "Select + Start = this menu",
+    "L3 = swap screens, R3 = blow (mic)",
+    "In this menu: D-pad, A choose, B close,",
+    "L / R category, Select = next page",
+};
 
 }  // namespace
 
@@ -29,7 +57,7 @@ Rect Menu::panel(float win_w, float win_h, float ui) {
     return {win_w - w, 0, w, win_h};
 }
 
-Menu::Geometry Menu::geometry(const MenuState& s, float win_w, float win_h, float ui) {
+Menu::Geometry Menu::geometry(const MenuState& s, float win_w, float win_h, float ui, int category) {
     Geometry g;
     g.panel = panel(win_w, win_h, ui);
     const Rect& p = g.panel;
@@ -42,6 +70,7 @@ Menu::Geometry Menu::geometry(const MenuState& s, float win_w, float win_h, floa
     // Settings: each row's label over its line of chips.
     std::vector<Row>& r = g.rows;
     r.resize(kRowCount);
+    r[kCategory] = {"", {kCategoryNames, kCategoryNames + kCategories}, category, {true, true, true, true}, {}, {}};
     r[kScreen] = {"Screen", {"Touch", "Top", "Both"}, int(s.layout), {true, true, true}, {}, {}};
     r[kRenderer] = {"Renderer", {"Software", "Compute", "OpenGL"}, !s.gpu ? 0 : s.compute ? 1 : 2,
                     {true, !s.gpu_failed, true}, {}, {}};
@@ -87,12 +116,24 @@ Menu::Geometry Menu::geometry(const MenuState& s, float win_w, float win_h, floa
     r[kReport] = {"", {"Report a bug"}, -1, {true}, {}, {}};
     r[kQuit] = {"", {"Quit the game"}, -1, {true}, {}, {}};
     // Each row's label over its chips, or (when that does not fit the window) beside them.
-    float stacked = y;
-    for (const Row& row : r) stacked += (row.label.empty() ? 0 : text + 8 * ui) + chip_h + 14 * ui;
+    // Only the chosen category's rows (and the ones on every category) are laid out; the others have no chips.
+    const float help_h = category == 2 ? float(std::size(kPadHelp)) * 18 * ui + 10 * ui : 0;
+    float stacked = y + help_h;
+    for (int i = 0; i < kRowCount; i++)
+        if (row_shown(i, category)) stacked += (r[size_t(i)].label.empty() ? 0 : text + 8 * ui) + chip_h + 14 * ui;
     const bool beside = stacked > win_h - pad - 10 * ui * 1.5f;
     const float label_w = beside ? (p.w - 2 * pad) * 0.36f : 0;
     float ry = y;
-    for (Row& row : r) {
+    for (int i = 0; i < kRowCount; i++) {
+        Row& row = r[size_t(i)];
+        if (!row_shown(i, category)) {
+            row.label.clear();
+            continue;
+        }
+        if (i == kContinue && help_h > 0) {  // the gamepad's buttons, under the Game category's rows
+            g.help_y = ry;
+            ry += help_h;
+        }
         float cx = p.x + pad, cwidth = p.w - 2 * pad;
         if (!row.label.empty()) {
             if (beside) {
@@ -107,6 +148,7 @@ Menu::Geometry Menu::geometry(const MenuState& s, float win_w, float win_h, floa
         const float cw = (cwidth - gap * float(n - 1)) / float(n);
         for (int i = 0; i < n; i++) row.chips.push_back({cx + float(i) * (cw + gap), ry, cw, chip_h});
         ry += chip_h + (beside ? 8 : 14) * ui;
+        if (i == kCategory) ry += 4 * ui;  // (a little room under the categories)
     }
 
     // Save states: a grid of cards (the picture, then the slot's number and time), then Save and Load.
@@ -191,9 +233,25 @@ MenuResult Menu::key(SDL_Scancode key, MenuState& s) {
             return MenuResult::LoadState;
         return MenuResult::None;
     }
-    const std::vector<Row> r = geometry(s, 1000, 1000, 1).rows;  // (choices only: the geometry does not matter here)
-    if (key == SDL_SCANCODE_UP) selected = (selected + kRowCount - 1) % kRowCount;
-    if (key == SDL_SCANCODE_DOWN) selected = (selected + 1) % kRowCount;
+    // Page Up / Page Down (a gamepad's L / R): the previous / next category.
+    if (key == SDL_SCANCODE_PAGEUP || key == SDL_SCANCODE_PAGEDOWN) {
+        category = (category + (key == SDL_SCANCODE_PAGEUP ? kCategories - 1 : 1)) % kCategories;
+        selected = kCategory;
+        return MenuResult::None;
+    }
+    if (!row_shown(selected, category)) selected = kCategory;
+    const std::vector<Row> r = geometry(s, 1000, 1000, 1, category).rows;  // (choices only: the geometry does not matter)
+    if (key == SDL_SCANCODE_UP || key == SDL_SCANCODE_DOWN) {  // the next row shown, that way
+        const int dir = key == SDL_SCANCODE_UP ? kRowCount - 1 : 1;
+        do selected = (selected + dir) % kRowCount;
+        while (!row_shown(selected, category));
+    }
+    if (selected == kCategory) {  // the categories: Left / Right (or Enter) choose one
+        const int dir = key == SDL_SCANCODE_LEFT ? -1
+                      : key == SDL_SCANCODE_RIGHT || key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_SPACE ? 1 : 0;
+        if (dir) category = (category + dir + kCategories) % kCategories;
+        return MenuResult::None;
+    }
     const Row& row = r[size_t(selected)];
     const int n = int(row.choices.size());
     auto step = [&](int dir) {
@@ -213,7 +271,7 @@ MenuResult Menu::key(SDL_Scancode key, MenuState& s) {
 }
 
 MenuResult Menu::click(float x, float y, float win_w, float win_h, float ui, MenuState& s) {
-    const Geometry g = geometry(s, win_w, win_h, ui);
+    const Geometry g = geometry(s, win_w, win_h, ui, category);
     if (!g.panel.contains(x, y)) {
         open = false;
         return MenuResult::None;
@@ -237,6 +295,10 @@ MenuResult Menu::click(float x, float y, float win_w, float win_h, float ui, Men
         for (size_t c = 0; c < g.rows[i].chips.size(); c++)
             if (g.rows[i].chips[c].contains(x, y) && g.rows[i].enabled[c]) {
                 selected = int(i);
+                if (i == kCategory) {  // (a category: no setting changes)
+                    category = int(c);
+                    return MenuResult::None;
+                }
                 return choose(int(i), int(c), s);
             }
     return MenuResult::None;
@@ -252,7 +314,7 @@ void chip(GlPresenter& gl, const Rect& b, const std::string& t, bool chosen, boo
 }  // namespace
 
 void Menu::draw_panel(GlPresenter& gl, const MenuState& s, float win_w, float win_h, float ui, float fps) const {
-    const Geometry g = geometry(s, win_w, win_h, ui);
+    const Geometry g = geometry(s, win_w, win_h, ui, category);
     const Rect& p = g.panel;
     const float pad = 16 * ui, text = 16 * ui;
     gl.fill({0, 0, win_w, win_h}, kShade);
@@ -295,17 +357,21 @@ void Menu::draw_panel(GlPresenter& gl, const MenuState& s, float win_w, float wi
             const float size = std::min(text, row.label_at.w / float(row.label.size()));
             gl.text(row.label_at.x, row.label_at.y + (text - size) / 2, size, row.label, kAccent);
         }
-        if (int(i) == selected) {  // the keyboard's place: a bar beside the row's chips
+        if (int(i) == selected && !row.chips.empty()) {  // the keyboard's place: a bar beside the row's chips
             const Rect& c0 = row.chips.front();
             gl.fill({c0.x - 8 * ui, c0.y, 3 * ui, c0.h}, kAccent);
         }
         for (size_t c = 0; c < row.chips.size(); c++)
             chip(gl, row.chips[c], row.choices[c], int(c) == row.chosen, row.enabled[c], text, ui);
     }
+    if (category == 2 && g.help_y > 0)
+        for (size_t l = 0; l < std::size(kPadHelp); l++)
+            gl.text(p.x + pad, g.help_y + float(l) * 18 * ui, std::min(13 * ui, (p.w - 2 * pad) / 40.0f), kPadHelp[l],
+                    kHint);
     const char* hint = s.unpaced ? "Unpaced (testing only): no frame limit, no sound; gameplay bugs may happen."
-                     : selected == kDev ? "Developer options are for testing only: gameplay bugs may happen."
+                     : category == 3 ? "Developer options are for testing only: gameplay bugs may happen."
                      : s.gpu_failed ? "The GPU renderer could not start: software only."
-                                    : "F1 or Esc: close. Arrows: choose. Tab: page.";
+                                    : "Esc: close. Arrows: choose. PgUp/PgDn: category. Tab: page.";
     gl.text(p.x + pad, win_h - pad - small, small, hint, kHint);
 }
 
