@@ -107,6 +107,7 @@ std::atomic<bool> compute_failed{false};
 std::atomic<bool> resume_done{false};
 std::atomic<int> wide_mode{-1};
 std::atomic<int> hd_text{-1};
+std::atomic<bool> unpaced{false};  // developer option (testing only): no frame limit
 std::atomic<int> map_x{0}, map_y{0}, map_w{0}, map_h{0};
 std::atomic<bool> map_hidden{false};
 std::atomic<int> map_dy{0};
@@ -607,7 +608,7 @@ public:
     }
 
     void on_audio(const int16_t* samples, size_t frames) override {
-        if (!audio_ || unpaced_ || s_.fast_forward.load()) return;
+        if (!audio_ || unpaced_ || ph::pad::unpaced.load() || s_.fast_forward.load()) return;
         // Keep at most ~100 ms queued: if the output falls behind (a hitch), drop rather than lag.
         if (SDL_GetAudioStreamQueued(audio_) > 48000 * 4 / 10) return;
         SDL_PutAudioStreamData(audio_, samples, int(frames * 2 * sizeof(int16_t)));
@@ -889,6 +890,7 @@ private:
             ms.language = view.language;
             ms.europe = s_.europe;
             ms.hd_text = view.hd_text;
+            ms.unpaced = ph::pad::unpaced.load();
             if (page == 2) ms.achievements = s_.achievements.snapshot();
             const int layer = view.layout == Layout::Top ? 0 : 1;  // the screen the player looks at
             menu.draw(*gl_, ms, float(w), float(h), ui, float(ph::pad::game_fps10.load()) / 10.0f,
@@ -900,7 +902,8 @@ private:
         gl_->end();
     }
 
-    // Runs at the DS's 59.83 frames a second (unless unpaced or fast-forwarding).
+    // Runs at the DS's 59.83 frames a second (unless unpaced, by --unpaced or the menu's developer option, or
+    // fast-forwarding).
     void pace() {
         using clock = std::chrono::steady_clock;
         const auto now = clock::now();
@@ -909,7 +912,7 @@ private:
         perf_hint_.start(int64_t(kFrameSeconds * 1e9));
         if (work_start_.time_since_epoch().count() != 0 && !s_.paused.load() && !s_.fast_forward.load())
             perf_hint_.report(std::chrono::duration_cast<std::chrono::nanoseconds>(now - work_start_).count());
-        if (unpaced_ || s_.fast_forward.load()) {
+        if (unpaced_ || ph::pad::unpaced.load() || s_.fast_forward.load()) {
             next_ = now;
             work_start_ = clock::now();
             return;
@@ -1666,6 +1669,7 @@ int main(int argc, char** argv) {
         ms.language = settings.language;
         ms.europe = is_europe;
         ms.hd_text = settings.hd_text;
+        ms.unpaced = ph::pad::unpaced.load();
         if (menu.page == 2) ms.achievements = shared.achievements.snapshot();
         return ms;
     };
@@ -1684,6 +1688,7 @@ int main(int argc, char** argv) {
         settings.fixes = ms.fixes;
         settings.compute = ms.compute;
         settings.language = ms.language;
+        ph::pad::unpaced = ms.unpaced;  // (not saved: every start is paced again)
         if (ms.hd_text != settings.hd_text) {
             settings.hd_text = ms.hd_text;
             ph::set_hd_text_enabled(settings.hd_text);

@@ -41,6 +41,7 @@ struct MenuState {
     int language = -1;         // DS firmware language: -1 auto (system locale), 1 EN, 2 FR, 3 DE, 4 IT, 5 ES
     bool europe = false;       // AZEP (Europe) ROM: also carries German and Italian
     bool hd_text = false;      // HD vector dialogue text (Inter Bold TrueType font)
+    bool unpaced = false;      // developer option (testing only): no frame limit; not saved
     AchievementsSnapshot achievements{};
 };
 

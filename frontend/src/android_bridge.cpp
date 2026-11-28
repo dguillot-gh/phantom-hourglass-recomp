@@ -82,6 +82,10 @@ extern "C" JNIEXPORT void JNICALL Java_com_phrecomp_ph_PhInput_nativeSetFpsCorne
     ph::pad::fps_corner.store(int(corner) & 3);
 }
 
+extern "C" JNIEXPORT void JNICALL Java_com_phrecomp_ph_PhInput_nativeSetUnpaced(JNIEnv*, jclass, jboolean on) {
+    ph::pad::unpaced.store(on != JNI_FALSE);
+}
+
 extern "C" JNIEXPORT void JNICALL Java_com_phrecomp_ph_PhInput_nativeSetStretch(JNIEnv*, jclass, jboolean on) {
     ph::pad::stretch.store(on != JNI_FALSE ? 1 : 0);
 }

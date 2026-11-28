@@ -263,6 +263,15 @@ final class PhMenu {
             refresh();
         });
 
+        section(list, "Developer (testing only)");
+        list.addView(label("For testing only", "These options help measure and test the game. Gameplay bugs may "
+                + "happen while they are on, and they are not saved: the next start is back to normal."));
+        toggle(list, "Unpaced", "No 60 fps limit: the game runs as fast as this device can, without sound. The FPS "
+                + "counter shows how much headroom there is.", PhInput.unpacedOn, on -> {
+            PhInput.unpacedOn = on;
+            PhInput.nativeSetUnpaced(on);
+        });
+
         final TextView about = text("The game's own code runs natively (recompiled for this phone); melonDS provides "
                 + "the DS hardware. Touch the picture: it is the stylus.", 12, HINT);
         about.setPadding(0, px(20), 0, 0);
