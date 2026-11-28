@@ -94,7 +94,7 @@ public class OptimizeService extends Service {
             String outcome;
             String error = GameBuilder.run(this, rom, module, false);
             final long recompiled = System.currentTimeMillis();
-            Log.i("STOpt", "recompile " + (error == null ? "done" : "failed") + " in " + (recompiled - t0) + " ms");
+            BugReport.buildLog(this, "recompile " + (error == null ? "done" : "failed: " + error) + " in " + (recompiled - t0) + " ms");
             if (error == null) {
                 stage = "Compiling the game with clang…";
                 error = GameOptimizer.run(this, module);
@@ -102,7 +102,7 @@ public class OptimizeService extends Service {
             if (error == null) {
                 outcome = "";
             } else {
-                Log.w("STOpt", "clang build failed, TinyCC instead: " + error);
+                BugReport.buildLog(this, "clang build failed, TinyCC instead: " + error);
                 stage = "Compiling the game (quick compiler)…";
                 final String tcc = GameBuilder.run(this, rom, module, true);
                 outcome = tcc == null ? "Built with the quick compiler (clang failed: " + error + ")"
@@ -111,7 +111,7 @@ public class OptimizeService extends Service {
             GameBuilder.deleteTree(GameOptimizer.dir(this));
             if (module.isFile() && (outcome.isEmpty() || outcome.startsWith("Built"))) GameBuilder.stamp(this);
             millis = System.currentTimeMillis() - t0;
-            Log.i("STOpt", "game build finished in " + millis + " ms: " + (outcome.isEmpty() ? "clang" : outcome));
+            BugReport.buildLog(this, "game build finished in " + millis + " ms: " + (outcome.isEmpty() ? "clang" : outcome));
             final String done = outcome;
             ui.post(() -> {
                 result = done;

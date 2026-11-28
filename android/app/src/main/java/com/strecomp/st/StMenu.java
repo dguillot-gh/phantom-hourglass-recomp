@@ -219,6 +219,7 @@ final class StMenu {
             prefs.edit().putString("language", langValues[i]).apply();
             refresh();
         }, null);
+        row(list, "Report a bug", () -> BugReport.share(activity));
         row(list, "Quit the game", () -> {
             close();
             activity.onBackPressed();

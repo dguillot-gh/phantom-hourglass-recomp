@@ -1,6 +1,6 @@
 // The PC's side menu (F1 or Esc): a panel over the right part of the window, the game still running beside it
 // (laid out like the Android app's menu). Two pages: Settings (screen, renderer and resolution (1x-8x with the GPU
-// renderer), picture, FPS counter, fullscreen, continue from where you quit, quit) and Save states (12 slots with a picture of each, save and load).
+// renderer), picture, FPS counter, fullscreen, continue from where you quit, report a bug, quit) and Save states (12 slots with a picture of each, save and load).
 // The main thread handles its input; the game thread draws it (both from the same geometry).
 #pragma once
 
@@ -44,7 +44,7 @@ struct MenuState {
     bool europe = false;       // a BKIP (Europe) ROM: also carries German and Italian
 };
 
-enum class MenuResult { None, Changed, Quit, SaveState, LoadState, Continue };
+enum class MenuResult { None, Changed, Quit, SaveState, LoadState, Continue, ReportBug };
 
 class Menu {
 public:

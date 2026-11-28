@@ -47,6 +47,7 @@
 
 #include "game_module.hpp"
 #include "layout.hpp"
+#include "log_file.hpp"
 #include "ntr/rom.hpp"
 #include "ntr/runtime.hpp"
 #include "pad_input.hpp"
@@ -64,6 +65,7 @@
 #include "png.hpp"
 #include "gl_present.hpp"
 #ifndef __ANDROID__
+#include "bug_report.hpp"
 #include "menu.hpp"
 #ifdef ST_PC_SETUP
 #include <thread>
@@ -1000,6 +1002,7 @@ int SDLCALL game_thread(void* p) {
     const bool have_gl = gl.init(a->window, error);
     if (have_gl) {
         std::fprintf(stderr, "video: OpenGL %s%s\n", gl.version().c_str(), gl.gpu_ok() ? "" : " (no GPU renderer)");
+        st::log::set_gpu("OpenGL " + gl.version() + (gl.gpu_ok() ? "" : " (no GPU renderer)"));
         a->host->set_gl(&gl);
         if (!gl.gpu_ok()) a->options.video = ntr::VideoSettings{}, a->shared->gpu_failed = true;
         a->shared->gl_display = 1;
@@ -1007,6 +1010,7 @@ int SDLCALL game_thread(void* p) {
 #ifdef __ANDROID__
         // The main thread draws the software renderer's frames with SDL's renderer instead.
         std::fprintf(stderr, "video: %s: the phone's fallback display, software renderer\n", error.c_str());
+        st::log::set_gpu("no OpenGL ES 3: " + error);
         a->options.video = ntr::VideoSettings{};
         a->shared->gpu_failed = true;
         a->shared->gl_display = -1;
@@ -1109,6 +1113,14 @@ void error_box(const std::string& text, SDL_Window* window = nullptr) {
     std::fprintf(stderr, "%s\n", text.c_str());
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, kTitle, text.c_str(), window);
 }
+
+#ifndef __ANDROID__
+// The renderer chosen, in short, for a bug report ("Compute 4x").
+std::string renderer_text(const Settings& s) {
+    const char* const renderers[] = {"Software", "Compute", "OpenGL"};
+    return std::string(renderers[!s.gpu ? 0 : s.compute ? 1 : 2]) + " " + std::to_string(s.gpu ? s.scale : 1) + "x";
+}
+#endif
 
 #ifdef ST_PC_SETUP
 // ---- first-run setup (PC): the player's ROM → st_game.dll in the data folder, built here (game_builder.cpp) ----
@@ -1276,6 +1288,25 @@ fs::path kept_rom(const fs::path& data_dir) {
     return fs::exists(data_dir / "rom" / "bkie.nds", ec) ? data_dir / "rom" / "bkie.nds" : fs::path();
 }
 
+// "Report a bug" in the launcher (before the game starts): the ROM kept, if there is one, and the settings.
+void launcher_bug_report(const fs::path& data_dir, const fs::path& rom, const Settings& s) {
+    st::BugReportInfo info{data_dir, "none", "(no ROM yet)", "-", renderer_text(s)};
+    if (!rom.empty()) {
+        const std::vector<uint8_t> bytes = read_file(rom);
+        const ntr::Sha1Digest digest = ntr::sha1(bytes);
+        const ntr::KnownRom* k = ntr::find_known_rom(digest);
+        if (!k) k = ntr::find_known_rom(bytes);  // (a patched ROM, by CRC-32 and size)
+        info.rom_sha1 = ntr::to_hex(digest);
+        info.rom_code = k ? k->game_code
+                          : bytes.size() >= 16 ? std::string(reinterpret_cast<const char*>(&bytes[12]), 4) : "?";
+        info.rom_release = k ? k->description : "(not a known dump)";
+    }
+    std::string error;
+    const fs::path report = st::write_bug_report(info, error);
+    if (!report.empty()) st::open_bug_report(report, info, error);
+    if (!error.empty()) error_box(error);
+}
+
 std::string mib(uintmax_t bytes) { return std::to_string((bytes + (1u << 19)) >> 20) + " MB"; }
 
 std::string u8_string(const fs::path& p) {
@@ -1371,6 +1402,7 @@ int run_launcher(const fs::path& base, const fs::path& data_dir, fs::path& rom_p
                 if (!SDL_OpenURL(url.c_str())) error_box("Cannot open " + url + ": " + SDL_GetError());
                 break;
             }
+            case st::launcher::Action::ReportBug: launcher_bug_report(data_dir, rom, s); break;
             case st::launcher::Action::Changed: {
                 const int c = v.options[size_t(win.changed_option)].chosen;
                 switch (win.changed_option) {
@@ -1462,6 +1494,11 @@ int main(int argc, char** argv) {
             data_dir = pref;
             SDL_free(pref);
         }
+    }
+    // Everything printed from here on also goes to <data>/log.txt (log_file.hpp), for bug reports.
+    if (!testing) {
+        st::log::start(data_dir);
+        std::fprintf(stderr, "%s, %s\n", kTitle, SDL_GetPlatform());
     }
 #ifdef __ANDROID__
     // A shell APK (built with -PstShell) carries no game: the recompiled game is copied beside the ROM instead
@@ -1731,6 +1768,21 @@ int main(int argc, char** argv) {
         if (r == st::MenuResult::Continue) {
             shared.state_load = kResumeSlot;
             menu.open = false;
+        }
+        if (r == st::MenuResult::ReportBug) {
+            // The report file in the data folder, then the folder and GitHub's new-issue page (the browser over a
+            // windowed game).
+            if (!testing) save_settings(settings_path, settings);
+            st::BugReportInfo info{data_dir, known->game_code, known->description, rom_sha1, renderer_text(settings)};
+            std::string report_error;
+            const fs::path report = st::write_bug_report(info, report_error);
+            if (!report.empty()) {
+                if (settings.fullscreen) set_fullscreen(false);
+                menu.open = false;
+                st::open_bug_report(report, info, report_error);
+            }
+            if (!report_error.empty()) error_box(report_error, window);
+            else shared.say("Bug report saved: attach " + report.filename().string() + " to the GitHub page", 8000);
         }
         publish(video);
     };

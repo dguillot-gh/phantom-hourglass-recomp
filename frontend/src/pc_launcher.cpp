@@ -468,10 +468,11 @@ void Window::draw(const View& v, const std::vector<Stop>& stops) {
     }
     if (page_ == 1 && tab_ == 1) {  // the Game files rows' titles and details
         const float px = kRail + 28 + 28;
-        const std::array<std::pair<std::string, std::string>, 3> rows = {{
+        const std::array<std::pair<std::string, std::string>, 4> rows = {{
             {"Game ROM", v.rom_line.empty() ? "None kept yet" : v.rom_line},
             {"Game build", v.game_line},
             {"Data folder", v.data_dir},
+            {"Bug report", "A text file with the logs and versions, then GitHub"},
         }};
         for (size_t r = 0; r < rows.size(); r++) {
             const float y = kHeader + 24 + 76 + float(r) * 92;
@@ -556,8 +557,9 @@ std::vector<Window::Stop> Window::layout(const View& v) const {
         }
     } else {
         const std::pair<const char*, Action> rows[] = {
-            {"Change ROM\xE2\x80\xA6", Action::ChangeRom}, {"Rebuild game", Action::Rebuild}, {"Open folder", Action::OpenFolder}};
-        for (int r = 0; r < 3; r++) {
+            {"Change ROM\xE2\x80\xA6", Action::ChangeRom}, {"Rebuild game", Action::Rebuild}, {"Open folder", Action::OpenFolder},
+            {"Report a bug", Action::ReportBug}};
+        for (int r = 0; r < 4; r++) {
             Stop s;
             s.text = rows[r].first, s.action = rows[r].second;
             const float y = kHeader + 24 + 76 + float(r) * 92;

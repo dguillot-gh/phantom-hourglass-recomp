@@ -14,7 +14,7 @@ constexpr uint32_t kShade = 0x55000000, kPanel = 0xF0181820, kRow = 0xFF2A2A34, 
                    kEmpty = 0xFF121218;
 
 enum RowId { kScreen, kRenderer, kResolution, kTextures, kFixes, kPicture, kHdText, kSize, kWide, kFps, kFullscreen, kStick, kLanguage,
-             kDev, kContinue, kQuit,
+             kDev, kContinue, kReport, kQuit,
              kRowCount };
 constexpr int kScales[] = {2, 4, 6, 8};
 constexpr int kWideModes[] = {0, 3, 1, 2};  // the Widescreen row: 4:3 (off), 16:10, 16:9, 21:9
@@ -84,6 +84,7 @@ Menu::Geometry Menu::geometry(const MenuState& s, float win_w, float win_h, floa
     r[kDev] = {"Developer (testing only)", {"60 fps", "Unpaced"}, s.unpaced ? 1 : 0, {true, true}, {}, {}};
     r[kContinue] = {"", {s.resume_time.empty() ? std::string("Continue: nothing yet") : "Continue from " + s.resume_time},
                     -1, {!s.resume_time.empty()}, {}, {}};
+    r[kReport] = {"", {"Report a bug"}, -1, {true}, {}, {}};
     r[kQuit] = {"", {"Quit the game"}, -1, {true}, {}, {}};
     // Each row's label over its chips, or (when that does not fit the window) beside them.
     float stacked = y;
@@ -158,6 +159,7 @@ MenuResult Menu::choose(int row, int choice, MenuState& s) {
         case kLanguage: s.language = (s.europe ? kEurLanguages : kUsaLanguages)[choice]; break;
         case kDev: s.unpaced = choice == 1; break;
         case kContinue: return s.resume_time.empty() ? MenuResult::None : MenuResult::Continue;
+        case kReport: return MenuResult::ReportBug;
         case kQuit: return MenuResult::Quit;
         default: return MenuResult::None;
     }
@@ -204,7 +206,7 @@ MenuResult Menu::key(SDL_Scancode key, MenuState& s) {
     if (key == SDL_SCANCODE_LEFT) return step(-1);
     if (key == SDL_SCANCODE_RIGHT) return step(1);
     if (key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_SPACE) {
-        if (selected == kQuit || selected == kContinue) return choose(selected, 0, s);  // (buttons)
+        if (selected == kQuit || selected == kContinue || selected == kReport) return choose(selected, 0, s);  // (buttons)
         return step(1);
     }
     return MenuResult::None;

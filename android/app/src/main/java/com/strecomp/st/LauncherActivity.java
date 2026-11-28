@@ -235,6 +235,7 @@ public final class LauncherActivity extends Activity {
         look.small(row, "Save file", this::saveFile);
         look.small(row, "Settings", () -> look.settings(prefs(), GPU_DEFAULT, this::refresh));
         look.small(row, "Game ROM", this::gameRom);
+        look.small(look.row(column), "Report a bug", () -> BugReport.share(this));
         look.note(column, LauncherLook.summary(prefs(), GPU_DEFAULT) + "  ·  Save states: in the game's ≡ menu");
         first.requestFocus();
     }
@@ -397,7 +398,7 @@ public final class LauncherActivity extends Activity {
             final String error = GameBuilder.run(this, rom(), module(), true);
             if (error == null) GameBuilder.stamp(this);
             final long ms = System.currentTimeMillis() - start;
-            android.util.Log.i("STOpt", "TinyCC build " + (error == null ? "done" : "failed") + " in " + ms + " ms");
+            BugReport.buildLog(this, "TinyCC build " + (error == null ? "done" : "failed: " + error) + " in " + ms + " ms");
             runOnUiThread(() -> finishBuild(dialog, error, ms));
         }).start();
     }
@@ -409,7 +410,10 @@ public final class LauncherActivity extends Activity {
         new AlertDialog.Builder(this).setMessage(error == null
                         ? "The game is ready (built in " + (ms / 1000) + " s). Press Start game."
                         : error.startsWith("Built") ? error + "\n\nThe game is ready. Press Start game." : error)
-                .setPositiveButton("OK", null).show();
+                .setPositiveButton("OK", null)
+                .setNeutralButton(error != null && !error.startsWith("Built") ? "Report a bug" : null,
+                        (d, w) -> BugReport.share(this))
+                .show();
     }
 
     private String importRom(Uri uri) throws IOException {
