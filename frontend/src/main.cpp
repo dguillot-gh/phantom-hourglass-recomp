@@ -258,6 +258,7 @@ struct Settings {
     int fixes = 0;        // 3D fixes, bits: 1 fewer seams (GPU renderer's better polygons), 2 stable textures (no warp)
     int language = kLangAuto;  // DS firmware language: -1 auto (system locale), 0-5 explicit DS code
     bool hd_text = false; // render OBJ dialogue text with an embedded vector TrueType font
+    bool subtitles = false; // mirror top screen dialogue text as a styled balloon on touch screen
 };
 
 Settings load_settings(const fs::path& p) {
@@ -287,6 +288,7 @@ Settings load_settings(const fs::path& p) {
             if (parsed >= kLangAuto) s.language = parsed;
         }
         else if (k == "hd_text") s.hd_text = v == "1";
+        else if (k == "subtitles") s.subtitles = v == "1";
     }
     if (std::find(std::begin(kScales), std::end(kScales), s.scale) == std::end(kScales)) s.scale = 4;
     return s;
@@ -313,6 +315,7 @@ void save_settings(const fs::path& p, const Settings& s) {
     f << "fixes=" << s.fixes << "\n";
     f << "language=" << language_name(s.language) << "\n";
     f << "hd_text=" << (s.hd_text ? 1 : 0) << "\n";
+    f << "subtitles=" << (s.subtitles ? 1 : 0) << "\n";
 }
 
 ntr::VideoSettings video_for(const Settings& s) {
@@ -763,6 +766,7 @@ private:
 
         int w = 0, h = 0;
         SDL_GetWindowSizeInPixels(window_, &w, &h);
+        const float ui = std::max(1.0f, SDL_GetWindowDisplayScale(window_));
         const int extra = view.wide ? frame.wide_extra : 0;  // (0 until the renderer has made the change)
         s_.wide_extra = extra;
         s_.wide_layer = frame.wide_layer;
@@ -809,6 +813,9 @@ private:
             const bool wide_bot = extra > 0 && frame.wide_layer == 1;
             gl_->draw_hd_text(1, v.bottom, wide_bot ? extra : 0, wide_bot ? frame_hud.data() : nullptr,
                               wide_bot ? frame_hud_count : 0);
+            if (!v.top_shown && view.subtitles) {
+                gl_->draw_top_subtitles_on_bottom(v.bottom, wide_bot ? extra : 0, ui);
+            }
         }
         // The minimap: the screen not shown, small, where the phone's pad put it (ph::pad::map_*), like a game's
         // corner map. The same picture as that screen would show, kept to its own shape inside the rectangle.
@@ -851,7 +858,6 @@ private:
             fps_frames_ = 0;
             fps_since_ = now;
         }
-        const float ui = std::max(1.0f, SDL_GetWindowDisplayScale(window_));
         if (ph::pad::fps.load()) {  // (the PC menu, F4 and the phone menu all set it)
             char text[16];
             std::snprintf(text, sizeof text, "%d.%d", ph::pad::game_fps10.load() / 10, ph::pad::game_fps10.load() % 10);
@@ -921,6 +927,7 @@ private:
             ms.europe = s_.europe;
             ms.hd_text = view.hd_text;
             ms.unpaced = ph::pad::unpaced.load();
+            ms.subtitles = view.subtitles;
             if (page == 2) ms.achievements = s_.achievements.snapshot();
             const int layer = view.layout == Layout::Top ? 0 : 1;  // the screen the player looks at
             menu.draw(*gl_, ms, float(w), float(h), ui, float(ph::pad::game_fps10.load()) / 10.0f,
@@ -1600,7 +1607,7 @@ int main(int argc, char** argv) {
 #endif
     ph::pad::fps = settings.fps;
     ph::pad::fps_corner = settings.fps_corner;
-    ph::set_hd_text_enabled(settings.hd_text);
+    ph::set_hd_text_enabled(settings.hd_text || settings.subtitles);
 
     // ---- window: the largest whole multiple of the DS screen that fits the desktop with room to spare ----
     SDL_Rect usable{0, 0, 1280, 720};
@@ -1753,6 +1760,7 @@ int main(int argc, char** argv) {
         ms.europe = is_europe;
         ms.hd_text = settings.hd_text;
         ms.unpaced = ph::pad::unpaced.load();
+        ms.subtitles = settings.subtitles;
         if (menu.page == 2) ms.achievements = shared.achievements.snapshot();
         return ms;
     };
@@ -1772,9 +1780,10 @@ int main(int argc, char** argv) {
         settings.compute = ms.compute;
         settings.language = ms.language;
         ph::pad::unpaced = ms.unpaced;  // (not saved: every start is paced again)
-        if (ms.hd_text != settings.hd_text) {
+        if (ms.hd_text != settings.hd_text || ms.subtitles != settings.subtitles) {
             settings.hd_text = ms.hd_text;
-            ph::set_hd_text_enabled(settings.hd_text);
+            settings.subtitles = ms.subtitles;
+            ph::set_hd_text_enabled(settings.hd_text || settings.subtitles);
         }
         if (ms.fullscreen != settings.fullscreen) set_fullscreen(ms.fullscreen);
         ph::pad::fps = settings.fps;
