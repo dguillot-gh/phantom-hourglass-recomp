@@ -11,6 +11,8 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.view.WindowManager;
 
 import org.libsdl.app.SDLActivity;
@@ -163,6 +165,29 @@ public class GameActivity extends SDLActivity {
         if (portrait()) pad.setScreen(PhInput.SCREEN_BOTH);
         dual = new DualDisplay(this, prefs);
         hideSystemBars();
+        // Some devices (the Odin 2 Portal's taskbar) still show the bars when the game's surface is first laid out,
+        // and keep the picture above them until the app is left and reopened: hide them again once SDL has started,
+        // and whenever they come back without a swipe.
+        final View decor = getWindow().getDecorView();
+        decor.postDelayed(this::hideSystemBars, 500);
+        decor.postDelayed(this::hideSystemBars, 1500);
+        if (Build.VERSION.SDK_INT >= 30) {
+            decor.setOnApplyWindowInsetsListener((v, insets) -> {
+                if (hasWindowFocus() && insets.isVisible(WindowInsets.Type.navigationBars())) {
+                    v.removeCallbacks(rehide);
+                    v.postDelayed(rehide, 2500);  // (a swipe shows them for a moment: give that time first)
+                }
+                return v.onApplyWindowInsets(insets);
+            });
+        }
+    }
+
+    private final Runnable rehide = this::hideSystemBars;
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        hideSystemBars();
     }
 
     @Override
@@ -186,6 +211,15 @@ public class GameActivity extends SDLActivity {
 
     @SuppressWarnings("deprecation")
     private void hideSystemBars() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            // The Android 11+ way: the old flags below alone don't always hide a large-screen taskbar.
+            getWindow().setDecorFitsSystemWindows(false);
+            final WindowInsetsController c = getWindow().getInsetsController();
+            if (c != null) {
+                c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                c.hide(WindowInsets.Type.systemBars());
+            }
+        }
         getWindow().getDecorView().setSystemUiVisibility(
                 View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY |
                 View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION |
