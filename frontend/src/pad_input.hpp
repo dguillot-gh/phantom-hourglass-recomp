@@ -31,6 +31,7 @@ extern std::atomic<int> stick_mode;        // the analog stick moves Link (1) or
 extern std::atomic<int> textures;          // the 3D textures asked for (0 pixels, 1 smooth, 2 sharp, 3 xBR); -1: no change
 extern std::atomic<int> compute;           // the compute renderer asked for (1) or the OpenGL one (0); -1: no change
 extern std::atomic<bool> compute_failed;   // the compute renderer cannot run on this phone (the OpenGL one does)
+extern std::atomic<int> interpolate;       // the 3D at 60 fps asked for (1 on, 0 off); -1: no change
 extern std::atomic<int> fixes;             // the 3D fixes asked for (bits: 1 fewer seams, 2 stable textures); -1: no change
 extern std::atomic<int> wide_mode;         // widescreen asked for (0 off, 1 16:9, 2 21:9); -1: no change
 extern std::atomic<int> hd_text;           // HD vector dialogue text (0 off, 1 on); -1: no change

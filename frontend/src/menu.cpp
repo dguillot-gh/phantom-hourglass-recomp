@@ -27,7 +27,7 @@ std::vector<const AchievementView*> filtered_achievements(const AchievementsSnap
 
 // The Settings page shows one category at a time (kCategory, the line of chips at its top); the buttons at the end
 // (Continue, Report a bug, Quit) are on every one.
-enum RowId { kCategory, kScreen, kRenderer, kResolution, kTextures, kFixes, kPicture, kHdText, kSize, kWide, kFps, kFullscreen, kStick, kLanguage,
+enum RowId { kCategory, kScreen, kRenderer, kResolution, kTextures, kFixes, kFrameRate, kPicture, kHdText, kSize, kWide, kFps, kFullscreen, kStick, kLanguage,
              kDev, kContinue, kReport, kQuit, kRowCount };
 constexpr int kScales[] = {2, 4, 6, 8};
 constexpr int kUsaLanguages[] = {-1, 1, 2, 5};        // Auto, English, French, Spanish (AZEE)
@@ -40,7 +40,7 @@ const char* const kCategoryNames[kCategories] = {"Display", "Graphics", "Game", 
 int row_category(int row) {
     switch (row) {
         case kScreen: case kPicture: case kHdText: case kSize: case kFps: case kFullscreen: return 0;
-        case kRenderer: case kResolution: case kTextures: case kFixes: case kWide: return 1;
+        case kRenderer: case kResolution: case kTextures: case kFixes: case kFrameRate: case kWide: return 1;
         case kStick: case kLanguage: return 2;
         case kDev: return 3;
         default: return -1;
@@ -99,6 +99,9 @@ Menu::Geometry Menu::geometry(const MenuState& s, float win_w, float win_h, floa
     r[kTextures] = {"3D textures (GPU)", {"Pixels", "Smooth", "Sharp", "xBR"}, gl ? s.textures : 0, {true, gl, gl, gl}, {}, {}};
     // (Seams: the GPU renderer's better polygons. Warp: textures the DS bends with the view, cut into a grid.)
     r[kFixes] = {"3D fixes", {"Off", "Seams", "Warp", "Both"}, s.gpu ? s.fixes : s.fixes & 2, {true, s.gpu, true, s.gpu}, {}, {}};
+    // 3D at 60 fps: the game draws its 3D at 30, and each new scene is first shown blended with the one before
+    // (VideoSettings::interpolate). A test, off by default; the hint line says what it costs.
+    r[kFrameRate] = {"3D frame rate (test)", {"30 fps", "60 fps"}, s.interp ? 1 : 0, {true, true}, {}, {}};
     r[kPicture] = {"Picture", {"Sharp", "Smooth"}, s.smooth ? 1 : 0, {true, true}, {}, {}};
     r[kHdText] = {"HD text", {"Off", "On"}, s.hd_text ? 1 : 0, {true, true}, {}, {}};
     r[kSize] = {"Picture size", {"Fit", "Stretch"}, s.stretch ? 1 : 0, {true, true}, {}, {}};
@@ -214,6 +217,7 @@ MenuResult Menu::choose(int row, int choice, MenuState& s) {
             if ((choice & 1) && !s.gpu) return MenuResult::None;
             s.fixes = choice;
             break;
+        case kFrameRate: s.interp = choice == 1; break;
         case kPicture: s.smooth = choice == 1; break;
         case kHdText: s.hd_text = choice == 1; break;
         case kSize: s.stretch = choice == 1; break;
@@ -543,6 +547,7 @@ void Menu::draw_panel(GlPresenter& gl, const MenuState& s, float win_w, float wi
     const char* hint = s.unpaced ? "Unpaced (testing only): no frame limit, no sound; gameplay bugs may happen."
                      : category == 3 ? "Developer options are for testing only: gameplay bugs may happen."
                      : s.gpu_failed ? "The GPU renderer could not start: software only."
+                     : category == 1 && s.interp ? "3D at 60 fps (test): blends the 3D, 1 frame more lag, more work."
                                     : "Esc: close. Arrows: choose. PgUp/PgDn: category. Tab: page.";
     gl.text(p.x + pad, win_h - pad - small, small, hint, kHint);
 }

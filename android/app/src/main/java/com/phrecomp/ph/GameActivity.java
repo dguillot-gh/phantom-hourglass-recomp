@@ -66,6 +66,7 @@ public class GameActivity extends SDLActivity {
         args.add("--language");
         args.add(prefs.getString("language", "auto"));
         if (prefs.getBoolean("hd_text", false)) args.add("--hd-text");
+        if (prefs.getBoolean("interpolate", false)) args.add("--interpolate");
         return args.toArray(new String[0]);
     }
 

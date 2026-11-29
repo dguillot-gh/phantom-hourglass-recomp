@@ -216,6 +216,15 @@ final class PhMenu {
                     refresh();
                 }, new boolean[] {true, true, true, true});
             }
+            // The 3D at 60 fps (a test, off by default): the game draws its 3D at 30 fps; each new scene is first shown
+            // blended with the one before. Each blended scene is built a second time, which weak phones feel (the
+            // Moto G reaches about 47-56 fps in Phantom Hourglass with OpenGL or Compute even without it).
+            toggle(list, "3D at 60 fps (test)", "Smoother 3D motion: the game's 30 fps 3D is blended up to 60. Adds one "
+                    + "frame of delay and some work each frame; on phones that already drop below 60 fps it can slow "
+                    + "the game down.", prefs.getBoolean("interpolate", false), on -> {
+                        prefs.edit().putBoolean("interpolate", on).apply();
+                        PhInput.nativeSetInterpolate(on);
+                    });
             final boolean wideAvailable = prefs.getBoolean("gpu", true) && !PhInput.nativeGpuFailed();
             final int wideMode = prefs.getBoolean("wide", false) ? Math.max(1, Math.min(2, prefs.getInt("wide_mode", 1))) : 0;
             list.addView(label("Widescreen", "With OpenGL or Compute, shows more of the world at the sides. Some objects may appear late at the edges."));
