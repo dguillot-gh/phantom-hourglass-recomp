@@ -79,12 +79,21 @@ private:
     Action activate(View& view, const std::vector<Stop>& stops, int index);
     Action move(View& view, const std::vector<Stop>& stops, int dy, int dx);
     void focus_default(const std::vector<Stop>& stops);
+    // `s` shortened with an ellipsis to fit `max_w` layout units.
+    std::string fit(const std::string& s, int size, float max_w) const;
+    // The layout's size follows the window's shape (no bars), and the font is packed again at the window's pixel scale
+    // when that changes (sharp text after a resize or fullscreen).
+    void fit_window();
+    void pack_font(float scale);
 
     SDL_Window* window_ = nullptr;
     SDL_Renderer* renderer_ = nullptr;
     SDL_Texture* disc_ = nullptr;  // an anti-aliased white disc (round corners)
     SDL_Texture* soft_ = nullptr;  // a soft white spot (glows)
     std::unique_ptr<Fonts> fonts_;
+    const unsigned char* font_ = nullptr;  // the embedded font (pack_font)
+    size_t font_size_ = 0;
+    float w_ = 960, h_ = 600;  // the layout's size: at least 960 x 600, the window's shape
     std::vector<SDL_Gamepad*> pads_;
     int page_ = 0, tab_ = 0, focus_ = -1, hover_ = -1;
     bool keys_ = false;  // the focus ring shows (keyboard or gamepad in use)
