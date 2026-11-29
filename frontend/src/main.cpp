@@ -260,6 +260,7 @@ struct Settings {
     int textures = 0;     // the 3D's textures with the GPU renderer: 0 the DS's pixels, 1 smooth, 2 sharp, 3 xBR
     int fixes = 0;        // 3D fixes, bits: 1 fewer seams (GPU renderer's better polygons), 2 stable textures (no warp)
     bool hd_text = false; // render OBJ dialogue text with an embedded vector TrueType font
+    bool subtitles = false; // replicate top-screen dialogue as subtitles on touch screen
     int language = kLangAuto;  // DS firmware language: -1 auto (system locale), 0-5 explicit DS code
 };
 
@@ -286,6 +287,7 @@ Settings load_settings(const fs::path& p) {
         else if (k == "textures") s.textures = std::clamp(std::atoi(v.c_str()), 0, 3);
         else if (k == "fixes") s.fixes = std::clamp(std::atoi(v.c_str()), 0, 3);
         else if (k == "hd_text") s.hd_text = v == "1";
+        else if (k == "subtitles") s.subtitles = v == "1";
         else if (k == "language") {
             const int parsed = parse_language(v);
             if (parsed >= kLangAuto) s.language = parsed;
@@ -315,6 +317,7 @@ void save_settings(const fs::path& p, const Settings& s) {
     f << "textures=" << s.textures << "\n";
     f << "fixes=" << s.fixes << "\n";
     f << "hd_text=" << (s.hd_text ? 1 : 0) << "\n";
+    f << "subtitles=" << (s.subtitles ? 1 : 0) << "\n";
     f << "language=" << language_name(s.language) << "\n";
 }
 
@@ -820,6 +823,7 @@ private:
             v = st::compute_views(float(w), float(h), view.layout, view.stretch, extra, dual_3d_ ? 2 : frame.wide_layer);
         }
         gl_->begin(w, h);
+        const float ui = std::max(1.0f, SDL_GetWindowDisplayScale(window_));
         if (v.top_shown) {
             gl_->screen(frame, 0, v.top, view.smooth, extra > 0, layer_held(0));
             const bool hud_top = extra > 0 && frame.wide_layer == 0;
@@ -831,6 +835,9 @@ private:
             const bool hud_bot = extra > 0 && frame.wide_layer == 1;
             gl_->draw_hd_text(1, v.bottom, layer_wide(1) ? extra : 0, hud_bot ? frame_hud.data() : nullptr,
                               hud_bot ? frame_hud_count : 0);
+            if (!v.top_shown && view.subtitles) {
+                gl_->draw_top_subtitles_on_bottom(v.bottom, layer_wide(1) ? extra : 0, ui);
+            }
         }
         // The minimap: the screen not shown, small, where the phone's pad put it (st::pad::map_*), like a game's
         // corner map. The same picture as that screen would show, kept to its own shape inside the rectangle.
@@ -883,7 +890,7 @@ private:
             fps_frames_ = 0;
             fps_since_ = now;
         }
-        const float ui = std::max(1.0f, SDL_GetWindowDisplayScale(window_));
+        // `ui` is already computed above for subtitle scaling.
         if (st::pad::fps.load()) {  // (the PC menu, F4 and the phone menu all set it)
             char text[16];
             std::snprintf(text, sizeof text, "%d.%d", st::pad::game_fps10.load() / 10, st::pad::game_fps10.load() % 10);
@@ -940,6 +947,7 @@ private:
             ms.fixes = view.fixes;
             ms.compute = view.compute;
             ms.hd_text = view.hd_text;
+            ms.subtitles = view.subtitles;
             ms.unpaced = st::pad::unpaced.load();
             ms.language = view.language;
             ms.europe = s_.europe;
@@ -1624,7 +1632,7 @@ int main(int argc, char** argv) {
 #endif
     st::pad::fps = settings.fps;
     st::pad::fps_corner = settings.fps_corner;
-    st::set_hd_text_enabled(settings.hd_text);
+    st::set_hd_text_enabled(settings.hd_text || settings.subtitles);
 
     // ---- window: the largest whole multiple of the DS screen that fits the desktop with room to spare ----
     SDL_Rect usable{0, 0, 1280, 720};
@@ -1770,6 +1778,7 @@ int main(int argc, char** argv) {
         ms.fixes = settings.fixes;
         ms.compute = settings.compute;
         ms.hd_text = settings.hd_text;
+        ms.subtitles = settings.subtitles;
         ms.unpaced = st::pad::unpaced.load();
         ms.language = settings.language;
         ms.europe = is_europe;
@@ -1792,9 +1801,10 @@ int main(int argc, char** argv) {
         settings.compute = ms.compute;
         settings.language = ms.language;
         st::pad::unpaced = ms.unpaced;  // (not saved: every start is paced again)
-        if (ms.hd_text != settings.hd_text) {
+        if (ms.hd_text != settings.hd_text || ms.subtitles != settings.subtitles) {
             settings.hd_text = ms.hd_text;
-            st::set_hd_text_enabled(settings.hd_text);
+            settings.subtitles = ms.subtitles;
+            st::set_hd_text_enabled(settings.hd_text || settings.subtitles);
         }
         if (ms.fullscreen != settings.fullscreen) set_fullscreen(ms.fullscreen);
         st::pad::fps = settings.fps;
@@ -2006,7 +2016,7 @@ int main(int argc, char** argv) {
         if (const int want = st::pad::smooth.exchange(-1); want >= 0) settings.smooth = want != 0, changed = true;
         if (const int want = st::pad::hd_text.exchange(-1); want >= 0) {
             settings.hd_text = want != 0;
-            st::set_hd_text_enabled(settings.hd_text);
+            st::set_hd_text_enabled(settings.hd_text || settings.subtitles);
             changed = true;
         }
         if (const int want = st::pad::stretch.exchange(-1); want >= 0) settings.stretch = want != 0, changed = true;

@@ -448,6 +448,131 @@ void GlPresenter::draw_hd_text(int layer, const Rect& where, int wide_extra, con
     glDisable(GL_SCISSOR_TEST);
 }
 
+void GlPresenter::draw_top_subtitles_on_bottom(const Rect& where, int wide_extra, float ui) {
+    hd_text_draw_list(0, hd_scratch_);
+    if (hd_scratch_.empty() || where.w <= 0.0f || where.h <= 0.0f || !hd_font_info()) return;
+
+    // Layout & styling constants (in DS screen coordinates: 256x192)
+    constexpr float kDsW = 256.0f;
+    constexpr float kDsH = 192.0f;
+    constexpr float kBoxY0 = 139.0f;
+    constexpr float kLineTopPad = 5.0f;
+    constexpr float kLineSpacing = 13.5f;
+    constexpr float kLineMergeTol = 3.5f;
+    constexpr float kCapDsPx = 7.4f;
+    constexpr uint32_t kOutlineColor = 0xF0000000u;
+
+    const float sx = where.w / (kDsW + 2.0f * float(wide_extra));
+    const float sy = where.h / kDsH;
+
+    // Ensure the HD font atlas is sized for the current window scale before measuring glyphs
+    const float target_cap_px = std::clamp(std::round(kCapDsPx * sy), 14.0f, 76.0f);
+    if (!hd_font_tex_ || std::fabs(target_cap_px - hd_atlas_px_) > std::max(3.0f, hd_atlas_px_ * 0.15f)) {
+        reset_hd_atlas(target_cap_px);
+    }
+
+    // 1. Group glyphs into horizontal lines by ds_y
+    struct SubLine {
+        float y = 0.0f;
+        float min_x = 9999.0f;
+        float max_x = -9999.0f;
+        float shift_x = 0.0f;
+        std::vector<size_t> indices;
+    };
+    std::vector<SubLine> lines;
+    lines.reserve(4);
+
+    for (size_t i = 0; i < hd_scratch_.size(); ++i) {
+        const HdGlyph& g = hd_scratch_[i];
+        auto it = std::find_if(lines.begin(), lines.end(),
+                               [&](const SubLine& l) { return std::fabs(g.ds_y - l.y) <= kLineMergeTol; });
+        if (it != lines.end()) {
+            it->indices.push_back(i);
+        } else {
+            SubLine nl;
+            nl.y = g.ds_y;
+            nl.indices.reserve(32);
+            nl.indices.push_back(i);
+            lines.push_back(std::move(nl));
+        }
+    }
+    if (lines.empty()) return;
+    std::sort(lines.begin(), lines.end(), [](const SubLine& a, const SubLine& b) { return a.y < b.y; });
+
+    // 2. Measure visible width per line and compute horizontal centering offset
+    bool has_visible_text = false;
+    for (SubLine& line : lines) {
+        for (size_t idx : line.indices) {
+            const HdGlyph& g = hd_scratch_[idx];
+            const HdAtlasGlyph* ag = get_hd_glyph(g.codepoint);
+            if (!ag || ag->empty) continue;
+            line.min_x = std::min(line.min_x, g.ds_x);
+            line.max_x = std::max(line.max_x, g.ds_x + std::max(g.slot_w, float(g.char_w)));
+        }
+        if (line.max_x > line.min_x) {
+            has_visible_text = true;
+            const float lw = line.max_x - line.min_x;
+            line.shift_x = (kDsW - lw) * 0.5f - line.min_x;
+        }
+    }
+    if (!has_visible_text) return;
+
+    // 3. Render centered HD glyphs with multi-directional outline + drop shadow
+    const int sc_x = std::clamp(int(std::floor(where.x)), 0, width_);
+    const int sc_y = std::clamp(int(std::floor(float(height_) - (where.y + where.h))), 0, height_);
+    const int sc_w = std::clamp(int(std::ceil(where.w)), 0, width_ - sc_x);
+    const int sc_h = std::clamp(int(std::ceil(where.h)), 0, height_ - sc_y);
+    glEnable(GL_SCISSOR_TEST);
+    glScissor(sc_x, sc_y, sc_w, sc_h);
+
+    glUniform1i(u_mode_, 2);
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, hd_font_tex_);
+    glActiveTexture(GL_TEXTURE0);
+
+    static constexpr float kOutlineOffsets[][2] = {
+        {-1.0f, 0.0f},  {1.0f, 0.0f},  {0.0f, -1.0f}, {0.0f, 1.0f},
+        {-0.7f, -0.7f}, {0.7f, -0.7f}, {-0.7f, 0.7f}, {0.7f, 0.7f},
+        {1.4f, 1.6f},  // drop shadow
+    };
+    const float inv_atlas_px = 1.0f / hd_atlas_px_;
+    const float baseline_scale = kCapDsPx / 9.2f;
+
+    for (size_t l = 0; l < lines.size(); ++l) {
+        const SubLine& line = lines[l];
+        const float line_ds_y = kBoxY0 + kLineTopPad + float(l) * kLineSpacing;
+        for (size_t idx : line.indices) {
+            const HdGlyph& g = hd_scratch_[idx];
+            const HdAtlasGlyph* ag = get_hd_glyph(g.codepoint);
+            if (!ag || ag->empty) continue;
+
+            const float cell_ratio = g.cell_h / 16.0f;
+            const float scale_x = kCapDsPx * cell_ratio * sx * inv_atlas_px;
+            const float scale_y = kCapDsPx * cell_ratio * sy * inv_atlas_px;
+            const float slot_left = where.x + (g.ds_x + line.shift_x + float(wide_extra)) * sx;
+            const float slot_w = std::max(1.0f, g.slot_w) * sx;
+            const float max_w = std::max(slot_w, std::max(1.0f, g.char_w) * sx) * 1.08f;
+
+            const float draw_w = std::min(float(ag->w) * scale_x, max_w);
+            const float draw_h = float(ag->h) * scale_y;
+            const float draw_x = slot_left + (slot_w - draw_w) * 0.5f;
+            const float base_y = where.y + (line_ds_y + g.baseline * baseline_scale - 1.0f) * sy;
+            const float draw_y = base_y + float(ag->yoff) * scale_y;
+
+            set_color(u_color_, kOutlineColor);
+            for (const auto& [ox, oy] : kOutlineOffsets) {
+                quad({draw_x + ox * ui, draw_y + oy * ui, draw_w, draw_h}, ag->u0, ag->v0, ag->u1, ag->v1);
+            }
+
+            const uint32_t color = (g.argb & 0x00FFFFFFu) == 0 ? 0xFFFFFFFFu : g.argb;
+            set_color(u_color_, color);
+            quad({draw_x, draw_y, draw_w, draw_h}, ag->u0, ag->v0, ag->u1, ag->v1);
+        }
+    }
+
+    glDisable(GL_SCISSOR_TEST);
+}
+
 void GlPresenter::fill(const Rect& where, uint32_t argb) {
     glUniform1i(u_mode_, 1);
     set_color(u_color_, argb);
