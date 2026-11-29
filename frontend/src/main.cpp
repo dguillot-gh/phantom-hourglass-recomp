@@ -54,6 +54,7 @@
 #include "pad_input.hpp"
 #include "ph_stick.hpp"
 #include "perf_hint.hpp"
+#include "second_display.hpp"
 #ifdef PH_PC_CLANG
 #include "pc_optimizer.hpp"
 #endif
@@ -595,7 +596,10 @@ public:
             }
         }
         if (s_.paused.load()) {  // (Android: the window's surface goes in the background)
-            if (gl_) gl_->release();
+            if (gl_) {
+                ph::second::release();  // (Java may take its window away while the game waits: it does not wait for us)
+                gl_->release();
+            }
             while (s_.paused.load() && !s_.quit.load()) SDL_Delay(50);
             if (gl_ && !gl_->acquire()) {
                 std::string error;
@@ -759,7 +763,6 @@ private:
 
         int w = 0, h = 0;
         SDL_GetWindowSizeInPixels(window_, &w, &h);
-        gl_->begin(w, h);
         const int extra = view.wide ? frame.wide_extra : 0;  // (0 until the renderer has made the change)
         s_.wide_extra = extra;
         s_.wide_layer = frame.wide_layer;
@@ -775,7 +778,26 @@ private:
                 frame_hud[size_t(i)] = s_.hud[size_t(i)];
             }
         }
-        const ph::Views v = ph::compute_views(float(w), float(h), view.layout, view.stretch, extra, frame.wide_layer);
+        // A second display (dual-screen handhelds, second_display.hpp): one screen there, the other in the window,
+        // whatever the layout asked for. Drawn first, into its own EGL surface; then SDL's window is current again.
+        ph::Views v;
+        int second_w = 0, second_h = 0;
+        const bool two_displays = ph::second::begin(second_w, second_h);
+        if (two_displays) {
+            const ph::DualViews d = ph::compute_views_dual(float(w), float(h), float(second_w), float(second_h),
+                                                           ph::second::layer(), view.stretch, extra, frame.wide_layer);
+            v = d.views;
+            const int sl = d.second_layer;
+            gl_->begin(second_w, second_h);
+            gl_->screen(frame, sl, d.second, view.smooth, extra > 0);
+            const bool wide_here = extra > 0 && frame.wide_layer == sl;
+            gl_->draw_hd_text(sl, d.second, wide_here ? extra : 0, wide_here ? frame_hud.data() : nullptr,
+                              wide_here ? frame_hud_count : 0);
+            ph::second::end();
+        } else {
+            v = ph::compute_views(float(w), float(h), view.layout, view.stretch, extra, frame.wide_layer);
+        }
+        gl_->begin(w, h);
         if (v.top_shown) {
             gl_->screen(frame, 0, v.top, view.smooth, extra > 0);
             const bool wide_top = extra > 0 && frame.wide_layer == 0;
@@ -791,8 +813,8 @@ private:
         // The minimap: the screen not shown, small, where the phone's pad put it (ph::pad::map_*), like a game's
         // corner map. The same picture as that screen would show, kept to its own shape inside the rectangle.
         // (Hidden while the game shows no HUD for half a second: cutscenes. DsPad hides its frame too.)
-        ph::pad::map_hidden.store(frame.hud_absent >= 30);
-        if (v.top_shown != v.bottom_shown && ph::pad::map_w.load() > 0 && ph::pad::map_h.load() > 0 && frame.hud_absent < 30) {
+        ph::pad::map_hidden.store(frame.hud_absent >= 30 || two_displays);  // (two displays: each shows its screen)
+        if (v.top_shown != v.bottom_shown && !two_displays && ph::pad::map_w.load() > 0 && ph::pad::map_h.load() > 0 && frame.hud_absent < 30) {
             const int layer = v.top_shown ? 1 : 0;
             const int layer_extra = layer == frame.wide_layer ? extra : 0;
             const float aspect = (256.0f + 2.0f * float(layer_extra)) / 192.0f;
@@ -1007,7 +1029,10 @@ int SDLCALL game_thread(void* p) {
         a->shared->exit_code = rt->run();
         // (rt is destroyed here, on this thread: the GPU renderer's resources need the context)
     }
-    if (have_gl) gl.shutdown();
+    if (have_gl) {
+        ph::second::release();
+        gl.shutdown();
+    }
     a->shared->game_done = true;
     return 0;
 }
@@ -2014,10 +2039,25 @@ int main(int argc, char** argv) {
         mx *= density, my *= density;  // (window coordinates to pixels)
         if (finger_down && !menu_open) down = true, mx = finger_x, my = finger_y;
         const int wide_extra = settings.wide ? shared.wide_extra.load() : 0, wide_layer = shared.wide_layer.load();
-        const ph::Views views =
-            ph::compute_views(float(win_pw), float(win_ph), settings.layout, settings.stretch, wide_extra, wide_layer);
+        ph::Views views;
+        ph::Rect touch_rect;  // the touch screen where the stylus is on it
+        bool on_touch = false;
+        if (ph::second::active()) {  // (two displays: as the game thread laid them out)
+            int sw = 0, sh = 0;
+            ph::second::size(sw, sh);
+            const ph::DualViews d = ph::compute_views_dual(float(win_pw), float(win_ph), float(sw), float(sh),
+                                                           ph::second::layer(), settings.stretch, wide_extra, wide_layer);
+            views = d.views;
+            float sx = 0, sy = 0;  // a finger on the second display, when it shows the touch screen (the AYN Thor)
+            if (d.second_layer == 1 && !menu_open && ph::second::finger(sx, sy) && d.second.w > 0 && d.second.contains(sx, sy))
+                on_touch = true, touch_rect = d.second, mx = sx, my = sy;
+        } else {
+            views = ph::compute_views(float(win_pw), float(win_ph), settings.layout, settings.stretch, wide_extra, wide_layer);
+        }
+        if (!on_touch && down && views.bottom_shown && views.bottom.contains(mx, my) && views.bottom.w > 0)
+            on_touch = true, touch_rect = views.bottom;
         bool touching = false;
-        if (down && views.bottom_shown && views.bottom.contains(mx, my) && views.bottom.w > 0) {
+        if (on_touch) {
             touching = true;
             int tx = 0, ty = 0;
             std::array<ph::HudMove, 32> hud{};
@@ -2027,7 +2067,7 @@ int main(int argc, char** argv) {
                 hud = shared.hud;
                 hud_count = shared.hud_count;
             }
-            ph::to_ds(views.bottom, wide_layer == 1 ? wide_extra : 0, mx, my, tx, ty, hud.data(), hud_count);
+            ph::to_ds(touch_rect, wide_layer == 1 ? wide_extra : 0, mx, my, tx, ty, hud.data(), hud_count);
             shared.touch_x = tx;
             shared.touch_y = ty;
         }
