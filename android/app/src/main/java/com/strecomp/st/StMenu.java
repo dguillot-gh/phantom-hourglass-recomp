@@ -155,18 +155,28 @@ final class StMenu {
                         activity.setFpsShown(on);
                     });
 
-            // Dual-screen handhelds: one DS screen on each display (DualDisplay).
-            section(list, "Second display");
+            // Dual-screen handhelds: one DS screen on each display (DualDisplay). Only with a second display.
             final DualDisplay dual = activity.dualDisplay();
-            final String found = dual != null ? dual.describe() : null;
-            list.addView(label("Second display shows", "One DS screen on each display. AYN Thor: Touch screen (its lower "
-                    + "screen is Android's second display, and touching it works). Devices whose lower screen is the main "
-                    + "one, or a TV: Top screen. " + (found != null ? "Found: " + found + "." : "No second display found now.")));
-            chips(list, new String[] {"Off", "Touch screen", "Top screen"}, DualDisplay.mode(prefs), i -> {
-                prefs.edit().putInt(DualDisplay.PREF, i).apply();
-                if (dual != null) dual.update();
-                refresh();
-            }, null);
+            final String found = DualDisplay.found(activity);
+            if (found != null) {
+                section(list, "Second display");
+                toggle(list, "Dual screen", "One DS screen on each display (found: " + found + "). Off leaves the "
+                        + "second display to other apps.", DualDisplay.enabled(prefs), on -> {
+                            prefs.edit().putBoolean(DualDisplay.PREF_ON, on).apply();
+                            if (dual != null) dual.update();
+                            refresh();
+                        });
+                if (DualDisplay.enabled(prefs)) {
+                    list.addView(label("Second display shows", "AYN Thor: Touch screen (its lower screen is Android's "
+                            + "second display; touching it works). Devices whose lower screen is the main one, or a TV: "
+                            + "Top screen."));
+                    chips(list, new String[] {"Touch screen", "Top screen"}, DualDisplay.shows(prefs), i -> {
+                        prefs.edit().putInt(DualDisplay.PREF_SHOWS, i).apply();
+                        if (dual != null) dual.update();
+                        refresh();
+                    }, null);
+                }
+            }
         } else if (tab == 1) {
             section(list, "Graphics");
             // Software, OpenGL (melonDS's OpenGL renderer: much faster on weak phones such as the LG V30) or Compute

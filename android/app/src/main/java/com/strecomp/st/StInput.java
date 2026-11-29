@@ -93,6 +93,9 @@ public final class StInput {
     /** Which screen the second display shows: SCREEN_TOUCH or SCREEN_TOP. */
     public static native void nativeSetSecondShows(int screen);
 
+    /** A line for the program's log (log.txt): the displays found, for testers' bug reports. */
+    public static native void nativeSecondLog(String line);
+
     /** A finger on the second display, in its surface's pixels: the stylus when it shows the touch screen. */
     public static native void nativeSecondTouch(float x, float y, boolean down);
 

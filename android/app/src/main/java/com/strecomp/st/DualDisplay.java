@@ -21,14 +21,17 @@ import android.view.WindowManager;
  * Presentation holding a SurfaceView, and the game thread draws into its surface with OpenGL ES
  * (frontend/src/second_display.cpp). The Presentation never takes focus: a gamepad's buttons stay with the game.
  *
- * The setting ("second_display": 0 off, 1 the touch screen there, 2 the top screen there) is the menu's: on the AYN
- * Thor the lower, touch-capable panel is Android's second display (touch screen there); on devices whose lower panel
- * is the main display, or on a TV, the top screen goes there. A finger on the second display is the stylus when it
- * shows the touch screen. When the display goes (unplugged, the lid closed) the game shows one screen again.
+ * Settings (the menu's Display tab, the start screen's Settings), shown only when there is a second display:
+ * "dual_screen" (on by default; it only acts when a second display exists, so a phone with one screen is exactly as
+ * before: no Presentation, no extra surface, the same layout), and "second_shows": 0 the DS touch screen there (the
+ * AYN Thor, whose lower, touch-capable panel is Android's second display), 1 the top screen there (devices whose lower
+ * panel is the main display, or a TV). A finger on the second display is the stylus when it shows the touch screen.
+ * When the display goes (unplugged, the lid closed: switched off) the game shows one screen again. The displays found
+ * go to log.txt (and the bug report) for testers. (Detection and flags as in bhuiyah's FF recomp Android ports.)
  */
 final class DualDisplay implements DisplayManager.DisplayListener {
-    static final String PREF = "second_display";
-    static final int OFF = 0, SHOWS_TOUCH = 1, SHOWS_TOP = 2;
+    static final String PREF_ON = "dual_screen", PREF_SHOWS = "second_shows";
+    static final int SHOWS_TOUCH = 0, SHOWS_TOP = 1;
 
     private final Activity activity;
     private final SharedPreferences prefs;
@@ -36,6 +39,7 @@ final class DualDisplay implements DisplayManager.DisplayListener {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private Screen screen;     // the Presentation shown, or null
     private boolean started;   // the game is on screen (between onStart and onStop)
+    private String logged;     // the display list last written to the log
 
     DualDisplay(Activity activity, SharedPreferences prefs) {
         this.activity = activity;
@@ -43,26 +47,57 @@ final class DualDisplay implements DisplayManager.DisplayListener {
         this.displays = (DisplayManager) activity.getSystemService(Context.DISPLAY_SERVICE);
     }
 
-    static int mode(SharedPreferences prefs) { return Math.max(OFF, Math.min(SHOWS_TOP, prefs.getInt(PREF, OFF))); }
+    static boolean enabled(SharedPreferences prefs) { return prefs.getBoolean(PREF_ON, true); }
 
-    /** A display other than the game's own that a Presentation can go on, switched on; null if none. */
-    Display findDisplay() {
-        if (displays == null) return null;
-        final Display own = activity.getWindowManager().getDefaultDisplay();
-        for (Display d : displays.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)) {
-            if (d.getDisplayId() == own.getDisplayId() || !d.isValid() || d.getState() == Display.STATE_OFF) continue;
+    static int shows(SharedPreferences prefs) { return prefs.getInt(PREF_SHOWS, SHOWS_TOUCH) == SHOWS_TOP ? SHOWS_TOP : SHOWS_TOUCH; }
+
+    private static int ownDisplayId(Context c) {
+        final WindowManager wm = (WindowManager) c.getSystemService(Context.WINDOW_SERVICE);
+        return wm != null ? wm.getDefaultDisplay().getDisplayId() : Display.DEFAULT_DISPLAY;
+    }
+
+    /** A presentation display other than the app's own (the Ayaneo Pocket DS also lists its main screen as one),
+     *  switched on; null if none. */
+    static Display findDisplay(Context c) {
+        final DisplayManager dm = (DisplayManager) c.getSystemService(Context.DISPLAY_SERVICE);
+        if (dm == null) return null;
+        final int own = ownDisplayId(c);
+        for (Display d : dm.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)) {
+            if (d.getDisplayId() == own || !d.isValid() || d.getState() == Display.STATE_OFF) continue;
             return d;
         }
         return null;
     }
 
-    /** A short description of the second display found, for the menu (null: none). */
-    String describe() {
-        final Display d = findDisplay();
-        if (d == null) return null;
+    private static String describe(Display d) {
         final android.graphics.Point size = new android.graphics.Point();
         d.getRealSize(size);
-        return d.getName() + ", " + size.x + "×" + size.y;
+        return d.getName() + " " + size.x + "×" + size.y;
+    }
+
+    /** The second display found, for the settings ("AYN ... 1080×1240"; null: none). */
+    static String found(Context c) {
+        final Display d = findDisplay(c);
+        return d != null ? describe(d) : null;
+    }
+
+    /** Every display Android lists, one line (for the log and the bug report). */
+    static String list(Context c) {
+        final DisplayManager dm = (DisplayManager) c.getSystemService(Context.DISPLAY_SERVICE);
+        if (dm == null) return "no DisplayManager";
+        final StringBuilder b = new StringBuilder();
+        final int own = ownDisplayId(c);
+        java.util.Set<Integer> presentation = new java.util.HashSet<>();
+        for (Display d : dm.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)) presentation.add(d.getDisplayId());
+        for (Display d : dm.getDisplays()) {
+            if (b.length() > 0) b.append("; ");
+            b.append('#').append(d.getDisplayId()).append(' ').append(describe(d))
+                    .append(String.format(java.util.Locale.US, " %.0f Hz", d.getRefreshRate()))
+                    .append(d.getState() == Display.STATE_OFF ? " off" : "")
+                    .append(d.getDisplayId() == own ? " (the game's)" : "")
+                    .append(presentation.contains(d.getDisplayId()) ? " (presentation)" : "");
+        }
+        return b.toString();
     }
 
     void start() {
@@ -77,14 +112,23 @@ final class DualDisplay implements DisplayManager.DisplayListener {
         dismiss();
     }
 
-    /** The setting changed (the menu). */
-    void update() {
-        StInput.nativeSetSecondShows(mode(prefs) == SHOWS_TOP ? StInput.SCREEN_TOP : StInput.SCREEN_TOUCH);
-        if (!started || mode(prefs) == OFF) {
-            dismiss();
-            return;
+    private void log(String line) {
+        try {
+            StInput.nativeSecondLog(line);
+        } catch (UnsatisfiedLinkError e) {
+            android.util.Log.i("DualDisplay", line);
         }
-        final Display d = findDisplay();
+    }
+
+    /** A setting or a display changed. With no second display (or the setting off) nothing is shown or drawn. */
+    void update() {
+        final String all = list(activity);
+        if (!all.equals(logged)) {
+            logged = all;
+            log("displays: " + all);
+        }
+        StInput.nativeSetSecondShows(shows(prefs) == SHOWS_TOP ? StInput.SCREEN_TOP : StInput.SCREEN_TOUCH);
+        final Display d = started && enabled(prefs) ? findDisplay(activity) : null;
         if (screen != null && (d == null || screen.getDisplay().getDisplayId() != d.getDisplayId())) dismiss();
         if (screen == null && d != null) {
             final Screen s = new Screen(activity, d);
@@ -94,8 +138,11 @@ final class DualDisplay implements DisplayManager.DisplayListener {
             try {
                 s.show();
                 screen = s;
+                log("second display: on #" + d.getDisplayId() + " " + describe(d) + ", showing the "
+                        + (shows(prefs) == SHOWS_TOP ? "top screen" : "touch screen"));
             } catch (WindowManager.InvalidDisplayException e) {  // (the display went meanwhile)
                 screen = null;
+                log("second display: could not show on #" + d.getDisplayId() + ": " + e.getMessage());
             }
         }
     }
@@ -105,6 +152,7 @@ final class DualDisplay implements DisplayManager.DisplayListener {
         final Screen s = screen;
         screen = null;
         s.dismiss();  // (its surfaceDestroyed takes the surface away from the game first)
+        log("second display: off");
     }
 
     @Override
