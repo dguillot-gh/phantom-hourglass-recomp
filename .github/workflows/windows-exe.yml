@@ -15,7 +15,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           submodules: recursive
       - name: llvm-mingw 20261020 (UCRT, x86_64; the version the local builds use, newer libc++ breaks melonDS)
@@ -60,7 +60,7 @@ jobs:
             echo "::error::SpiritTracks.exe still dynamically imports compiler runtime DLLs"
             exit 1
           fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: SpiritTracks-windows
           path: out/SpiritTracks
@@ -70,7 +70,7 @@ jobs:
     outputs:
       version_code: ${{ steps.version.outputs.code }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           submodules: recursive
       - name: Version and signing key
@@ -99,7 +99,7 @@ jobs:
           fi
           echo "ST_GRADLE_ARGS=$args" >> "$GITHUB_ENV"
           echo "versionCode $code, versionName $name"
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
@@ -121,12 +121,18 @@ jobs:
           mkdir -p android/app/src/main/java/org/libsdl/app
           cp "$RUNNER_TEMP"/sdl3-src/android-project/app/src/main/java/org/libsdl/app/*.java android/app/src/main/java/org/libsdl/app/
           chmod +x android/gradlew
-          android/gradlew --no-daemon -p android :app:assembleDebug -PstShell -PstCmakeVersion=3.31.6 \
-            "-PstSdlSource=$RUNNER_TEMP/sdl3-src" "-PstDeviceClang=$RUNNER_TEMP/device-clang" $ST_GRADLE_ARGS \
-            "-PstKeystorePassword=$ST_KEYSTORE_PASSWORD" "-PstKeyAlias=$ST_KEY_ALIAS" "-PstKeyPassword=$ST_KEY_PASSWORD"
+          # The build itself, retried only when Maven Central answers 429 (a compile error fails at once).
+          set -o pipefail  # (gradlew's failure, not tee's success; this job's default shell lacks it)
+          for try in 1 2 3; do
+            if android/gradlew --no-daemon -p android :app:assembleDebug -PstShell -PstCmakeVersion=3.31.6 \
+                "-PstSdlSource=$RUNNER_TEMP/sdl3-src" "-PstDeviceClang=$RUNNER_TEMP/device-clang" $ST_GRADLE_ARGS \
+                "-PstKeystorePassword=$ST_KEYSTORE_PASSWORD" "-PstKeyAlias=$ST_KEY_ALIAS" "-PstKeyPassword=$ST_KEY_PASSWORD" 2>&1 | tee "$RUNNER_TEMP/gradle.log"; then break; fi
+            grep -q "status code 429" "$RUNNER_TEMP/gradle.log" && [ $try != 3 ] || exit 1
+            echo "::warning::Maven Central said 429 (try $try), retrying in $((try * 90)) s"; sleep $((try * 90))
+          done
           unzip -l android/app/build/outputs/apk/debug/app-debug.apk | grep -E "\.so$"
           "$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)"/apksigner verify --print-certs android/app/build/outputs/apk/debug/app-debug.apk | grep -i "SHA-256" || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: SpiritTracks-android-shell
           path: android/app/build/outputs/apk/debug/app-debug.apk
@@ -138,7 +144,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           path: art
       - name: Publish
