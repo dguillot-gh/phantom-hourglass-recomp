@@ -1672,6 +1672,17 @@ int main(int argc, char** argv) {
 
     // ---- main loop: events, input, the menu, saving (and on Android, drawing) ----
     SDL_Gamepad* pad = nullptr;
+    // Opens the first connected pad. Called at the start too: a pad that was already plugged in sent its "added"
+    // event before this loop ran (on PC the launcher, which runs first, took it and closed its pads), so waiting
+    // for that event left the pad dead until it was reconnected.
+    auto open_first_pad = [&] {
+        int count = 0;
+        if (SDL_JoystickID* ids = SDL_GetGamepads(&count)) {
+            if (count > 0) pad = SDL_OpenGamepad(ids[0]);
+            SDL_free(ids);
+        }
+    };
+    open_first_pad();
     auto flush_save = [&] {
         std::vector<uint8_t> data;
         {
@@ -1838,7 +1849,10 @@ int main(int argc, char** argv) {
                     if (!pad) pad = SDL_OpenGamepad(e.gdevice.which);
                     break;
                 case SDL_EVENT_GAMEPAD_REMOVED:
-                    if (pad && SDL_GetGamepadID(pad) == e.gdevice.which) SDL_CloseGamepad(pad), pad = nullptr;
+                    if (pad && SDL_GetGamepadID(pad) == e.gdevice.which) {
+                        SDL_CloseGamepad(pad), pad = nullptr;
+                        open_first_pad();  // another pad still connected takes over
+                    }
                     break;
                 case SDL_EVENT_GAMEPAD_BUTTON_DOWN: {
                     const int b = e.gbutton.button;
