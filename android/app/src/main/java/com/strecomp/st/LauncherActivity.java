@@ -50,6 +50,7 @@ public final class LauncherActivity extends Activity {
     };
     private static final String[] EUROPE = {
             "9e99cc803a14ce038eb908db585431f8254f09ee",  // (Europe) (En,Fr,De,Es,It)
+            "25754d08acf6d38b1faf79d2817a798e740dacd1",  // (Europe) (PT-BR)
     };
     private static final String[] EUROPE_REV1 = {
             "dcb221a89acb894503a461c2c7d4cfdad9a06b68",  // (Europe) (En,Fr,De,Es,It) (Rev 1), the dumps zeldaret/st lists
