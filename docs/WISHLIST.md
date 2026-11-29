@@ -56,8 +56,12 @@ status or caution note; nothing here is promised.
 
 - **60 fps by interpolation.** Both games draw their 3D at 30 fps on the DS. Interpolating the camera matrices, Link's
   skeletal transforms and moving objects between game ticks in the runtime would show 60 fps (or 120 on phones that
-  offer it) without touching the game's frame-counted physics. *Note: the engine has a start on this
-  (`VideoSettings::interpolate`, `Runtime::render_between`, and `fps_probe` to count new 3D frames).*
+  offer it) without touching the game's frame-counted physics. *Note: 60 fps is in as a test, off by default:
+  "3D frame rate" (Graphics) or `--interpolate`, which blends each new scene's matrices with the one before
+  (`runtime/src/gx_stream.cpp`). A camera jump, a projection change, a display capture or the 3D moving to the other
+  screen shows the scene unblended. Check a stretch of play with `--gx-probe --interpolate` (cuts and held scenes per
+  second) and `--gx-check` (replays match). Still to come: the display's own rate (120 Hz, `Runtime::render_between`)
+  and cuts flagged by the game's camera code.*
 - **Dual-screen layouts on PC.** A configurable side-by-side or picture-in-picture layout, like the phone's corner
   minimap, so the sea chart, rail map or a boss's weak point on the top screen is in view without switching screens.
   *Note: the PC has Bottom / Top / Both today; the corner minimap is phone-only.*

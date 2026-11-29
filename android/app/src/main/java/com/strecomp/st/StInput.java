@@ -77,6 +77,9 @@ public final class StInput {
      *  3 xBR (the texels' edges redrawn as lines). */
     public static native void nativeSetTextures(int mode);
 
+    /** The 3D at 60 fps: each new 3D scene of the game's 30 is first shown blended with the one before. */
+    public static native void nativeSetInterpolate(boolean on);
+
     /** Widescreen mode: 0 off, 1 16:9, 2 21:9. */
     public static native void nativeSetWide(int mode);
 

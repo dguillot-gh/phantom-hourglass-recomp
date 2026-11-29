@@ -104,6 +104,10 @@ extern "C" JNIEXPORT void JNICALL Java_com_strecomp_st_StInput_nativeSetTextures
     st::pad::textures.store(int(mode));
 }
 
+extern "C" JNIEXPORT void JNICALL Java_com_strecomp_st_StInput_nativeSetInterpolate(JNIEnv*, jclass, jboolean on) {
+    st::pad::interpolate.store(on ? 1 : 0);
+}
+
 extern "C" JNIEXPORT void JNICALL Java_com_strecomp_st_StInput_nativeSetWide(JNIEnv*, jclass, jint mode) {
     st::pad::wide_mode.store(std::clamp(int(mode), 0, 3));
 }

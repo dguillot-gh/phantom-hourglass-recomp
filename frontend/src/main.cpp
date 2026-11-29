@@ -19,6 +19,11 @@
 //                        [--fullscreen] [--unpaced] [--module M] [--read-only-save] [--renderer software|compute|opengl]
 //                        [--scale 2|4|6|8] [--continue] [--wide] [--wide21] [--wide1610] [--textures pixels|smooth|sharp|xbr]
 //                        [--fixes 0-3] [--hd-text] [--language auto|en|fr|de|it|es] [--setup] [--no-launcher]
+//                        [--interpolate] [--fps-probe] [--gx-probe] [--gx-check] [--gx-dump-at-frame N]
+// --interpolate: the 3D at 60 fps, blended between the game's 30 Hz scenes (runtime/src/gx_stream.cpp). The probes
+// (testing, docs/TESTING.md) log how often a new 3D scene comes, how well consecutive scenes match and how many were
+// interpolated or cut (--gx-probe), whether replaying a scene gives the real polygon list (--gx-check, which turns
+// interpolation off), and write one scene's commands to gx_scene.txt (game data: keep it local).
 // PC release builds (ST_PC_SETUP) open the launcher first (pc_launcher.cpp), unless a test, --continue or --no-launcher.
 #include <SDL3/SDL.h>
 #ifdef __ANDROID__
@@ -102,6 +107,7 @@ std::atomic<int> stick_x{0}, stick_y{0};
 std::atomic<int> stick_mode{-1};
 std::atomic<int> textures{-1};
 std::atomic<int> fixes{-1};
+std::atomic<int> interpolate{-1};
 std::atomic<int> compute{-1};
 std::atomic<bool> compute_failed{false};
 std::atomic<bool> resume_done{false};
@@ -260,6 +266,7 @@ struct Settings {
     int fixes = 0;        // 3D fixes, bits: 1 fewer seams (GPU renderer's better polygons), 2 stable textures (no warp)
     bool hd_text = false; // render OBJ dialogue text with an embedded vector TrueType font
     int language = kLangAuto;  // DS firmware language: -1 auto (system locale), 0-5 explicit DS code
+    bool interp = false;  // 3D at 60 fps: the game's 30 fps 3D blended (a test; one frame more latency)
 };
 
 Settings load_settings(const fs::path& p) {
@@ -285,6 +292,7 @@ Settings load_settings(const fs::path& p) {
         else if (k == "textures") s.textures = std::clamp(std::atoi(v.c_str()), 0, 3);
         else if (k == "fixes") s.fixes = std::clamp(std::atoi(v.c_str()), 0, 3);
         else if (k == "hd_text") s.hd_text = v == "1";
+        else if (k == "interpolate") s.interp = v == "1";
         else if (k == "language") {
             const int parsed = parse_language(v);
             if (parsed >= kLangAuto) s.language = parsed;
@@ -314,6 +322,7 @@ void save_settings(const fs::path& p, const Settings& s) {
     f << "textures=" << s.textures << "\n";
     f << "fixes=" << s.fixes << "\n";
     f << "hd_text=" << (s.hd_text ? 1 : 0) << "\n";
+    f << "interpolate=" << (s.interp ? 1 : 0) << "\n";
     f << "language=" << language_name(s.language) << "\n";
 }
 
@@ -333,6 +342,7 @@ ntr::VideoSettings video_for(const Settings& s) {
                           : s.textures == 3 ? ntr::TextureSmoothing::Xbr : ntr::TextureSmoothing::Off;
     v.better_polygons = (s.fixes & 1) != 0;  // (seams between polygons in upscaled 3D)
     v.stable_textures = (s.fixes & 2) != 0;  // (textures the DS bends with the view, smeared)
+    v.interpolate = s.interp;  // (all renderers: the 3D's matrices are blended before it is drawn)
     return v;
 }
 
@@ -916,6 +926,7 @@ private:
             ms.wide_mode = view.wide_mode;
             ms.textures = view.textures;
             ms.fixes = view.fixes;
+            ms.interp = view.interp;
             ms.compute = view.compute;
             ms.hd_text = view.hd_text;
             ms.unpaced = st::pad::unpaced.load();
@@ -1376,6 +1387,8 @@ int run_launcher(const fs::path& base, const fs::path& data_dir, fs::path& rom_p
             {"Resolution", {"2x", "4x", "6x", "8x"}, res, {s.gpu, s.gpu, s.gpu, s.gpu}},
             {"3D textures", {"Pixels", "Smooth", "Sharp", "xBR"}, gl ? s.textures : 0, {true, gl, gl, gl}},
             {"Widescreen", {"4:3", "16:10", "16:9", "21:9"}, wide, {true, s.gpu, s.gpu, s.gpu}},
+            // 3D at 60 fps by blending the game's 30 fps 3D (a test: off until tried; one frame more latency).
+            {"3D frame rate (test)", {"30 fps", "60 fps"}, s.interp ? 1 : 0, {true, true}},
             {"Fullscreen", {"Off", "On"}, s.fullscreen ? 1 : 0, {true, true}},
             {"HD text", {"Off", "On"}, s.hd_text ? 1 : 0, {true, true}},
             // Developer option, for testing only (gameplay bugs may happen; not saved): no 60 fps limit, no sound.
@@ -1420,9 +1433,10 @@ int run_launcher(const fs::path& base, const fs::path& data_dir, fs::path& rom_p
                         s.wide = c != 0;
                         if (c) s.wide_mode = kWideModes[c];
                         break;
-                    case 5: s.fullscreen = c == 1; break;
-                    case 6: s.hd_text = c == 1; break;
-                    case 7: st::pad::unpaced = c == 1; break;  // (not saved: the next start is paced)
+                    case 5: s.interp = c == 1; break;
+                    case 6: s.fullscreen = c == 1; break;
+                    case 7: s.hd_text = c == 1; break;
+                    case 8: st::pad::unpaced = c == 1; break;  // (not saved: the next start is paced)
                     default: break;
                 }
                 save_settings(settings_path, s);
@@ -1442,6 +1456,8 @@ int main(int argc, char** argv) {
     uint64_t exit_after = 0;
     bool fullscreen_arg = false, unpaced = false, read_only_save = false, continue_arg = false, wide_arg = false, wide21_arg = false, wide1610_arg = false;
     bool fps_probe_arg = false, hd_text_arg = false, setup_arg = false, no_launcher_arg = false;
+    bool interpolate_arg = false, gx_probe_arg = false, gx_check_arg = false;
+    uint64_t gx_dump_arg = 0;
     std::string renderer_arg, textures_arg;
     int scale_arg = 0, fixes_arg = -1, language_arg = -2;
     for (int i = 1; i < argc; i++) {
@@ -1462,6 +1478,10 @@ int main(int argc, char** argv) {
         else if (a == "--wide21") wide_arg = wide21_arg = true;
         else if (a == "--wide1610") wide_arg = wide1610_arg = true;
         else if (a == "--fps-probe") fps_probe_arg = true;
+        else if (a == "--interpolate") interpolate_arg = true;
+        else if (a == "--gx-probe") gx_probe_arg = true;
+        else if (a == "--gx-check") gx_check_arg = true;
+        else if (a == "--gx-dump-at-frame" && has) gx_dump_arg = std::strtoull(argv[++i], nullptr, 10);
         else if (a == "--textures" && has) textures_arg = argv[++i];
         else if (a == "--fixes" && has) fixes_arg = std::atoi(argv[++i]);
         else if (a == "--hd-text") hd_text_arg = true;
@@ -1589,6 +1609,7 @@ int main(int argc, char** argv) {
     else if (textures_arg == "xbr") settings.textures = 3;
     if (fixes_arg >= 0 && fixes_arg <= 3) settings.fixes = fixes_arg;
     if (hd_text_arg) settings.hd_text = true;
+    if (interpolate_arg) settings.interp = true;
     if (language_arg >= kLangAuto) settings.language = language_arg;
     if (renderer_arg == "gpu" || renderer_arg == "compute") settings.gpu = settings.compute = true;
     else if (renderer_arg == "opengl") settings.gpu = true, settings.compute = false;
@@ -1642,6 +1663,9 @@ int main(int argc, char** argv) {
     args.options.console_name = "Link";
     args.options.language = resolve_language(settings.language, is_europe);
     args.options.fps_probe = fps_probe_arg;
+    args.options.gx_probe = gx_probe_arg;
+    args.options.gx_check = gx_check_arg;
+    args.options.gx_dump_at_frame = gx_dump_arg;
     args.options.video = video_for(settings);
     st::set_wide_extra(args.options.video.wide_extra);
     std::fprintf(stderr, "save: %s (%zu bytes), language: %s\n", save_path.string().c_str(), args.options.save_data.size(),
@@ -1732,6 +1756,7 @@ int main(int argc, char** argv) {
         ms.wide_mode = settings.wide_mode;
         ms.textures = settings.textures;
         ms.fixes = settings.fixes;
+        ms.interp = settings.interp;
         ms.compute = settings.compute;
         ms.hd_text = settings.hd_text;
         ms.unpaced = st::pad::unpaced.load();
@@ -1742,7 +1767,8 @@ int main(int argc, char** argv) {
     auto menu_done = [&](const st::MenuState& ms, st::MenuResult r) {
         const bool video = ms.gpu != settings.gpu || ms.compute != settings.compute || ms.scale != settings.scale ||
                            ms.wide != settings.wide || (ms.wide && ms.wide_mode != settings.wide_mode) ||
-                           ms.textures != settings.textures || ms.fixes != settings.fixes;
+                           ms.textures != settings.textures || ms.fixes != settings.fixes ||
+                           ms.interp != settings.interp;
         const bool lang_changed = ms.language != settings.language;
         if (r == st::MenuResult::Quit) request_quit();
         settings.layout = ms.layout, settings.gpu = ms.gpu, settings.scale = ms.scale;
@@ -1753,6 +1779,7 @@ int main(int argc, char** argv) {
         if (ms.wide) settings.wide_mode = ms.wide_mode;
         settings.textures = ms.textures;
         settings.fixes = ms.fixes;
+        settings.interp = ms.interp;
         settings.compute = ms.compute;
         settings.language = ms.language;
         st::pad::unpaced = ms.unpaced;  // (not saved: every start is paced again)
@@ -1982,6 +2009,8 @@ int main(int argc, char** argv) {
             settings.textures = want, changed = video = true;
         if (const int want = st::pad::fixes.exchange(-1); want >= 0 && want <= 3 && want != settings.fixes)
             settings.fixes = want, changed = video = true;
+        if (const int want = st::pad::interpolate.exchange(-1); want >= 0 && (want != 0) != settings.interp)
+            settings.interp = want != 0, changed = video = true;
         if (const int want = st::pad::compute.exchange(-1); want >= 0 && (want != 0) != settings.compute)
             settings.compute = want != 0, changed = video = true;
         st::pad::compute_failed = shared.compute_failed.load();
