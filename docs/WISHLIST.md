@@ -61,6 +61,15 @@ status or caution note; nothing here is promised.
 - **Dual-screen layouts on PC.** A configurable side-by-side or picture-in-picture layout, like the phone's corner
   minimap, so the sea chart, rail map or a boss's weak point on the top screen is in view without switching screens.
   *Note: the PC has Bottom / Top / Both today; the corner minimap is phone-only.*
+- **More texture filters: xBRZ, HQ2x/3x/4x (work in progress).** xBR is in (the "3D textures" setting, OpenGL
+  renderer): it was the easy win, a per-pixel shader in `third_party/ffcc_smooth_tex.glsl` that works at any scale. The
+  others are still to do. xBRZ and HQnx upscale each texture by a fixed factor on the CPU when it is decoded, so they
+  need melonDS's GL texture cache to keep textures at N times their size (and N^2 the memory), the scaler on every
+  decode, and the same again for the Compute renderer's texture path. *Note: Spirit Tracks Recomp issue #25.*
+- **32:9 widescreen (super-ultrawide monitors).** Planned, next to 16:9 and 21:9. It looks like a new width (213 DS
+  pixels each side, 682 x 192) rather than new work: the camera's view planes already follow the aspect. In Spirit
+  Tracks, `st_load_mtx44` only accepts aspects up to 0x2800 and needs 0x3900 added. *Note: Phantom Hourglass Recomp
+  issue #23.*
 
 ## 4. Smaller items (from play-testing, 2026-11-24)
 
@@ -72,6 +81,14 @@ status or caution note; nothing here is promised.
 
 ## 5. Developer and community tooling
 
+- **Bug reports from the app.** A "Report a bug" button (PC menu, phone launcher and ≡ menu) that gathers what a
+  report needs: the app version and commit, the ROM's release (code and SHA-1, not the ROM), the device, GPU and driver,
+  the settings, the game build's own logs (`opt-build.log`, `link.log`, the on-device build's output), and the last few
+  hundred lines of the program's log. On a phone it goes out through the share sheet (email, Discord, Drive); on a PC
+  it is saved as one text file in the data folder and the GitHub "new issue" page opens with the summary filled in.
+  *Note: a log file comes first. Today the PC exe's output goes nowhere (a GUI program) and the phone's goes to
+  logcat only (`android_bridge.cpp`'s LogcatPipe), so both would also write a small rotating log in the data folder.
+  Sending reports straight to a server would need a service to receive them; the share sheet and GitHub need none.*
 - **CI on every push (GitHub Actions).** Build the Windows, Linux and Android programs and run the tests on every push,
   so a platform-specific break shows at once, in both repositories. *Note: without a ROM there is no game code to
   compile (the recompiler makes it from the player's ROM); CI can build the program, the runtime, the recompiler and

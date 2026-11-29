@@ -37,6 +37,8 @@ For anyone who wants to join.
   time): both screens are shown joined, wide and without the gap between them, and back to the usual layout after
 - HD text: dialogue, choices and labels drawn with a vector font at the screen's own resolution, kept with save states
   (from Phantom Hourglass Recomp, by chouette-cc)
+- 3D textures (OpenGL renderer): the DS's pixels, smooth, sharp, or xBR (the texels' edges redrawn as smooth lines,
+  like an emulator's xBRZ texture filter)
 - Sharp or smooth filtering; the DS's shape or stretched
 
 **Play**
@@ -142,6 +144,31 @@ D-pad + QoL patch v0.9c; see [What you need](#what-you-need)).
 `SHA256SUMS.txt` in each release has the files' checksums. The version and commit are shown on the start screen
 (Android) and in the window title and menu (Windows).
 
+## The launcher, changing the ROM, starting over (Windows)
+
+After the first build, `SpiritTracks.exe` opens a launcher before the game. The game page has **CONTINUE** (where you last quit) or
+**PLAY**, and **Start game** (from the title screen). The cog opens Settings, which has two tabs. **Display** holds the
+main settings: screen, renderer, resolution, 3D textures, widescreen, fullscreen and HD text. The in-game menu (F1 or
+Esc) has the rest. **Game files** has **Change ROM...** (pick another dump: the game is built again from it, saves
+kept), **Rebuild game** (from the kept ROM) and **Open folder** (the data folder). The X quits. Mouse, keyboard
+(arrows, Enter, Esc) and gamepad (D-pad, A, B, shoulder buttons) all work. `--no-launcher` starts the game straight away; `--setup` builds again from the command line.
+
+Everything lives in the data folder (the launcher's Settings, **Game files**, **Open folder** opens it):
+
+- `%APPDATA%\ST-Recomp\SpiritTracks` (paste it into Explorer's address bar), or
+- `data\` next to the exe when a file named `portable.txt` is next to it (a portable copy, e.g. on a USB stick).
+
+| Folder / file | What it is | Starting over |
+|---|---|---|
+| `game\` | the game built from your ROM (`st_game.dll`, `st_game.id`) | delete: it is built again at the next start |
+| `rom\` | the copy of your ROM it was built from (`bkie.nds`) | delete to be asked for a ROM again |
+| `saves\` | your in-game save (`bkie.sav`) | **keep** |
+| `states\` | save states and the Continue state | keep (delete only to drop them) |
+| `settings.ini` | settings | delete to go back to the defaults |
+
+To start over with a different ROM by hand: close the game, delete `game\` and `rom\`, start `SpiritTracks.exe` and select
+the new dump. Your saves stay.
+
 ## Quick start: build it yourself
 
 You build the game on a Windows PC from your own copy of the game. It takes about an hour the first time, mostly
@@ -224,6 +251,8 @@ M (hold) = blow into the microphone, C (hold) = close the lid. F1 or Esc opens t
 Tab/F2 switch screens, F3 sharp/smooth, F4 FPS counter, F11 fullscreen, F12 screenshot, \` (hold) fast-forward.
 Gamepads work too (the menu can make the left stick an analog stick).
 
+**Gamepad (PC):** Start taps the game's Menu button (on the touch screen), Select + Start opens the menu, L3 swaps the screen shown, R3 blows into the microphone. In the menu: D-pad, A to choose, B to close, L / R for the settings' categories (Display, Graphics, Game, Dev), Select for the next page.
+
 **Android:** touch is the stylus. The small buttons are the menu (≡), TOP (the top screen), ⟳ (portrait), MAP (the
 minimap), MIC, BLOW and LID. The menu has the renderer, widescreen, HD text, save states, the analog stick and
 "Move and resize controls".
@@ -238,7 +267,17 @@ list).
 
 Known issues and the devices it's been tested on are in [TESTING.md](TESTING.md).
 
-Found a bug? [Open an issue](../../issues) and include:
+Found a bug? The quickest way is **Report a bug**: in the PC launcher's settings (Game files) or the in-game menu
+(F1 / Esc), on the phone in the launcher or the game's ≡ menu. It writes one text file with the app version, the ROM's
+release and SHA-1 (never the ROM itself), your system and GPU, your settings, the game build's logs and the end of the
+program's log.
+
+- **PC:** the file (`bug-report-<date>.txt`) is saved in the data folder (`%APPDATA%\ST-Recomp\SpiritTracks`, or `data\` beside the
+  program with `portable.txt`), the folder opens, and so does a GitHub "new issue" page with a short summary filled in:
+  describe what happened and drag the file into it. The program's own log is `log.txt` in the same folder.
+- **Phone:** the share sheet opens with the file attached: send it by email, Discord, Drive, or post it on GitHub.
+
+Or [open an issue](../../issues) yourself and include:
 
 - **Where:** PC or phone, with the phone model
 - **Settings:** renderer (Software, OpenGL or Compute), resolution, widescreen, HD text on or off

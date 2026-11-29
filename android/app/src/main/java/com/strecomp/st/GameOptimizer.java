@@ -98,7 +98,7 @@ final class GameOptimizer {
         final int jobs = jobs(c);
         final long start = System.nanoTime();
         progress = 0;
-        Log.i(TAG, "optimised build: " + sources.length + " files, " + (all >> 20) + " MB of C, " + jobs + " at once, "
+        BugReport.buildLog(c, "optimised build: " + sources.length + " files, " + (all >> 20) + " MB of C, " + jobs + " at once, "
                 + LEVEL + (mixed ? " (hot functions only, the rest from TinyCC)" : ""));
         final ExecutorService pool = Executors.newFixedThreadPool(jobs);
         for (File src : sources) {
@@ -162,7 +162,7 @@ final class GameOptimizer {
         final long end = System.nanoTime();
         final String line = "clang " + LEVEL + (mixed ? " hot functions" : "") + ", " + jobs + " at once: compile " + ((compiled - start) / 1000000000)
                 + " s, link " + ((end - compiled) / 1000000) + " ms, " + (module.length() >> 20) + " MB";
-        Log.i(TAG, "optimised build done: " + line);
+        BugReport.buildLog(c, "optimised build done: " + line);
         try (FileOutputStream out = new FileOutputStream(new File(module.getParentFile(), "optimised.txt"))) {
             out.write(line.getBytes("UTF-8"));
         } catch (IOException ignored) {
