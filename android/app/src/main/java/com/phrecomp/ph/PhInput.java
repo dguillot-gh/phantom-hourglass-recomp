@@ -52,6 +52,11 @@ public final class PhInput {
     /** The picture stretched over the whole screen (on), or at the DS's shape with bars beside it (off). */
     public static native void nativeSetStretch(boolean on);
 
+    /** Developer option, for testing only: the game runs as fast as it can (no 60 fps limit) and without sound.
+     *  Not saved: every start of the app is paced again (unpacedOn mirrors it for the menu). */
+    public static native void nativeSetUnpaced(boolean on);
+    static boolean unpacedOn;
+
     /** Save states: save to slot 1-12 (at the next moment the game allows, within a frame or two), or load one. The
      *  files are files/states/slot-NN.state, .png (both screens) and .txt (when). */
     public static native void nativeSaveState(int slot);
@@ -68,7 +73,8 @@ public final class PhInput {
 
     public static native boolean nativeComputeFailed();
 
-    /** The 3D's textures with the GPU renderer: 0 the DS's pixels, 1 smooth, 2 sharp (crisp, soft only between texels). */
+    /** The 3D's textures with the GPU renderer: 0 the DS's pixels, 1 smooth, 2 sharp (crisp, soft only between texels),
+     *  3 xBR (the texels' edges redrawn as lines). */
     public static native void nativeSetTextures(int mode);
 
     /** Widescreen mode: 0 off, 1 16:9, 2 21:9. */

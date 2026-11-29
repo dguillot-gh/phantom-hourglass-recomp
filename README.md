@@ -57,6 +57,31 @@ from the table below).
 gamepad's stick (on Android it turns the on-screen D-pad into a stick). With the USA or Europe **D-pad patch** dump, the D-pad works. D-pad movement
 on clean dumps is in progress (Spirit Tracks Recomp already has it).
 
+## The launcher, changing the ROM, starting over (Windows)
+
+After the first build, `PhantomHourglass.exe` opens a launcher before the game. The game page has **CONTINUE** (where you last quit) or
+**PLAY**, and **Start game** (from the title screen). The cog opens Settings, which has two tabs. **Display** holds the
+main settings: screen, renderer, resolution, 3D textures, widescreen, fullscreen and HD text. The in-game menu (F1 or
+Esc) has the rest. **Game files** has **Change ROM...** (pick another dump: the game is built again from it, saves
+kept), **Rebuild game** (from the kept ROM) and **Open folder** (the data folder). The X quits. Mouse, keyboard
+(arrows, Enter, Esc) and gamepad (D-pad, A, B, shoulder buttons) all work. `--no-launcher` starts the game straight away; `--setup` builds again from the command line.
+
+Everything lives in the data folder (the launcher's Settings, **Game files**, **Open folder** opens it):
+
+- `%APPDATA%\PH-Recomp\PhantomHourglass` (paste it into Explorer's address bar), or
+- `data\` next to the exe when a file named `portable.txt` is next to it (a portable copy, e.g. on a USB stick).
+
+| Folder / file | What it is | Starting over |
+|---|---|---|
+| `game\` | the game built from your ROM (`ph_game.dll`, `ph_game.id`) | delete: it is built again at the next start |
+| `rom\` | the copy of your ROM it was built from (`azee.nds` or `azep.nds`) | delete to be asked for a ROM again |
+| `saves\` | your in-game save (`azee.sav` / `azep.sav`) | **keep** |
+| `states\` | save states and the Continue state | keep (delete only to drop them) |
+| `settings.ini` | settings | delete to go back to the defaults |
+
+To start over with a different ROM by hand: close the game, delete `game\` and `rom\`, start `PhantomHourglass.exe` and select
+the new dump. Your saves stay.
+
 ## What you need
 
 - Your own dump. Supported (checked by SHA-1):
@@ -159,6 +184,8 @@ Without Nix, install CMake 3.28+, Ninja, GCC and SDL3's build dependencies, then
 M = mic (shout), N = blow, C = close the lid. F1 or Esc opens the menu. F5/F8 save/load a state, F9 continues.
 Tab/F2 switch screens, F11 fullscreen, \` (hold) fast-forward. Gamepads work too.
 
+**Gamepad (PC):** Start taps the game's Menu button (on the touch screen), Select + Start opens the menu, L3 swaps the screen shown, R3 blows into the microphone. In the menu: D-pad, A to choose, B to close, L / R for the settings' categories (Display, Graphics, Game, Dev), Select for the next page.
+
 **Android:** touch is the stylus. The small buttons are the menu (≡), TOP (top screen), ⟳ (portrait), MAP (the minimap), MIC, BLOW and
 LID.
 The menu has the renderer, save states and "Move and resize controls".
@@ -174,13 +201,23 @@ while the picker is shown; R and everything else go to the game. The floors are 
 
 Known issues and the devices it's been tested on are in [docs/TESTED.md](docs/TESTED.md).
 
-Found a bug? [Open an issue](../../issues) and include:
+Found a bug? The quickest way is **Report a bug**: in the PC launcher's settings (Game files) or the in-game menu
+(F1 / Esc), on the phone in the launcher or the game's ≡ menu. It writes one text file with the app version, the ROM's
+release and SHA-1 (never the ROM itself), your system and GPU, your settings, the game build's logs and the end of the
+program's log.
+
+- **PC:** the file (`bug-report-<date>.txt`) is saved in the data folder (`%APPDATA%\PH-Recomp\PhantomHourglass`, or `data\` beside the
+  program with `portable.txt`), the folder opens, and so does a GitHub "new issue" page with a short summary filled in:
+  describe what happened and drag the file into it. The program's own log is `log.txt` in the same folder.
+- **Phone:** the share sheet opens with the file attached: send it by email, Discord, Drive, or post it on GitHub.
+
+Or [open an issue](../../issues) yourself and include:
 
 - **Where:** PC (Windows or Linux) or phone, with the phone model
 - **Settings:** renderer (Software, OpenGL or Compute), resolution, widescreen on or off
 - **Dump:** USA or Europe, clean or D-pad patch
 - **What happened:** the steps to get there, plus a screenshot or a save state if you can
-- **Logs:** build problems: the log in the workspace's `logs/` folder. Game problems on Android: `adb logcat` output.
+- **Logs:** `log.txt` in the data folder (above), or for build problems the log in the workspace's `logs/` folder.
 
 Please don't attach your ROM or any game files.
 

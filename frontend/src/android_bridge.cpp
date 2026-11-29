@@ -1,12 +1,10 @@
-// Android only: the on-screen pad's calls into the game (com.phrecomp.ph.PhInput), and the program's output to logcat.
+// Android only: the on-screen pad's calls into the game (com.phrecomp.ph.PhInput). (The program's output goes to
+// logcat and log.txt: log_file.cpp.)
 #ifdef __ANDROID__
 #include <android/log.h>
 #include <jni.h>
-#include <unistd.h>
 
 #include <algorithm>
-#include <cstdio>
-#include <thread>
 
 #include "achievements.hpp"
 #include "pad_input.hpp"
@@ -82,6 +80,10 @@ extern "C" JNIEXPORT void JNICALL Java_com_phrecomp_ph_PhInput_nativeSetFpsCorne
     ph::pad::fps_corner.store(int(corner) & 3);
 }
 
+extern "C" JNIEXPORT void JNICALL Java_com_phrecomp_ph_PhInput_nativeSetUnpaced(JNIEnv*, jclass, jboolean on) {
+    ph::pad::unpaced.store(on != JNI_FALSE);
+}
+
 extern "C" JNIEXPORT void JNICALL Java_com_phrecomp_ph_PhInput_nativeSetStretch(JNIEnv*, jclass, jboolean on) {
     ph::pad::stretch.store(on != JNI_FALSE ? 1 : 0);
 }
@@ -141,45 +143,4 @@ extern "C" JNIEXPORT void JNICALL Java_com_phrecomp_ph_PhInput_nativeResetAchiev
     if (ph::Achievements* ach = ph::pad::achievements.load()) ach->reset_all();
 }
 
-namespace {
-
-// Android drops a native program's stdout and stderr: send both, line by line, to logcat (tag "phrecomp").
-struct LogcatPipe {
-    LogcatPipe() {
-        int fds[2];
-        if (pipe(fds) != 0) return;
-        std::setvbuf(stdout, nullptr, _IOLBF, 0);
-        std::setvbuf(stderr, nullptr, _IONBF, 0);
-        dup2(fds[1], 1);
-        dup2(fds[1], 2);
-        close(fds[1]);
-        const int in = fds[0];
-        std::thread([in] {
-            char buf[1024];
-            size_t used = 0;
-            for (;;) {
-                const ssize_t n = read(in, buf + used, sizeof buf - 1 - used);
-                if (n <= 0) break;
-                used += size_t(n);
-                size_t start = 0;
-                for (size_t i = 0; i < used; i++) {
-                    if (buf[i] != '\n') continue;
-                    buf[i] = 0;
-                    __android_log_write(ANDROID_LOG_INFO, "phrecomp", buf + start);
-                    start = i + 1;
-                }
-                if (start == 0 && used == sizeof buf - 1) {  // a line longer than the buffer: write it as it is
-                    buf[used] = 0;
-                    __android_log_write(ANDROID_LOG_INFO, "phrecomp", buf);
-                    used = 0;
-                } else if (start > 0) {
-                    for (size_t i = start; i < used; i++) buf[i - start] = buf[i];
-                    used -= start;
-                }
-            }
-        }).detach();
-    }
-} logcat_pipe;
-
-}  // namespace
 #endif
