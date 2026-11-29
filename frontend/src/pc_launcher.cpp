@@ -118,7 +118,9 @@ Window::~Window() {
 void Window::fit_window() {
     if (!renderer_) return;
     int pw = 0, ph = 0;
-    if (!SDL_GetCurrentRenderOutputSize(renderer_, &pw, &ph) || pw <= 0 || ph <= 0) pw = int(kBaseW), ph = int(kBaseH);
+    // (the whole window: SDL_GetCurrentRenderOutputSize gives the letterboxed area once a logical size is set, which
+    // would keep the old shape)
+    if (!SDL_GetRenderOutputSize(renderer_, &pw, &ph) || pw <= 0 || ph <= 0) pw = int(kBaseW), ph = int(kBaseH);
     const float aspect = float(pw) / float(ph);
     w_ = std::round(std::max(kBaseW, kBaseH * aspect));
     h_ = std::round(std::max(kBaseH, kBaseW / aspect));
