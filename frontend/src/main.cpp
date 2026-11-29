@@ -52,6 +52,7 @@
 #include "ntr/runtime.hpp"
 #include "pad_input.hpp"
 #include "perf_hint.hpp"
+#include "second_display.hpp"
 #ifdef ST_PC_CLANG
 #include "pc_optimizer.hpp"
 #endif
@@ -596,7 +597,10 @@ public:
             }
         }
         if (s_.paused.load()) {  // (Android: the window's surface goes in the background)
-            if (gl_) gl_->release();
+            if (gl_) {
+                st::second::release();  // (Java may take its window away while the game waits: it does not wait for us)
+                gl_->release();
+            }
             while (s_.paused.load() && !s_.quit.load()) SDL_Delay(50);
             if (gl_ && !gl_->acquire()) {
                 std::string error;
@@ -781,7 +785,6 @@ private:
 
         int w = 0, h = 0;
         SDL_GetWindowSizeInPixels(window_, &w, &h);
-        gl_->begin(w, h);
         s_.wide_extra = extra;
         s_.wide_layer = dual_3d_ ? 2 : frame.wide_layer;
         std::array<st::HudMove, 32> frame_hud{};
@@ -796,8 +799,27 @@ private:
                 frame_hud[size_t(i)] = s_.hud[size_t(i)];
             }
         }
-        const st::Views v =
-            st::compute_views(float(w), float(h), view.layout, view.stretch, extra, dual_3d_ ? 2 : frame.wide_layer);
+        // A second display (dual-screen handhelds, second_display.hpp): one screen there, the other in the window,
+        // whatever the layout asked for. Drawn first, into its own EGL surface; then SDL's window is current again.
+        st::Views v;
+        int second_w = 0, second_h = 0;
+        const bool two_displays = st::second::begin(second_w, second_h);
+        if (two_displays) {
+            const st::DualViews d = st::compute_views_dual(float(w), float(h), float(second_w), float(second_h),
+                                                           st::second::layer(), view.stretch, extra,
+                                                           dual_3d_ ? 2 : frame.wide_layer);
+            v = d.views;
+            const int sl = d.second_layer;
+            gl_->begin(second_w, second_h);
+            gl_->screen(frame, sl, d.second, view.smooth, extra > 0, layer_held(sl));
+            const bool hud_here = extra > 0 && frame.wide_layer == sl;
+            gl_->draw_hd_text(sl, d.second, layer_wide(sl) ? extra : 0, hud_here ? frame_hud.data() : nullptr,
+                              hud_here ? frame_hud_count : 0);
+            st::second::end();
+        } else {
+            v = st::compute_views(float(w), float(h), view.layout, view.stretch, extra, dual_3d_ ? 2 : frame.wide_layer);
+        }
+        gl_->begin(w, h);
         if (v.top_shown) {
             gl_->screen(frame, 0, v.top, view.smooth, extra > 0, layer_held(0));
             const bool hud_top = extra > 0 && frame.wide_layer == 0;
@@ -822,8 +844,8 @@ private:
                             (s_.held.load() & (ntr::KeyUp | ntr::KeyDown | ntr::KeyLeft | ntr::KeyRight)) != 0;
         map_input_quiet_ = moving ? 0 : std::min(map_input_quiet_ + 1, 1000);
         const bool map_off = frame.hud_absent >= 30 && map_input_quiet_ >= 60;
-        st::pad::map_hidden.store(map_off || dual_3d_);  // (two-screen 3D: both screens are shown, joined)
-        if (v.top_shown != v.bottom_shown && st::pad::map_w.load() > 0 && st::pad::map_h.load() > 0 && !map_off) {
+        st::pad::map_hidden.store(map_off || dual_3d_ || two_displays);  // (two displays: each shows its screen)  // (two-screen 3D: both screens are shown, joined)
+        if (v.top_shown != v.bottom_shown && !two_displays && st::pad::map_w.load() > 0 && st::pad::map_h.load() > 0 && !map_off) {
             const int layer = v.top_shown ? 1 : 0;
             const int layer_extra = layer_wide(layer) ? extra : 0;
             const float aspect = (256.0f + 2.0f * float(layer_extra)) / 192.0f;
@@ -1034,7 +1056,10 @@ int SDLCALL game_thread(void* p) {
         a->shared->exit_code = rt->run();
         // (rt is destroyed here, on this thread: the GPU renderer's resources need the context)
     }
-    if (have_gl) gl.shutdown();
+    if (have_gl) {
+        st::second::release();
+        gl.shutdown();
+    }
     a->shared->game_done = true;
     return 0;
 }
@@ -2009,10 +2034,25 @@ int main(int argc, char** argv) {
         mx *= density, my *= density;  // (window coordinates to pixels)
         if (finger_down && !menu_open) down = true, mx = finger_x, my = finger_y;
         const int wide_extra = settings.wide ? shared.wide_extra.load() : 0, wide_layer = shared.wide_layer.load();
-        const st::Views views =
-            st::compute_views(float(win_pw), float(win_ph), settings.layout, settings.stretch, wide_extra, wide_layer);
+        st::Views views;
+        st::Rect touch_rect;  // the touch screen where the stylus is on it
+        bool on_touch = false;
+        if (st::second::active()) {  // (two displays: as the game thread laid them out)
+            int sw = 0, sh = 0;
+            st::second::size(sw, sh);
+            const st::DualViews d = st::compute_views_dual(float(win_pw), float(win_ph), float(sw), float(sh),
+                                                           st::second::layer(), settings.stretch, wide_extra, wide_layer);
+            views = d.views;
+            float sx = 0, sy = 0;  // a finger on the second display, when it shows the touch screen (the AYN Thor)
+            if (d.second_layer == 1 && !menu_open && st::second::finger(sx, sy) && d.second.w > 0 && d.second.contains(sx, sy))
+                on_touch = true, touch_rect = d.second, mx = sx, my = sy;
+        } else {
+            views = st::compute_views(float(win_pw), float(win_ph), settings.layout, settings.stretch, wide_extra, wide_layer);
+        }
+        if (!on_touch && down && views.bottom_shown && views.bottom.contains(mx, my) && views.bottom.w > 0)
+            on_touch = true, touch_rect = views.bottom;
         bool touching = false;
-        if (down && views.bottom_shown && views.bottom.contains(mx, my) && views.bottom.w > 0) {
+        if (on_touch) {
             touching = true;
             int tx = 0, ty = 0;
             std::array<st::HudMove, 32> hud{};
@@ -2022,7 +2062,7 @@ int main(int argc, char** argv) {
                 hud = shared.hud;
                 hud_count = shared.hud_count;
             }
-            st::to_ds(views.bottom, wide_layer != 0 ? wide_extra : 0, mx, my, tx, ty, hud.data(), hud_count);
+            st::to_ds(touch_rect, wide_layer != 0 ? wide_extra : 0, mx, my, tx, ty, hud.data(), hud_count);
             shared.touch_x = tx;
             shared.touch_y = ty;
         }

@@ -65,6 +65,29 @@ inline Views compute_views(float win_w, float win_h, Layout layout, bool stretch
     return v;
 }
 
+// Two displays (second_display.hpp): the window shows one screen and the second display the other (`second_layer`:
+// 0 top, 1 bottom), each as large as fits on its own display. `views` is the window's; `second` the second display's
+// rectangle, in its pixels. In two-screen 3D (`wide_layer` 2) both screens are wide, as compute_views has them.
+struct DualViews {
+    Views views;
+    Rect second;
+    int second_layer = 1;
+};
+
+inline DualViews compute_views_dual(float win_w, float win_h, float second_w, float second_h, int second_layer,
+                                    bool stretch = false, int wide_extra = 0, int wide_layer = 1) {
+    DualViews d;
+    d.second_layer = second_layer == 0 ? 0 : 1;
+    const int main_layer = 1 - d.second_layer;
+    // (Each display shows a single screen: its widescreen width as compute_views gives it alone.)
+    const auto one = [&](int layer) { return wide_layer == 2 ? layer : wide_layer; };
+    d.views = compute_views(win_w, win_h, main_layer == 0 ? Layout::Top : Layout::Bottom, stretch, wide_extra, one(main_layer));
+    const Views s = compute_views(second_w, second_h, d.second_layer == 0 ? Layout::Top : Layout::Bottom, stretch, wide_extra,
+                                  one(d.second_layer));
+    d.second = d.second_layer == 0 ? s.top : s.bottom;
+    return d;
+}
+
 // A HUD cluster the renderer moved out to the wide picture's edge: its DS pixels before the move, and how far.
 struct HudMove {
     int x0, y0, x1, y1, dx;
