@@ -33,6 +33,8 @@ For anyone who wants to join.
 - Language selector: English, French and Spanish, plus German and Italian on Europe dumps
 - Touch, keyboard and gamepad; analog-stick movement; mic and blow buttons
 - Android: movable on-screen controls, portrait mode with both screens stacked
+- Android: dual-screen handhelds (AYN Thor, Ayaneo Pocket DS, a dual-screen add-on) or a TV: one DS screen on each
+  display (≡ menu → Display → *Second display shows*; *Touch screen* for the AYN Thor). Not yet tried on such a device.
 - Android: a minimap of the other screen in the bottom-left corner (landscape), like a game's corner map: tap it to
   swap the screens, hold it to move it, pinch it to resize it, or hide it with the MAP button. It moves above dialogue
   boxes and hides in cutscenes.
