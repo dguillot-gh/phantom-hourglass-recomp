@@ -60,6 +60,8 @@ static ntr::Sha1Digest digest_of(const std::string& hex) {
 static void test_known_roms() {
     const ntr::KnownRom* clean = ntr::find_known_rom(digest_of("4c8f52dd719918bbcd46e73a8bae8628139c1b85"));
     const ntr::KnownRom* dpad = ntr::find_known_rom(digest_of("7e0d26d143992f1eee182b24f1abb9e7f038eacf"));
+    const ntr::KnownRom* dpad_ptbr = ntr::find_known_rom(digest_of("2e61c66d449c64e4d79a4b8694712803f45878c1"));
+    CHECK(dpad_ptbr && std::string(dpad_ptbr->game_code) == "AZEE" && dpad_ptbr->supported);
     const ntr::KnownRom* patched = ntr::find_known_rom(digest_of("8915d99da2dd99bd2c05bc7a79fd2660a5e8ce5e"));
     const ntr::KnownRom* eur = ntr::find_known_rom(digest_of("02be55db55cf254bd064d2b3eb368b92a5b4156d"));
     const ntr::KnownRom* eur_dpad = ntr::find_known_rom(digest_of("8e3bbda6056c47f06fecf1a06d9f144a19283d88"));
