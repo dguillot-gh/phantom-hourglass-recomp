@@ -11,8 +11,9 @@
 namespace st::launcher {
 namespace {
 
-constexpr float kW = 960, kH = 600;  // the layout's size (scaled to the window, with bars)
+constexpr float kBaseW = 960, kBaseH = 600;  // the smallest layout (it widens or heightens to the window's shape)
 constexpr float kHeader = 48, kRail = 68;
+constexpr float kFooter = 44;  // the settings panel's note line at its bottom (rows stay above it)
 constexpr uint32_t kBlack = 0x0B0B0E, kPanel = 0x111827, kChip = 0x1F2937, kChipOff = 0x151B26, kText = 0xE5E7EB,
                    kGrey = 0x9CA3AF, kDim = 0x4B5563, kInk = 0x111111, kGood = 0x34D399;
 constexpr float kSizes[] = {12, 14, 16, 20, 26, 58};
@@ -75,15 +76,15 @@ struct Window::Fonts {
     std::array<float, std::size(kSizes)> ascent{};
 };
 
-Window::Window(const char* title, const unsigned char* font, size_t font_size) {
+Window::Window(const char* title, const unsigned char* font, size_t font_size) : font_(font), font_size_(font_size) {
     SDL_Rect usable{0, 0, 1280, 720};
     SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), &usable);
     float scale = SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay());
     if (scale <= 0) scale = 1;
-    scale = std::min({scale, usable.w * 0.92f / kW, usable.h * 0.9f / kH});
-    window_ = SDL_CreateWindow(title, int(kW * scale), int(kH * scale), SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+    scale = std::min({scale, usable.w * 0.92f / kBaseW, usable.h * 0.9f / kBaseH});
+    window_ = SDL_CreateWindow(title, int(kBaseW * scale), int(kBaseH * scale), SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
     if (!window_) return;
-    SDL_SetWindowMinimumSize(window_, int(kW / 2), int(kH / 2));
+    SDL_SetWindowMinimumSize(window_, int(kBaseW / 2), int(kBaseH / 2));
     renderer_ = SDL_CreateRenderer(window_, nullptr);
     if (!renderer_) return;
     SDL_SetRenderVSync(renderer_, 1);
@@ -91,49 +92,8 @@ Window::Window(const char* title, const unsigned char* font, size_t font_size) {
     disc_ = make_texture(renderer_, 64, false);
     soft_ = make_texture(renderer_, 128, true);
     start_ = SDL_GetTicks();
-
-    // The font, packed at the window's pixel scale (at least 1, at most 2.5 to keep the atlas in size).
     fonts_ = std::make_unique<Fonts>();
-    int pw = 0, ph = 0;
-    SDL_GetCurrentRenderOutputSize(renderer_, &pw, &ph);
-    fonts_->scale = std::clamp(std::min(pw / kW, ph / kH), 1.0f, 2.5f);
-    std::vector<unsigned char> alpha(size_t(fonts_->aw * fonts_->ah));
-    stbtt_fontinfo info;
-    const int offset = font ? stbtt_GetFontOffsetForIndex(font, 0) : -1;
-    bool packed = false;
-    if (offset >= 0 && font_size > 0 && stbtt_InitFont(&info, font, offset)) {
-        int codes[kGlyphs];
-        for (int i = 0; i < 95; i++) codes[i] = 32 + i;
-        for (int i = 0; i < 4; i++) codes[95 + i] = kExtra[i];
-        stbtt_pack_range ranges[std::size(kSizes)];
-        for (size_t s = 0; s < std::size(kSizes); s++) {
-            ranges[s] = {};
-            ranges[s].font_size = kSizes[s] * fonts_->scale;
-            ranges[s].array_of_unicode_codepoints = codes;
-            ranges[s].num_chars = kGlyphs;
-            ranges[s].chardata_for_range = fonts_->chars[s].data();
-            int asc = 0, desc = 0, gap = 0;
-            stbtt_GetFontVMetrics(&info, &asc, &desc, &gap);
-            fonts_->ascent[s] = asc * stbtt_ScaleForPixelHeight(&info, kSizes[s]);
-        }
-        stbtt_pack_context pc;
-        if (stbtt_PackBegin(&pc, alpha.data(), fonts_->aw, fonts_->ah, 0, 1, nullptr)) {
-            stbtt_PackSetOversampling(&pc, 1, 1);
-            packed = stbtt_PackFontRanges(&pc, font, 0, ranges, int(std::size(kSizes))) != 0;
-            stbtt_PackEnd(&pc);
-        }
-    }
-    if (packed) {
-        std::vector<uint32_t> px(alpha.size());
-        for (size_t i = 0; i < alpha.size(); i++) px[i] = (uint32_t(alpha[i]) << 24) | 0xFFFFFF;
-        fonts_->atlas = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, fonts_->aw, fonts_->ah);
-        if (fonts_->atlas) {
-            SDL_UpdateTexture(fonts_->atlas, nullptr, px.data(), fonts_->aw * 4);
-            SDL_SetTextureBlendMode(fonts_->atlas, SDL_BLENDMODE_BLEND);
-            SDL_SetTextureScaleMode(fonts_->atlas, SDL_SCALEMODE_LINEAR);
-        }
-    }
-    SDL_SetRenderLogicalPresentation(renderer_, int(kW), int(kH), SDL_LOGICAL_PRESENTATION_LETTERBOX);
+    fit_window();
 
     int count = 0;
     if (SDL_JoystickID* ids = SDL_GetGamepads(&count)) {
@@ -150,6 +110,84 @@ Window::~Window() {
     if (soft_) SDL_DestroyTexture(soft_);
     if (renderer_) SDL_DestroyRenderer(renderer_);
     if (window_) SDL_DestroyWindow(window_);
+}
+
+// The layout keeps its 960 x 600 minimum and grows along the window's longer side, so a wide window (fullscreen on a
+// 16:9 or 21:9 screen) is filled instead of showing bars at the sides; then the font is packed again when the window's
+// pixels per layout unit change (else a bigger window stretches the small atlas: soft text).
+void Window::fit_window() {
+    if (!renderer_) return;
+    int pw = 0, ph = 0;
+    // (the whole window: SDL_GetCurrentRenderOutputSize gives the letterboxed area once a logical size is set, which
+    // would keep the old shape)
+    if (!SDL_GetRenderOutputSize(renderer_, &pw, &ph) || pw <= 0 || ph <= 0) pw = int(kBaseW), ph = int(kBaseH);
+    const float aspect = float(pw) / float(ph);
+    w_ = std::round(std::max(kBaseW, kBaseH * aspect));
+    h_ = std::round(std::max(kBaseH, kBaseW / aspect));
+    SDL_SetRenderLogicalPresentation(renderer_, int(w_), int(h_), SDL_LOGICAL_PRESENTATION_LETTERBOX);
+    const float scale = std::clamp(std::min(float(pw) / w_, float(ph) / h_), 1.0f, 4.0f);
+    if (!fonts_->atlas || std::fabs(scale - fonts_->scale) > 0.02f * fonts_->scale) pack_font(scale);
+}
+
+// Packs every size at `scale` atlas pixels per layout unit, so each glyph is drawn 1:1 on the screen. A large scale
+// (a 4K screen) takes a 4096 atlas; if the glyphs still don't fit, a slightly smaller scale.
+void Window::pack_font(float scale) {
+    if (fonts_->atlas) SDL_DestroyTexture(fonts_->atlas);
+    fonts_->atlas = nullptr;
+    fonts_->scale = scale;
+    stbtt_fontinfo info;
+    const int offset = font_ ? stbtt_GetFontOffsetForIndex(font_, 0) : -1;
+    if (offset < 0 || font_size_ == 0 || !stbtt_InitFont(&info, font_, offset)) return;
+    int codes[kGlyphs];
+    for (int i = 0; i < 95; i++) codes[i] = 32 + i;
+    for (int i = 0; i < 4; i++) codes[95 + i] = kExtra[i];
+    int asc = 0, desc = 0, gap = 0;
+    stbtt_GetFontVMetrics(&info, &asc, &desc, &gap);
+    for (size_t s = 0; s < std::size(kSizes); s++) fonts_->ascent[s] = asc * stbtt_ScaleForPixelHeight(&info, kSizes[s]);
+    for (float try_scale = scale; try_scale >= 1.0f; try_scale *= 0.85f) {
+        const int side = try_scale > 2.25f ? 4096 : 2048;
+        std::vector<unsigned char> alpha(size_t(side) * size_t(side));
+        stbtt_pack_range ranges[std::size(kSizes)];
+        for (size_t s = 0; s < std::size(kSizes); s++) {
+            ranges[s] = {};
+            ranges[s].font_size = kSizes[s] * try_scale;
+            ranges[s].array_of_unicode_codepoints = codes;
+            ranges[s].num_chars = kGlyphs;
+            ranges[s].chardata_for_range = fonts_->chars[s].data();
+        }
+        bool packed = false;
+        stbtt_pack_context pc;
+        if (stbtt_PackBegin(&pc, alpha.data(), side, side, 0, 1, nullptr)) {
+            stbtt_PackSetOversampling(&pc, 1, 1);
+            packed = stbtt_PackFontRanges(&pc, font_, 0, ranges, int(std::size(kSizes))) != 0;
+            stbtt_PackEnd(&pc);
+        }
+        if (!packed) continue;
+        std::vector<uint32_t> px(alpha.size());
+        for (size_t i = 0; i < alpha.size(); i++) px[i] = (uint32_t(alpha[i]) << 24) | 0xFFFFFF;
+        fonts_->atlas = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, side, side);
+        if (!fonts_->atlas) return;
+        fonts_->aw = fonts_->ah = side;
+        fonts_->scale = try_scale;
+        SDL_UpdateTexture(fonts_->atlas, nullptr, px.data(), side * 4);
+        SDL_SetTextureBlendMode(fonts_->atlas, SDL_BLENDMODE_BLEND);
+        SDL_SetTextureScaleMode(fonts_->atlas, SDL_SCALEMODE_LINEAR);
+        return;
+    }
+}
+
+std::string Window::fit(const std::string& s, int size, float max_w) const {
+    if (max_w <= 0 || text_width(s, size) <= max_w) return s;
+    std::string out = s;
+    while (!out.empty() && text_width(out + "\xE2\x80\xA6", size) > max_w) {
+        unsigned char c = 0;  // (one whole UTF-8 character: its continuation bytes, then its first byte)
+        do {
+            c = static_cast<unsigned char>(out.back());
+            out.pop_back();
+        } while (!out.empty() && (c & 0xC0) == 0x80);
+    }
+    while (!out.empty() && out.back() == ' ') out.pop_back();
+    return out + "\xE2\x80\xA6";
 }
 
 void Window::hide() { if (window_) SDL_HideWindow(window_); }
@@ -226,12 +264,12 @@ float Window::text(float x, float y, const std::string& s, int size, uint32_t rg
 // The game's page background (no game art is shipped): the sea at dusk (PH) or railway tracks into the sunset (ST),
 // darkened at the bottom like a key art for the title.
 void Window::draw_background(const View& v) {
-    const float x0 = kRail, y0 = kHeader, w = kW - kRail, h = kH - kHeader;
+    const float x0 = kRail, y0 = kHeader, w = w_ - kRail, h = h_ - kHeader;
     const float t = float(SDL_GetTicks() - start_) / 1000.0f;
     if (v.art == 1) {
         const float horizon = y0 + h * 0.48f, vx = x0 + w * 0.62f;
         gradient({x0, y0, w, horizon - y0}, 0x1B1030, 255, 0x7A3A1E, 255);
-        gradient({x0, horizon, w, kH - horizon}, 0x2A1810, 255, 0x120B08, 255);
+        gradient({x0, horizon, w, h_ - horizon}, 0x2A1810, 255, 0x120B08, 255);
         glow(vx, horizon - 56, 300, 0xFF8A3D, 160);
         glow(vx, horizon - 56, 110, 0xFFD28A, 220);
         round_rect({vx - 26, horizon - 84, 52, 52}, 26, 0xFFE6B0, 255);
@@ -250,11 +288,11 @@ void Window::draw_background(const View& v) {
         }
         SDL_RenderGeometry(renderer_, nullptr, hills.data(), int(hills.size()), idx.data(), int(idx.size()));
         // Sleepers (closer: lower, wider, further apart), moving towards the viewer, then the two rails.
-        const auto at = [&](float d, float spread) { return std::pair<float, float>{vx + (spread * d), horizon + (kH - horizon) * d}; };
+        const auto at = [&](float d, float spread) { return std::pair<float, float>{vx + (spread * d), horizon + (h_ - horizon) * d}; };
         for (int i = 0; i < 26; i++) {
             float d = std::fmod(float(i) / 26.0f + t * 0.04f, 1.0f);
             d = d * d;
-            const float y = horizon + (kH - horizon) * d, half = 2 + 400 * d, thick = 1 + 14 * d;
+            const float y = horizon + (h_ - horizon) * d, half = 2 + 400 * d, thick = 1 + 14 * d;
             const SDL_FRect sleeper{vx - half, y, 2 * half, thick};
             SDL_SetRenderDrawColor(renderer_, 0x4A, 0x30, 0x22, Uint8(80 + 160 * d));
             SDL_RenderFillRect(renderer_, &sleeper);
@@ -270,7 +308,7 @@ void Window::draw_background(const View& v) {
     } else {
         const float horizon = y0 + h * 0.5f;
         gradient({x0, y0, w, horizon - y0}, 0x0B1630, 255, 0x3A5A8A, 255);
-        gradient({x0, horizon, w, kH - horizon}, 0x0E3550, 255, 0x061522, 255);
+        gradient({x0, horizon, w, h_ - horizon}, 0x0E3550, 255, 0x061522, 255);
         glow(x0 + w * 0.7f, horizon - 30, 260, 0xFFC86B, 120);
         glow(x0 + w * 0.7f, horizon - 30, 50, 0xFFF1C9, 255);
         round_rect({x0 + w * 0.7f - 16, horizon - 46, 32, 32}, 16, 0xFFF6DE, 255);
@@ -311,7 +349,7 @@ void Window::draw_background(const View& v) {
                 const float x = x0 + w * float(i) / 64;
                 const float y = base + amp * std::sin(x * (0.025f - layer * 0.003f) + t * (0.6f + layer * 0.15f) + layer * 1.7f);
                 vs.push_back({{x, y}, fcolor(col, 120 + layer * 30), {}});
-                vs.push_back({{x, kH}, fcolor(0x061522, 255), {}});
+                vs.push_back({{x, h_}, fcolor(0x061522, 255), {}});
                 if (i) {
                     const int b = 2 * i;
                     idx.insert(idx.end(), {b - 2, b - 1, b, b - 1, b + 1, b});
@@ -331,7 +369,7 @@ void Window::draw_background(const View& v) {
             }
         }
     }
-    gradient({x0, kH - 260, w, 260}, 0x000000, 0, 0x000000, 210);
+    gradient({x0, h_ - 260, w, 260}, 0x000000, 0, 0x000000, 210);
 }
 
 void Window::draw(const View& v, const std::vector<Stop>& stops) {
@@ -340,7 +378,7 @@ void Window::draw(const View& v, const std::vector<Stop>& stops) {
     draw_background(v);
 
     // Header: the logo tile, the name, the versions.
-    const SDL_FRect header{0, 0, kW, kHeader};
+    const SDL_FRect header{0, 0, w_, kHeader};
     SDL_SetRenderDrawColor(renderer_, R(kBlack), G(kBlack), B(kBlack), 255);
     SDL_RenderFillRect(renderer_, &header);
     round_rect({16, 10, 28, 28}, 7, v.accent);
@@ -356,7 +394,7 @@ void Window::draw(const View& v, const std::vector<Stop>& stops) {
     text(x + 62, 25, v.can_play ? "built" : "not built", kSmall, v.can_play ? kGood : v.accent);
 
     // The rail.
-    const SDL_FRect rail{0, kHeader, kRail, kH - kHeader};
+    const SDL_FRect rail{0, kHeader, kRail, h_ - kHeader};
     SDL_SetRenderDrawColor(renderer_, R(kBlack), G(kBlack), B(kBlack), 235);
     SDL_RenderFillRect(renderer_, &rail);
 
@@ -402,25 +440,33 @@ void Window::draw(const View& v, const std::vector<Stop>& stops) {
     const float cx0 = kRail;
     if (page_ == 0) {
         // The title, bottom left; the buttons, bottom right.
-        text(cx0 + 44, kH - 196, v.series, kNote, v.accent);
-        text(cx0 + 42, kH - 176, v.title, kTitle, 0xFFFFFF);
+        text(cx0 + 44, h_ - 196, v.series, kNote, v.accent);
+        text(cx0 + 42, h_ - 176, v.title, kTitle, 0xFFFFFF);
         const std::string line = (v.rom_line.empty() ? std::string("No ROM yet") : "ROM  " + v.rom_line) + "   \xC2\xB7   " +
                                  (v.can_play ? "Game built" : "Game not built yet");
-        text(cx0 + 44, kH - 98, line, kNote, 0xC8CCD4);
+        // (these lines stop before the buttons on their right, which are at the same height)
+        float buttons_x = w_;
+        for (const Stop& s : stops)
+            if (!s.rail) buttons_x = std::min(buttons_x, s.at.x);
+        const float max_w = buttons_x - 24 - (cx0 + 44);
+        text(cx0 + 44, h_ - 98, fit(line, kNote, max_w), kNote, 0xC8CCD4);
         if (v.can_play && !v.resume_time.empty())
-            text(cx0 + 44, kH - 76, "Last played  " + v.resume_time, kNote, kGrey);
+            text(cx0 + 44, h_ - 76, fit("Last played  " + v.resume_time, kNote, max_w), kNote, kGrey);
     } else {
-        const SDL_FRect panel{cx0 + 28, kHeader + 24, kW - cx0 - 56, kH - kHeader - 48};
+        const SDL_FRect panel{cx0 + 28, kHeader + 24, w_ - cx0 - 56, h_ - kHeader - 48};
         round_rect(panel, 8, kPanel, 240);
         const SDL_FRect line{panel.x, panel.y + 52, panel.w, 1};
         SDL_SetRenderDrawColor(renderer_, R(kChip), G(kChip), B(kChip), 255);
         SDL_RenderFillRect(renderer_, &line);
+        const float note_w = panel.w - 56;
         if (tab_ == 0)
-            text(panel.x + 28, panel.y + panel.h - 34,
-                 "Saved for the next start. In the game, F1 or Esc opens the menu with the rest.", kSmall, kGrey);
+            text(panel.x + 28, panel.y + panel.h - kFooter + 10,
+                 fit("Saved for the next start. In the game, F1 or Esc opens the menu with the rest.", kSmall, note_w),
+                 kSmall, kGrey);
         else
-            text(panel.x + 28, panel.y + panel.h - 34,
-                 "Saves (saves\\) and save states (states\\) stay when you change the ROM or rebuild.", kSmall, kGrey);
+            text(panel.x + 28, panel.y + panel.h - kFooter + 10,
+                 fit("Saves (saves\\) and save states (states\\) stay when you change the ROM or rebuild.", kSmall, note_w),
+                 kSmall, kGrey);
     }
 
     for (size_t i = 0; i < stops.size(); i++) {
@@ -437,14 +483,16 @@ void Window::draw(const View& v, const std::vector<Stop>& stops) {
         if (s.option >= 0) {
             const Option& o = v.options[size_t(s.option)];
             if (focus) round_rect({s.at.x - 12, s.at.y + 6, 3, s.at.h - 12}, 1.5f, v.accent);
-            text(s.at.x, s.at.y + 9, o.label, kBody, focus ? 0xFFFFFF : kText);
+            text(s.at.x, s.at.y + (s.at.h - 18) / 2, fit(o.label, kBody, s.chips.empty() ? s.at.w : s.chips[0].x - s.at.x - 12),
+                 kBody, focus ? 0xFFFFFF : kText);
             for (size_t c = 0; c < s.chips.size(); c++) {
                 const bool on = int(c) == o.chosen, enabled = c >= o.enabled.size() || o.enabled[c];
                 round_rect(s.chips[c], 6, on ? (enabled ? v.accent : kDim) : enabled ? kChip : kChipOff,
                            on || enabled ? 255 : 200);
                 const std::string& t = o.choices[c];
-                text(s.chips[c].x + (s.chips[c].w - text_width(t, kNote)) / 2, s.chips[c].y + 10, t, kNote,
-                     on ? kInk : enabled ? kText : kDim);
+                const std::string shown = fit(t, kNote, s.chips[c].w - 8);
+                text(s.chips[c].x + (s.chips[c].w - text_width(shown, kNote)) / 2, s.chips[c].y + (s.chips[c].h - 16) / 2,
+                     shown, kNote, on ? kInk : enabled ? kText : kDim);
             }
             continue;
         }
@@ -476,7 +524,7 @@ void Window::draw(const View& v, const std::vector<Stop>& stops) {
         }};
         for (size_t r = 0; r < rows.size(); r++) {
             const float y = kHeader + 24 + 76 + float(r) * 92;
-            const SDL_FRect card{px - 12, y - 10, kW - px - 56 - 4, 76};
+            const SDL_FRect card{px - 12, y - 10, w_ - px - 56 - 4, 76};
             round_rect(card, 8, kChip, 110);
             text(px + 4, y + 4, rows[r].first, kBody, kText);
             std::string detail = rows[r].second;
@@ -511,14 +559,14 @@ std::vector<Window::Stop> Window::layout(const View& v) const {
         stops.push_back(s);
     };
     rail_item(kHeader + 14, 0, Action::None);
-    rail_item(kH - 2 * (kRail - 24) - 28, 1, Action::None);
-    rail_item(kH - (kRail - 24) - 16, -1, Action::Quit);
+    rail_item(h_ - 2 * (kRail - 24) - 28, 1, Action::None);
+    rail_item(h_ - (kRail - 24) - 16, -1, Action::Quit);
 
     if (page_ == 0) {
-        const float bh = 58, by = kH - 44 - bh;
+        const float bh = 58, by = h_ - 44 - bh;
         Stop play;
         play.primary = true;
-        play.at = {kW - 44 - 240, by, 240, bh};
+        play.at = {w_ - 44 - 240, by, 240, bh};
         if (!v.can_play) play.text = "BUILD GAME", play.action = Action::Rebuild;
         else if (!v.resume_time.empty()) play.text = "CONTINUE", play.action = Action::Continue;
         else play.text = "PLAY", play.action = Action::Play;
@@ -531,7 +579,7 @@ std::vector<Window::Stop> Window::layout(const View& v) const {
         stops.push_back(play);
         return stops;
     }
-    const SDL_FRect panel{kRail + 28, kHeader + 24, kW - kRail - 56, kH - kHeader - 48};
+    const SDL_FRect panel{kRail + 28, kHeader + 24, w_ - kRail - 56, h_ - kHeader - 48};
     const char* tabs[] = {"Display", "Game files"};
     float tx = panel.x + 20;
     for (int t = 0; t < 2; t++) {
@@ -543,17 +591,23 @@ std::vector<Window::Stop> Window::layout(const View& v) const {
         stops.push_back(s);
     }
     if (tab_ == 0) {
-        float y = panel.y + 72;
+        // Rows of 36 with 12 between, closer together when there are more than fit above the panel's note line (the
+        // text of the last rows was drawn over it).
+        const float top = panel.y + 72, bottom = panel.y + panel.h - kFooter;
+        const size_t count = std::max<size_t>(1, v.options.size());
+        const float pitch = std::min(48.0f, (bottom - top + 8) / float(count));
+        const float row_h = std::clamp(pitch - 8, 26.0f, 36.0f);
+        float y = top;
         const float chips_w = 430, chips_x = panel.x + panel.w - 28 - chips_w;
         for (size_t o = 0; o < v.options.size(); o++) {
             Stop s;
             s.option = int(o);
-            s.at = {panel.x + 28, y, panel.w - 56, 36};
+            s.at = {panel.x + 28, y, panel.w - 56, row_h};
             const size_t n = v.options[o].choices.size();
             const float cw = (chips_w - 6 * float(n - 1)) / float(n);
-            for (size_t i = 0; i < n; i++) s.chips.push_back({chips_x + float(i) * (cw + 6), y, cw, 36});
+            for (size_t i = 0; i < n; i++) s.chips.push_back({chips_x + float(i) * (cw + 6), y, cw, row_h});
             stops.push_back(s);
-            y += 36 + 12;
+            y += pitch;
         }
     } else {
         const std::pair<const char*, Action> rows[] = {
@@ -672,6 +726,11 @@ Action Window::run(View& v) {
             switch (e.type) {
                 case SDL_EVENT_QUIT:
                 case SDL_EVENT_WINDOW_CLOSE_REQUESTED: return Action::Quit;
+                case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+                case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED:
+                    fit_window();  // (a new shape or scale: the layout and the font follow; the items next time round)
+                    hover_ = -1;
+                    break;
                 case SDL_EVENT_KEY_DOWN:
                     keys_ = true;
                     switch (e.key.scancode) {
