@@ -101,6 +101,7 @@ bool finger(float& x, float& y) {
 
 bool begin(int& w, int& h) {
     std::lock_guard<std::mutex> lock(mutex);
+    if (!has_pending && !window) return false;  // (one screen: the usual case, nothing else is done)
     // SDL's surface and context, current on this thread now.
     display = eglGetCurrentDisplay();
     context = eglGetCurrentContext();
@@ -182,6 +183,13 @@ extern "C" JNIEXPORT void JNICALL Java_com_phrecomp_ph_PhInput_nativeSetSecondWi
 
 extern "C" JNIEXPORT void JNICALL Java_com_phrecomp_ph_PhInput_nativeSetSecondShows(JNIEnv*, jclass, jint screen) {
     ph::second::set_shows(int(screen));
+}
+
+extern "C" JNIEXPORT void JNICALL Java_com_phrecomp_ph_PhInput_nativeSecondLog(JNIEnv* env, jclass, jstring line) {
+    if (!line) return;
+    const char* text = env->GetStringUTFChars(line, nullptr);
+    if (text) std::fprintf(stderr, "android: %s\n", text);  // (log.txt, for the bug report)
+    if (text) env->ReleaseStringUTFChars(line, text);
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_phrecomp_ph_PhInput_nativeSecondTouch(JNIEnv*, jclass, jfloat x, jfloat y,

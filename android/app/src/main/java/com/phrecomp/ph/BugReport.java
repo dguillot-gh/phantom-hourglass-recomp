@@ -122,6 +122,7 @@ final class BugReport {
                 .append(Build.DEVICE).append(")");
         if (Build.VERSION.SDK_INT >= 31) out.append(", SoC ").append(Build.SOC_MANUFACTURER).append(' ').append(Build.SOC_MODEL);
         out.append('\n');
+        out.append("Displays: ").append(DualDisplay.list(c)).append('\n');
         out.append("Android:  ").append(Build.VERSION.RELEASE).append(" (API ").append(Build.VERSION.SDK_INT).append("), ")
                 .append(Build.SUPPORTED_ABIS.length > 0 ? Build.SUPPORTED_ABIS[0] : "?").append('\n');
         final ActivityManager am = (ActivityManager) c.getSystemService(Context.ACTIVITY_SERVICE);
