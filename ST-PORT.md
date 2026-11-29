@@ -22,8 +22,9 @@ for Spirit Tracks's. Build on the home PC with `scripts\RUN-ALL.ps1` (see `scrip
 
 ## Addresses (BKIE)
 
-The decomp names the NitroSDK OS functions only `OS_func_00nn`. Matched to Phantom Hourglass's (AZEE, same SDK), where
-they were identified by their instructions:
+The decomp named the NitroSDK OS functions only `OS_func_00nn` when this was done (zeldaret/st has named the context
+functions since: `functions.txt` carries its names as of 00c6fc7). Matched to Phantom Hourglass's (AZEE, same SDK),
+where they were identified by their instructions:
 
 | Function | BKIE | AZEE | How |
 |---|---|---|---|

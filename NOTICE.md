@@ -23,7 +23,7 @@ Zelda: Spirit Tracks* is © Nintendo. This project is not affiliated with or end
 | European ROM support: `frontend/config/bkip*`, `st_hooks.cpp`'s per-release addresses, `frontend/CMakeLists.txt`, `known_roms.cpp`, the launcher and the scripts' `eur` variant | modelled on [phantom-hourglass-recomp](https://github.com/dguillot-gh/phantom-hourglass-recomp) PRs #8 and #6 by [chouette-cc](https://github.com/chouette-cc) (Europe ROM, German and Italian); Spirit Tracks's addresses mapped from the [zeldaret/st](https://github.com/zeldaret/st) decomp's `config/eur` and `config/eur1` | GPL-3.0 |
 | `third_party/stb/stb_truetype.h` (TrueType rasterizer for HD text) | [stb](https://github.com/nothings/stb) by Sean Barrett | MIT / public domain |
 | `frontend/res/fonts/Inter-Bold.ttf` (optional HD dialogue font) | [Inter](https://github.com/rsms/inter) by Rasmus Andersson | SIL OFL 1.1 (`frontend/res/fonts/Inter-OFL.txt`) |
-| Function addresses and names in `frontend/config/bkie/functions.txt` | the [zeldaret/st](https://github.com/zeldaret/st) decompilation project's dsd configuration (`config/usa/arm9`) | facts only (addresses, sizes, names) |
+| Function addresses and names in `frontend/config/bkie/functions.txt` | the [zeldaret/st](https://github.com/zeldaret/st) decompilation project's dsd configuration (`config/usa`, `config/eur`, `config/eur1`; names as of commit 00c6fc7) | facts only (addresses, sizes, names) |
 
 The optional D-pad and D-pad + QoL patches (*DPAD & QoL Hack* v0.9c by d0k3, with the D-Pad Patch by Greiga Master /
 StraDaMa) are not part of this project either: the build scripts apply your own copy of the BPS files to your own ROM,

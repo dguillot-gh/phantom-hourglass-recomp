@@ -5,9 +5,9 @@
 #   instead: the C function (returning int) is called on entry; the recompiled body runs if it returns 0.
 #   at:      the C function is called just before the instruction at <address> (anywhere in a function).
 # An optional "=<word>" after the function: the hook applies only where that instruction word is (else left out).
-# The decomp leaves these NitroSDK functions unnamed (OS_func_0062..0064, func_01ffbd70); each was matched to Phantom
 # Addresses mapped from BKIE's through the zeldaret/st symbol names (config/usa vs config/eur); every function has the USA one's size.
-# Hourglass's by size, order and literals (ST-PORT.md).
+# These NitroSDK functions were first matched to Phantom Hourglass's by size, order and literals (ST-PORT.md), when the
+# decomp still called them OS_func_0062..0064 and func_01ffbd70; zeldaret/st has since named the OS_*Context ones too.
 
 # NitroSDK thread context switches: guest threads run on host fibers (runtime/src/nitro.cpp).
 main 02027120 replace ntr_nitro_save_context   # OS_SaveContext (OS_func_0063)
