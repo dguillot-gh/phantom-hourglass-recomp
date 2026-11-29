@@ -147,6 +147,12 @@ ffcc_write_patched(gpu_gl_src ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/GPU_Op
 # GPU2D_OpenGL.cpp: the compositor reads the 3D layer's middle 256 pixels when that texture is wider.
 file(READ ${MS}/GPU2D_OpenGL.cpp gpu2d_gl_src)
 string(REPLACE "\r\n" "\n" gpu2d_gl_src "${gpu2d_gl_src}")
+# melonDS bug (still in its master): CheckRange takes a bit count, not an end bit. With extended palette slot 32 or
+# more it read past the 64-bit bgExtPalDirty, so on the llvm-mingw build (where that memory is not zero) every
+# scanline re-rendered the layer: the GPU renderers ran about 2.4x slower (Phantom Hourglass Recomp issue #27, found
+# and measured by Vizpok; output unchanged).
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "            if (bgExtPalDirty.CheckRange(pal, pal + 16))\n"
+  "            if (bgExtPalDirty.CheckRange(pal, 16)) // ffcc patch: a bit count (issue #27)\n")
 ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "        cfg.BGOffset[0][0] = xpos - ((xpos & 0x100) << 1);\n"
   "        cfg.BGOffset[0][0] = xpos - ((xpos & 0x100) << 1) + FfccWideExtra; // ffcc patch\n")
 ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "            cfg.Size[0] = 256; cfg.Size[1] = 192;\n            cfg.Type = 6;\n"
