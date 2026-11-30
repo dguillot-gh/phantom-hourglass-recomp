@@ -40,6 +40,9 @@ public final class StInput {
     /** Render dialogue text with a smooth vector font at screen resolution. */
     public static native void nativeSetHdText(boolean on);
 
+    /** Top text on touch: with only the touch screen shown, the top screen's dialogue as subtitles on it. */
+    public static native void nativeSetSubtitles(boolean on);
+
     /** The FPS counter in the corner of the picture. */
     public static native void nativeSetFps(boolean on);
 

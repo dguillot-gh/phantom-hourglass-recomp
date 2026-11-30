@@ -143,6 +143,12 @@ final class StMenu {
                         prefs.edit().putBoolean("hd_text", on).apply();
                         StInput.nativeSetHdText(on);
                     });
+            toggle(list, "Top text on touch", "With only the touch screen shown, dialogue written on the top screen "
+                    + "appears as subtitles at the bottom of the touch screen.",
+                    prefs.getBoolean("subtitles", false), on -> {
+                        prefs.edit().putBoolean("subtitles", on).apply();
+                        StInput.nativeSetSubtitles(on);
+                    });
             list.addView(label("Picture size", "Fit keeps the DS's shape; Stretch fills the whole screen (the controls sit "
                     + "over the picture)."));
             chips(list, new String[] {"Fit", "Stretch"}, prefs.getBoolean("stretch", false) ? 1 : 0, i -> {
