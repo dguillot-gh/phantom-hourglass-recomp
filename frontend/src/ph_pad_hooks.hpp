@@ -1,0 +1,26 @@
+// Button actions, in the game (ph_actions.hpp says what they do): "at" hooks on the instructions where Phantom
+// Hourglass decides what the stylus does (frontend/config/<code>/hooks.txt). Each does that instruction's own work
+// and then, while Button actions are on, what the buttons ask for. Written from the decomp (zeldaret/ph) and the
+// places StraDaMa's D-pad patch showed; our own code (the patch has no licence and none of it is used here).
+#pragma once
+
+#include <cstdint>
+
+#include "ntr/recomp.h"
+
+namespace ph::padhooks {
+
+void set_release(bool europe);  // AZEP: the Europe release's addresses
+void set_active(bool on);       // Button actions on, and the ROM's own code not a patch of this
+// Each frame, before the game runs: the DS buttons the player holds and pressed (before ph::actions::Layout takes
+// them from the game).
+void set_buttons(uint32_t held, uint32_t pressed);
+
+}  // namespace ph::padhooks
+
+extern "C" int ph_pad_move(NtrCpu* c);      // PlayerControl::func_020b7924: bl InitTouchMovement
+extern "C" int ph_pad_slash(NtrCpu* c);     // PlayerControl::func_020b0b0c: mov r0, #0 (no sword stroke)
+extern "C" int ph_pad_spin(NtrCpu* c);      // TouchGesture::Update: strb r1, [r0, #4] (the circle drawn)
+extern "C" int ph_pad_roll(NtrCpu* c);      // LinkStateRoll::vfunc_20: bl (the stylus asks for a roll)
+extern "C" int ph_pad_interact(NtrCpu* c);  // PlayerControl::func_020b7924: strh r1, [r4, #0x62]
+extern "C" int ph_pad_dialog(NtrCpu* c);    // UnkStruct_020397f8::vfunc_44: ldrh r1, [r0, #0x34] (a message)

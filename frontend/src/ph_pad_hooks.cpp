@@ -1,0 +1,185 @@
+#include "ph_pad_hooks.hpp"
+
+#include <cstring>
+
+#include "ntr/runtime.hpp"
+
+namespace ph::padhooks {
+namespace {
+
+// The two releases (zeldaret/ph config/{usa,eur}): code that moves between them; the data below is the same in both.
+struct Addresses {
+    uint32_t move_site, init_touch_movement;  // PlayerControl::func_020b7924's call of InitTouchMovement
+    uint32_t roll_site, roll_check;           // LinkStateRoll::vfunc_20's call of PlayerControl::func_020b12d0
+    uint32_t camera_get;                      // UnkStruct_027e0f64::func_0208b180 (the map's camera)
+    uint32_t update_flags;                    // TouchControl::UpdateFlags
+};
+constexpr Addresses kUsa = {0x020B79B0, 0x020B7888, 0x020AEC04, 0x020B1270, 0x0208B120, 0x0207AC18};
+constexpr Addresses kEur = {0x020B7A10, 0x020B78E8, 0x020AEC64, 0x020B12D0, 0x0208B180, 0x0207AC78};
+const Addresses* A = &kUsa;
+
+constexpr uint32_t kCameraHolder = 0x027E0F64;  // UnkStruct_027e0f64* (DTCM)
+constexpr uint32_t kWorldToScreen = 0x01FFE468; // ITCM: a point of the world -> touch-screen pixels
+constexpr uint32_t kTouchState = 0x027E0D84;    // the touch screen as the game read it: touched, x, y
+// PlayerControl's fields (include/Player/PlayerControl.hpp, TouchControl.hpp).
+constexpr uint32_t kTouched = 0x0C, kTouchX = 0x10, kTouchY = 0x14, kTouchDist = 0x58, kTouchDuration = 0x60,
+                   kTouchFastTime = 0x64, kTouchAngle = 0x6A;
+constexpr uint32_t kRun = 0x5F0000, kWalk = 0x060000;  // the stylus's distance from Link (q12): far = run
+constexpr int kNear = 0x1E;                            // A: a touch this many pixels in front of Link
+
+constexpr uint32_t kDpad = ntr::KeyUp | ntr::KeyDown | ntr::KeyLeft | ntr::KeyRight;
+
+bool g_active = false;
+uint32_t g_held = 0;
+uint64_t g_frame = 0;
+uint64_t g_pressed_at[16] = {};  // frame each button was last pressed
+
+// Each hook takes a press once (a press may land on a frame the game does not look): pressed in the last few frames
+// and not taken by this hook yet.
+enum Site { kSlash, kRoll, kInteract, kDialog, kSites };
+uint64_t g_taken[kSites][16] = {};
+bool take(Site site, uint32_t buttons) {
+    for (int b = 0; b < 16; b++) {
+        if (!(buttons & (1u << b)) || !g_pressed_at[b] || g_frame - g_pressed_at[b] > 3) continue;
+        if (g_taken[site][b] == g_pressed_at[b]) continue;
+        g_taken[site][b] = g_pressed_at[b];
+        return true;
+    }
+    return false;
+}
+
+// The D-pad's way as the game's angle (0 down, 0x4000 right, 0x8000 up, 0xC000 left); -1: none.
+int dpad_angle(uint32_t held) {
+    switch (held & kDpad) {
+        case ntr::KeyUp: return 0x8000;
+        case ntr::KeyDown: return 0x0000;
+        case ntr::KeyLeft: return 0xC000;
+        case ntr::KeyRight: return 0x4000;
+        case ntr::KeyUp | ntr::KeyRight: return 0x6000;
+        case ntr::KeyDown | ntr::KeyRight: return 0x2000;
+        case ntr::KeyUp | ntr::KeyLeft: return 0xA000;
+        case ntr::KeyDown | ntr::KeyLeft: return 0xE000;
+        default: return -1;
+    }
+}
+
+// A call into the game from a hook, as a bl from `site` would make it (r0-r3, r12 and lr as the call leaves them).
+void bl(NtrCpu* c, uint32_t site, uint32_t target) {
+    R(14) = site + 4;
+    ntr_call(c, target);
+}
+
+// A call into the game that leaves every register as it was (the hook's own extra work).
+uint32_t call_kept(NtrCpu* c, uint32_t target, uint32_t r0, uint32_t r1 = 0, uint32_t r2 = 0, uint32_t r3 = 0,
+                   uint32_t sp = 0) {
+    uint32_t saved[16];
+    std::memcpy(saved, c->r, sizeof saved);
+    const uint32_t flags[5] = {c->n, c->z, c->c, c->v, c->q};
+    R(0) = r0, R(1) = r1, R(2) = r2, R(3) = r3;
+    if (sp) R(13) = sp;
+    R(14) = saved[15];
+    ntr_call(c, target);
+    const uint32_t result = R(0);
+    std::memcpy(c->r, saved, sizeof saved);
+    c->n = flags[0], c->z = flags[1], c->c = flags[2], c->v = flags[3], c->q = flags[4];
+    return result;
+}
+
+// The map's camera's angle around the vertical (the D-pad's directions are the screen's).
+int camera_angle(NtrCpu* c) {
+    const uint32_t holder = ntr_rd32(c, kCameraHolder);
+    if (!holder) return 0;
+    const uint32_t camera = call_kept(c, A->camera_get, holder);
+    return camera ? int(int16_t(ntr_rd16(c, camera + 0x200 + 0x26))) : 0;
+}
+
+}  // namespace
+
+void set_release(bool europe) { A = europe ? &kEur : &kUsa; }
+void set_active(bool on) { g_active = on; }
+
+void set_buttons(uint32_t held, uint32_t pressed) {
+    g_frame++;
+    g_held = held;
+    for (int b = 0; b < 16; b++)
+        if (pressed & (1u << b)) g_pressed_at[b] = g_frame;
+}
+
+}  // namespace ph::padhooks
+
+using namespace ph::padhooks;
+
+// The movement: after InitTouchMovement, the D-pad holds the stylus far that way (a run), or near with Y (a walk), as
+// the screen shows it (the camera's angle added). Select held: the D-pad is the screens'.
+extern "C" int ph_pad_move(NtrCpu* c) {
+    if (!g_active) return 0;
+    bl(c, A->move_site, A->init_touch_movement);
+    const int angle = dpad_angle(g_held);
+    if (angle < 0 || (g_held & ntr::KeySelect)) return 1;
+    const uint32_t pc = R(4);
+    ntr_wr32(c, pc + kTouchDist, (g_held & ntr::KeyY) ? kWalk : kRun);
+    ntr_wr16(c, pc + kTouchAngle, uint32_t(angle + camera_angle(c)) & 0xFFFF);
+    ntr_wr16(c, pc + kTouchDuration, 0);
+    ntr_wr16(c, pc + kTouchFastTime, 0);
+    return 1;
+}
+
+// The sword: where the game finds no stroke of the stylus, B is one - a wide slash, or with the D-pad a long one.
+extern "C" int ph_pad_slash(NtrCpu* c) {
+    if (!g_active || !take(kSlash, ntr::KeyB)) return 0;  // (0: "mov r0, #0", no stroke)
+    const uint32_t kind = (g_held & kDpad) ? 3 : 2;
+    ntr_wr32(c, R(5), kind);  // *pCardinal
+    R(0) = 1;
+    return 1;
+}
+
+// The spin attack: Y + B held (or X) is the circle drawn around Link.
+extern "C" int ph_pad_spin(NtrCpu* c) {
+    if (!g_active) return 0;
+    ntr_wr8(c, R(0) + 4, R(1) & 0xFF);
+    const uint32_t yb = ntr::KeyY | ntr::KeyB;
+    if ((g_held & yb) == yb || (g_held & ntr::KeyX)) ntr_wr32(c, R(0) + 4, 1);
+    return 1;
+}
+
+// The roll: A with the D-pad held.
+extern "C" int ph_pad_roll(NtrCpu* c) {
+    if (!g_active) return 0;
+    bl(c, A->roll_site, A->roll_check);
+    if ((g_held & kDpad) && take(kRoll, ntr::KeyA)) R(0) = 1;
+    return 1;
+}
+
+// A (without the D-pad): a touch just in front of Link, the way he faces - whoever or whatever is there.
+extern "C" int ph_pad_interact(NtrCpu* c) {
+    if (!g_active) return 0;
+    const uint32_t pc = R(4);
+    ntr_wr16(c, pc + 0x62, R(1) & 0xFFFF);  // (the instruction's own work)
+    if ((g_held & kDpad) || !take(kInteract, ntr::KeyA)) return 1;
+    // Link on the touch screen: the game's own world-to-screen (its arguments as its caller has them here).
+    const uint32_t sp = R(13), out = sp - 0x20, call_sp = sp - 0x40;
+    call_kept(c, kWorldToScreen, R(5), sp + 0x2C, out + 4, out, call_sp);
+    int y = int(ntr_rd16(c, out)), x = int(ntr_rd16(c, out + 4));
+    // His facing (the last touch's angle, which he turns to) on the screen; a step that way.
+    const int a = (int(ntr_rd16(c, pc + kTouchAngle)) + camera_angle(c)) & 0xFFFF;
+    int dx = a < 0x8000 ? kNear : a > 0x8000 ? -kNear : 0;
+    if (a == 0) dx = 0;
+    const int dy = a < 0x4000 ? kNear : a == 0x4000 ? 0 : a > 0xC000 ? kNear : a < 0xC000 ? -kNear : 0;
+    x += dx, y += dy;
+    ntr_wr32(c, kTouchState, 1);
+    ntr_wr32(c, kTouchState + 4, uint32_t(x));
+    ntr_wr32(c, kTouchState + 8, uint32_t(y));
+    ntr_wr8(c, pc + kTouched, 1);
+    ntr_wr32(c, pc + kTouchX, uint32_t(x));
+    ntr_wr32(c, pc + kTouchY, uint32_t(y));
+    call_kept(c, A->update_flags, pc, 2);
+    return 1;
+}
+
+// A message: A or B is a touch (its next page).
+extern "C" int ph_pad_dialog(NtrCpu* c) {
+    if (!g_active) return 0;
+    R(1) = ntr_rd16(c, R(0) + 0x34);
+    if (take(kDialog, ntr::KeyA | ntr::KeyB)) R(1) |= 1;
+    return 1;
+}

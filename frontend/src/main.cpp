@@ -74,6 +74,7 @@
 #include "gl_present.hpp"
 #include "button_map.hpp"
 #include "ph_actions.hpp"
+#include "ph_pad_hooks.hpp"
 #ifndef __ANDROID__
 #include "bug_report.hpp"
 #include "menu.hpp"
@@ -586,27 +587,17 @@ public:
                 if (st.blow) blow = true;
             }
         }
-        // Button actions (ph_actions.hpp): the buttons move Link and draw his actions on the touch screen; then the
-        // analog stick. (A finger, the mouse or a script's touch on the touch screen comes first.)
-        float sx = 0, sy = 0;
-        if (live && s_.stick_on.load()) sx = float(s_.stick_x.load()) / 1000.0f, sy = float(s_.stick_y.load()) / 1000.0f;
-        float move_x = 0, move_y = 0;
-        if (s_.pad_play.load()) {
-            const ph::actions::Peek peek = [this](uint32_t a) { return rt_->peek32(a); };
-            const ph::actions::Play pl = play_.step(held, pressed, sx, sy, ph::actions::move_allowed(peek),
-                                                    ph::actions::message_open(peek));
-            held = pl.held, pressed = pl.pressed;
-            move_x = pl.move_x, move_y = pl.move_y;
-            strokes_.start(pl.act, pl.dir_x, pl.dir_y);
+        // Button actions (ph_actions.hpp): the game's own code reads the player's buttons where it reads the stylus
+        // (ph_pad_hooks.cpp); the game itself no longer sees them as buttons, but for Select's screens.
+        const bool pad_play = s_.pad_play.load();
+        ph::padhooks::set_active(pad_play);
+        ph::padhooks::set_buttons(held, pressed);
+        if (pad_play) play_.step(held, pressed);
+        if (live && s_.stick_on.load()) {  // (a finger on the touch screen comes first)
+            const float sx = touching ? 0.0f : float(s_.stick_x.load()) / 1000.0f;
+            const float sy = touching ? 0.0f : float(s_.stick_y.load()) / 1000.0f;
             int x = 0, y = 0;
-            if (touching) strokes_.observe(peek, last_touched_, last_tx_, last_ty_);
-            else if (strokes_.frame(peek, last_touched_, last_tx_, last_ty_, x, y)) touching = true, tx = x, ty = y;
-        }
-        if ((live && s_.stick_on.load()) || s_.pad_play.load()) {  // (every frame: let go, it lets go)
-            const bool own = move_x != 0 || move_y != 0;  // (the D-pad's way, else the stick's)
-            int x = 0, y = 0;
-            if (stick_.touch_for(*rt_, touching ? 0.0f : own ? move_x : sx, touching ? 0.0f : own ? move_y : sy, x, y))
-                touching = true, tx = x, ty = y;
+            if (stick_.touch_for(*rt_, sx, sy, x, y)) touching = true, tx = x, ty = y;
         }
         if (s_.shot_request.exchange(false)) {
             std::error_code ec;
@@ -621,7 +612,6 @@ public:
         if (const uint32_t picker = ph::temple::frame([this](uint32_t a) { return rt_->peek32(a); }, live ? held | pressed : 0u))
             held &= ~picker, pressed &= ~picker;  // (the temple hall's floor picker takes L and R)
         rt_->set_buttons(held, pressed);
-        last_touched_ = touching, last_tx_ = std::clamp(tx, 0, kW - 1), last_ty_ = std::clamp(ty, 0, kH - 1);
         if (touching)
             rt_->touch(std::clamp(tx, 0, kW - 1), std::clamp(ty, 0, kH - 1));
         else
@@ -1044,9 +1034,6 @@ private:
     ph::GlPresenter* gl_ = nullptr;  // (null: the phone's fallback, the main thread draws)
     ph::Stick stick_;
     ph::actions::Layout play_;    // Button actions (ph_actions.hpp)
-    ph::actions::Strokes strokes_;
-    bool last_touched_ = false;  // the touch screen as the game got it last frame
-    int last_tx_ = 0, last_ty_ = 0;
 #ifndef __ANDROID__
     int thumbs_version_ = -1;  // the slot pictures in gl_ (states_version)
     std::array<std::string, kSlots> times_{};
@@ -1676,7 +1663,9 @@ int main(int argc, char** argv) {
     // ---- the game, on its own thread with a large stack (the recompiled code nests deeply) ----
     const bool is_europe = std::strcmp(known->game_code, "AZEP") == 0;
     // A D-pad or button-controls patched ROM plays Link with its own code: then no Button actions here.
-    const bool rom_patched = std::strstr(known->region, "patch") != nullptr;
+    // (PH_PAD_HOOKS_ON_PATCHED=1, for testing: our own code at the patch's places, which it then replaces - each of
+    // them as on a clean ROM.)
+    const bool rom_patched = std::strstr(known->region, "patch") != nullptr && !std::getenv("PH_PAD_HOOKS_ON_PATCHED");
     Shared shared;
     shared.view = settings;
     shared.europe = is_europe;
