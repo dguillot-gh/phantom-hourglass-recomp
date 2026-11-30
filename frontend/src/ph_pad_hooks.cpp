@@ -1,5 +1,6 @@
 #include "ph_pad_hooks.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -22,6 +23,13 @@ const Addresses* A = &kUsa;
 
 constexpr uint32_t kCameraHolder = 0x027E0F64;  // UnkStruct_027e0f64* (DTCM)
 constexpr uint32_t kPlayerAngle = 0x027E0FAC;   // gPlayerAngle (DTCM): the way Link faces, in the world
+constexpr uint32_t kPlayerPos = 0x027E0F94;     // gPlayerPos (DTCM): Link's Vec3p (x, y, z; 4096 = 1)
+constexpr uint32_t kActorManager = 0x027E0FE4;  // gActorManager (DTCM): ActorManager*
+// ActorManager: u16 mMaxActors +0, mMaxActorIndex +4, Actor** mActorTable +0x10. Actor: ActorTypeId mType +4,
+// Vec3p mPos +0x48 (include/Actor/ActorManager.hpp, Actor.hpp).
+constexpr uint32_t kActorTable = 0x10, kActorMaxIndex = 0x04, kActorMax = 0x00, kActorType = 0x04, kActorPos = 0x48;
+// A: whom it is for - the nearest actor this close to Link, and this near the way he faces.
+constexpr double kReach = 2.0 * 4096, kReachCos = 0.26;  // (2 units; within about 75 degrees of his facing)
 constexpr uint32_t kWorldToScreen = 0x01FFE468; // ITCM: a point of the world -> touch-screen pixels
 // PlayerControl's fields (include/Player/PlayerControl.hpp, TouchControl.hpp).
 constexpr uint32_t kTouchDist = 0x58, kTouchDuration = 0x60, kTouchFastTime = 0x64, kTouchAngle = 0x6A;
@@ -31,6 +39,8 @@ constexpr int kNear = 0x1E;                            // A: a touch this many p
 constexpr uint32_t kDpad = ntr::KeyUp | ntr::KeyDown | ntr::KeyLeft | ntr::KeyRight;
 
 bool g_active = false;
+float g_stick_x = 0, g_stick_y = 0;  // the analog stick, when pushed past kStickDead (else 0 0)
+constexpr float kStickDead = 0.25f, kStickWalk = 0.6f;
 bool g_debug = std::getenv("PH_PAD_DEBUG") != nullptr;  // (A's presses and taps in the log)
 uint32_t g_held = 0;
 uint64_t g_frame = 0;
@@ -89,6 +99,48 @@ uint32_t call_kept(NtrCpu* c, uint32_t target, uint32_t r0, uint32_t r1 = 0, uin
     return result;
 }
 
+// An actor A can be for: not Ciela, nor something Link has thrown or shot.
+bool aim_type(uint32_t t) {
+    auto id = [](const char* s) { return uint32_t(s[0]) << 24 | uint32_t(s[1]) << 16 | uint32_t(s[2]) << 8 | uint32_t(s[3]); };
+    static const uint32_t kSkip[] = {id("NULL"), id("NAVI"), id("FCNV"), id("WSNV"), id("PLDM"),
+                                     id("ARRW"), id("BOMB"), id("BMTY")};
+    for (uint32_t s : kSkip)
+        if (t == s) return false;
+    return t != 0;
+}
+
+// The actor A is for (its position's address in guest memory), or 0: the nearest in reach, the way Link faces.
+uint32_t aim_actor(NtrCpu* c, int facing) {
+    const uint32_t mgr = ntr_rd32(c, kActorManager);
+    if (mgr < 0x02000000 || mgr >= 0x02400000) return 0;
+    const uint32_t table = ntr_rd32(c, mgr + kActorTable);
+    if (table < 0x02000000 || table >= 0x02400000) return 0;
+    const uint32_t count = std::min<uint32_t>(ntr_rd32(c, mgr + kActorMaxIndex) + 1, ntr_rd16(c, mgr + kActorMax));
+    const double lx = double(int32_t(ntr_rd32(c, kPlayerPos))), lz = double(int32_t(ntr_rd32(c, kPlayerPos + 8)));
+    const double r = double(facing) * (6.283185307179586 / 65536.0), fx = std::sin(r), fz = std::cos(r);
+    uint32_t best = 0;
+    double best_score = 1e30;
+    for (uint32_t i = 0; i < count && i < 1024; i++) {
+        const uint32_t a = ntr_rd32(c, table + 4 * i);
+        if (a < 0x02000000 || a >= 0x02400000) continue;
+        const uint32_t type = ntr_rd32(c, a + kActorType);
+        if (!aim_type(type)) continue;
+        const double dx = double(int32_t(ntr_rd32(c, a + kActorPos))) - lx;
+        const double dz = double(int32_t(ntr_rd32(c, a + kActorPos + 8))) - lz;
+        const double d = std::hypot(dx, dz);
+        if (d < 1.0 || d > kReach) continue;
+        const double cosine = (dx * fx + dz * fz) / d;
+        if (g_debug)
+            std::fprintf(stderr, "pad: A sees %c%c%c%c at %.2f units, %.0f degrees off\n", char(type >> 24),
+                         char(type >> 16), char(type >> 8), char(type), d / 4096.0,
+                         std::acos(std::clamp(cosine, -1.0, 1.0)) * 57.29577951308232);
+        if (cosine < kReachCos) continue;
+        const double score = d * (2.0 - cosine);  // (near, and straight ahead, first)
+        if (score < best_score) best_score = score, best = a + kActorPos;
+    }
+    return best;
+}
+
 // The map's camera's angle around the vertical (the D-pad's directions are the screen's).
 int camera_angle(NtrCpu* c) {
     const uint32_t holder = ntr_rd32(c, kCameraHolder);
@@ -112,8 +164,21 @@ bool tap(int& x, int& y) {
     return true;
 }
 
+void set_stick(float x, float y) {
+    const bool pushed = std::hypot(x, y) > kStickDead;
+    g_stick_x = pushed ? x : 0.0f, g_stick_y = pushed ? y : 0.0f;
+}
+
 void set_buttons(uint32_t held, uint32_t pressed) {
     g_frame++;
+    // (the stick pushed is a direction held, as the D-pad's nearest of eight ways)
+    if (g_stick_x != 0 || g_stick_y != 0) {
+        const float d = 0.38268343f * std::hypot(g_stick_x, g_stick_y);  // sin(22.5 degrees)
+        if (g_stick_x < -d) held |= ntr::KeyLeft;
+        if (g_stick_x > d) held |= ntr::KeyRight;
+        if (g_stick_y < -d) held |= ntr::KeyUp;
+        if (g_stick_y > d) held |= ntr::KeyDown;
+    }
     g_held = held;
     if (g_debug && (pressed & ntr::KeyA))
         std::fprintf(stderr, "pad: A pressed (held %03x, active %d)\n", unsigned(held), g_active ? 1 : 0);
@@ -130,10 +195,14 @@ using namespace ph::padhooks;
 extern "C" int ph_pad_move(NtrCpu* c) {
     if (!g_active) return 0;
     bl(c, A->move_site, A->init_touch_movement);
-    const int angle = dpad_angle(g_held);
+    // The stick's exact way (0 down the screen, 0x4000 right), else the D-pad's.
+    const bool stick = g_stick_x != 0 || g_stick_y != 0;
+    const int angle = stick ? int(std::lround(std::atan2(g_stick_x, g_stick_y) * (65536.0 / 6.283185307179586))) & 0xFFFF
+                            : dpad_angle(g_held);
     if (angle < 0 || (g_held & ntr::KeySelect)) return 1;
     const uint32_t pc = R(4);
-    ntr_wr32(c, pc + kTouchDist, (g_held & ntr::KeyY) ? kWalk : kRun);
+    const bool walk = (g_held & ntr::KeyY) || (stick && std::hypot(g_stick_x, g_stick_y) < kStickWalk);
+    ntr_wr32(c, pc + kTouchDist, walk ? kWalk : kRun);
     ntr_wr16(c, pc + kTouchAngle, uint32_t(angle + camera_angle(c)) & 0xFFFF);
     ntr_wr16(c, pc + kTouchDuration, 0);
     ntr_wr16(c, pc + kTouchFastTime, 0);
@@ -174,12 +243,25 @@ extern "C" int ph_pad_interact(NtrCpu* c) {
     if ((g_held & kDpad) || !take(kInteract, ntr::KeyA)) return 1;
     if (g_debug) std::fprintf(stderr, "pad: A taken at the touch check\n");
     // Link on the touch screen: the game's own world-to-screen (its arguments as its caller has them here).
-    const uint32_t sp = R(13), out = sp - 0x20, call_sp = sp - 0x40;
+    const uint32_t sp = R(13), out = sp - 0x20, point = sp - 0x30, call_sp = sp - 0x50;
     call_kept(c, kWorldToScreen, R(5), sp + 0x2C, out + 4, out, call_sp);
     int y = int(ntr_rd16(c, out)), x = int(ntr_rd16(c, out + 4));
-    // The way he faces, on the screen (his angle is the world's, the camera's angle in it); a step that way. (Not the
-    // last touch's angle: after the analog stick, a stylus or a save state that is not where he looks.)
     const int stored = int(ntr_rd16(c, kPlayerAngle)), cam = camera_angle(c);
+    // Someone or something in reach the way he faces: a tap on them (on their middle, half a unit up).
+    if (const uint32_t pos = aim_actor(c, stored)) {
+        ntr_wr32(c, point, ntr_rd32(c, pos));
+        ntr_wr32(c, point + 4, ntr_rd32(c, pos + 4) + 2048);
+        ntr_wr32(c, point + 8, ntr_rd32(c, pos + 8));
+        call_kept(c, kWorldToScreen, R(5), point, out + 4, out, call_sp);
+        const int ty = int(int16_t(ntr_rd16(c, out))), tx = int(int16_t(ntr_rd16(c, out + 4)));
+        if (tx >= 0 && tx < 256 && ty >= 0 && ty < 192) {
+            if (g_debug) std::fprintf(stderr, "pad: A aims at an actor: link %d,%d -> touch %d,%d\n", x, y, tx, ty);
+            g_tap_x = tx, g_tap_y = ty, g_tap_frames = kTapFrames;
+            return 1;
+        }
+    }
+    // Else: the way he faces, on the screen (his angle is the world's, the camera's angle in it); a step that way.
+    // (Not the last touch's angle: after the analog stick, a stylus or a save state that is not where he looks.)
     const int a = (stored - cam) & 0xFFFF;
     // (exactly that way: 0 is down the screen, 0x4000 right)
     const double r = double(a) * (6.283185307179586 / 65536.0);

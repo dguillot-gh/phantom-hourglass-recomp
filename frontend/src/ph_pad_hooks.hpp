@@ -17,6 +17,9 @@ bool debug();        // log A's presses and taps (PH_PAD_DEBUG, or pad-debug.txt
 // Each frame, before the game runs: the DS buttons the player holds and pressed (before ph::actions::Layout takes
 // them from the game).
 void set_buttons(uint32_t held, uint32_t pressed);
+// The analog stick (-1..1, y down; 0 0 at rest), before set_buttons: Link goes exactly that way, walking when it is
+// pushed a little; it also counts as the D-pad's direction (a roll, a long slash).
+void set_stick(float x, float y);
 // A's tap in front of Link (ph_pad_interact): true, and where (DS pixels), while the touch screen should be touched.
 bool tap(int& x, int& y);
 

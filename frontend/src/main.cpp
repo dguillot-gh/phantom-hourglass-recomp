@@ -602,11 +602,14 @@ public:
             pointing, held, pressed, live ? float(s_.pointer_stick_x.load()) / 1000.0f : 0.0f,
             live ? float(s_.pointer_stick_y.load()) / 1000.0f : 0.0f);
         ph::padhooks::set_active(pad_play && !pointing);
+        ph::padhooks::set_stick(live ? float(s_.pointer_stick_x.load()) / 1000.0f : 0.0f,
+                                live ? float(s_.pointer_stick_y.load()) / 1000.0f : 0.0f);
         ph::padhooks::set_buttons(held, pressed);
         if (pad_play) play_.step(held, pressed);
         if (pt.on && !touching) touching = true, tx = pt.x, ty = pt.y;
         if (int x = 0, y = 0; ph::padhooks::tap(x, y) && !touching) touching = true, tx = x, ty = y;  // (A: a tap)
-        if (live && s_.stick_on.load()) {  // (a finger on the touch screen comes first)
+        if (live && s_.stick_on.load() && !pad_play) {  // (a finger on the touch screen comes first; with Button
+                                                          // actions the stick is theirs, ph_pad_hooks.cpp)
             const float sx = touching ? 0.0f : float(s_.stick_x.load()) / 1000.0f;
             const float sy = touching ? 0.0f : float(s_.stick_y.load()) / 1000.0f;
             int x = 0, y = 0;

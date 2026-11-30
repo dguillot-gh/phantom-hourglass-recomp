@@ -46,7 +46,8 @@ Pointer::Touch Pointer::step(bool active, uint32_t held, uint32_t pressed, float
     shown_ = true;
     // The D-pad: 1.5 pixels a frame, up to 4 when held a while; the stick: as far as it is pushed, up to 5.
     float dx = 0, dy = 0;
-    if (held & kDpad) {
+    const bool stick = std::hypot(stick_x, stick_y) > 0.2f;
+    if ((held & kDpad) && !stick) {  // (a stick pushed may also read as the D-pad: it alone moves it then)
         const float speed = std::min(4.0f, 1.5f + float(dpad_frames_++) * 0.08f);
         if (held & ntr::KeyLeft) dx -= speed;
         if (held & ntr::KeyRight) dx += speed;
