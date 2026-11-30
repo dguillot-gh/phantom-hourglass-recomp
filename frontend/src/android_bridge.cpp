@@ -55,6 +55,16 @@ extern "C" JNIEXPORT void JNICALL Java_com_strecomp_st_StInput_nativeSetSubtitle
     st::pad::subtitles.store(on != JNI_FALSE ? 1 : 0);
 }
 
+extern "C" JNIEXPORT void JNICALL Java_com_strecomp_st_StInput_nativeSetPadMap(JNIEnv* env, jclass, jstring map) {
+    const char* text = env->GetStringUTFChars(map, nullptr);
+    {
+        std::lock_guard<std::mutex> lock(st::pad::pad_map_mutex);
+        st::pad::pad_map_text = text ? text : "";
+    }
+    if (text) env->ReleaseStringUTFChars(map, text);
+    st::pad::pad_map_new = true;
+}
+
 extern "C" JNIEXPORT void JNICALL Java_com_strecomp_st_StInput_nativeSetFps(JNIEnv*, jclass, jboolean on) {
     st::pad::fps.store(on != JNI_FALSE);
 }

@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 
+#include "button_map.hpp"
 #include "layout.hpp"
 
 namespace st {
@@ -41,6 +42,7 @@ struct MenuState {
     bool compute = false;      // with gpu: the compute-shader renderer (texture filtering is unavailable)
     bool hd_text = false;      // HD vector dialogue text (Inter Bold TrueType font)
     bool subtitles = false;    // Top screen dialogue replicated as subtitles on touch screen
+    ButtonMap buttons = default_button_map();  // the pad editor's map (Buttons category)
     bool unpaced = false;      // developer option (testing only): no frame limit; not saved
     int language = -1;         // DS firmware language: -1 auto (system locale), 1 EN, 2 FR, 3 DE, 4 IT, 5 ES
     bool europe = false;       // a BKIP (Europe) ROM: also carries German and Italian
@@ -53,9 +55,14 @@ public:
     bool open = false;
     int page = 0;  // 0 Settings, 1 Save states
     int selected = 0;
-    int category = 0;  // Settings: 0 Display, 1 Graphics, 2 Game, 3 Dev (only that category's rows are shown)
+    int category = 0;    // Settings: 0 Display, 1 Graphics, 2 Game, 3 Buttons, 4 Dev (only that category's rows are shown)
+    int capture = -1;    // Buttons: the DS button waiting for its new gamepad button or key (-1: none)
+    int bind_focus = 0;  // Buttons: the DS button the keyboard / gamepad has chosen (0-11)
 
     MenuResult key(SDL_Scancode key, MenuState& s);
+    // While `capture` waits: the gamepad button (or -1) or key (or 0) pressed. Esc cancels; a reserved pad button
+    // (L3, R3, Guide) is ignored, so the editor keeps waiting.
+    MenuResult bind_input(int pad, int scancode, MenuState& s);
     // A click at window pixel (x, y); a click beside the panel closes it.
     MenuResult click(float x, float y, float win_w, float win_h, float ui, MenuState& s);
     // `thumbnail(slot, where)` draws a slot's picture (slot 0-11).
@@ -87,7 +94,8 @@ private:
         std::array<Rect, kStateSlots> thumbs{};
         std::array<Rect, 2> buttons{};
     };
-    static Geometry geometry(const MenuState& s, float win_w, float win_h, float ui, int category);
+    static Geometry geometry(const MenuState& s, float win_w, float win_h, float ui, int category, int capture = -1,
+                             int focus = -1);
     static Rect panel(float win_w, float win_h, float ui);
     static MenuResult choose(int row, int choice, MenuState& s);
     void draw_panel(GlPresenter& gl, const MenuState& s, float win_w, float win_h, float ui, float fps) const;
