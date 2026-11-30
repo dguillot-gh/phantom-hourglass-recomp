@@ -14,18 +14,15 @@ struct Addresses {
     uint32_t move_site, init_touch_movement;  // PlayerControl::func_020b7924's call of InitTouchMovement
     uint32_t roll_site, roll_check;           // LinkStateRoll::vfunc_20's call of PlayerControl::func_020b12d0
     uint32_t camera_get;                      // UnkStruct_027e0f64::func_0208b180 (the map's camera)
-    uint32_t update_flags;                    // TouchControl::UpdateFlags
 };
-constexpr Addresses kUsa = {0x020B79B0, 0x020B7888, 0x020AEC04, 0x020B1270, 0x0208B120, 0x0207AC18};
-constexpr Addresses kEur = {0x020B7A10, 0x020B78E8, 0x020AEC64, 0x020B12D0, 0x0208B180, 0x0207AC78};
+constexpr Addresses kUsa = {0x020B79B0, 0x020B7888, 0x020AEC04, 0x020B1270, 0x0208B120};
+constexpr Addresses kEur = {0x020B7A10, 0x020B78E8, 0x020AEC64, 0x020B12D0, 0x0208B180};
 const Addresses* A = &kUsa;
 
 constexpr uint32_t kCameraHolder = 0x027E0F64;  // UnkStruct_027e0f64* (DTCM)
 constexpr uint32_t kWorldToScreen = 0x01FFE468; // ITCM: a point of the world -> touch-screen pixels
-constexpr uint32_t kTouchState = 0x027E0D84;    // the touch screen as the game read it: touched, x, y
 // PlayerControl's fields (include/Player/PlayerControl.hpp, TouchControl.hpp).
-constexpr uint32_t kTouched = 0x0C, kTouchX = 0x10, kTouchY = 0x14, kTouchDist = 0x58, kTouchDuration = 0x60,
-                   kTouchFastTime = 0x64, kTouchAngle = 0x6A;
+constexpr uint32_t kTouchDist = 0x58, kTouchDuration = 0x60, kTouchFastTime = 0x64, kTouchAngle = 0x6A;
 constexpr uint32_t kRun = 0x5F0000, kWalk = 0x060000;  // the stylus's distance from Link (q12): far = run
 constexpr int kNear = 0x1E;                            // A: a touch this many pixels in front of Link
 
@@ -35,6 +32,8 @@ bool g_active = false;
 const bool g_debug = std::getenv("PH_PAD_DEBUG") != nullptr;  // (each A touch in the log)
 uint32_t g_held = 0;
 uint64_t g_frame = 0;
+constexpr int kTapFrames = 4;  // A's tap in front of Link: this many frames
+int g_tap_x = 0, g_tap_y = 0, g_tap_frames = 0;
 uint64_t g_pressed_at[16] = {};  // frame each button was last pressed
 
 // Each hook takes a press once (a press may land on a frame the game does not look): pressed in the last few frames
@@ -100,6 +99,13 @@ int camera_angle(NtrCpu* c) {
 
 void set_release(bool europe) { A = europe ? &kEur : &kUsa; }
 void set_active(bool on) { g_active = on; }
+
+bool tap(int& x, int& y) {
+    if (g_tap_frames <= 0) return false;
+    g_tap_frames--;
+    x = g_tap_x, y = g_tap_y;
+    return true;
+}
 
 void set_buttons(uint32_t held, uint32_t pressed) {
     g_frame++;
@@ -173,14 +179,9 @@ extern "C" int ph_pad_interact(NtrCpu* c) {
     if (g_debug)
         std::fprintf(stderr, "pad: A at link %d,%d angle %04x camera %04x -> touch %d,%d\n", x, y, stored,
                      cam & 0xFFFF, x + dx, y + dy);
-    x += dx, y += dy;
-    ntr_wr32(c, kTouchState, 1);
-    ntr_wr32(c, kTouchState + 4, uint32_t(x));
-    ntr_wr32(c, kTouchState + 8, uint32_t(y));
-    ntr_wr8(c, pc + kTouched, 1);
-    ntr_wr32(c, pc + kTouchX, uint32_t(x));
-    ntr_wr32(c, pc + kTouchY, uint32_t(y));
-    call_kept(c, A->update_flags, pc, 2);
+    // A tap there, on the touch screen itself, from the next frame (the game decides whom a touch is for before this
+    // point of the frame, from the touch screen).
+    g_tap_x = x + dx, g_tap_y = y + dy, g_tap_frames = kTapFrames;
     return 1;
 }
 

@@ -15,6 +15,8 @@ void set_active(bool on);       // Button actions on, and the ROM's own code not
 // Each frame, before the game runs: the DS buttons the player holds and pressed (before ph::actions::Layout takes
 // them from the game).
 void set_buttons(uint32_t held, uint32_t pressed);
+// A's tap in front of Link (ph_pad_interact): true, and where (DS pixels), while the touch screen should be touched.
+bool tap(int& x, int& y);
 
 }  // namespace ph::padhooks
 

@@ -593,6 +593,7 @@ public:
         ph::padhooks::set_active(pad_play);
         ph::padhooks::set_buttons(held, pressed);
         if (pad_play) play_.step(held, pressed);
+        if (int x = 0, y = 0; ph::padhooks::tap(x, y) && !touching) touching = true, tx = x, ty = y;  // (A: a tap)
         if (live && s_.stick_on.load()) {  // (a finger on the touch screen comes first)
             const float sx = touching ? 0.0f : float(s_.stick_x.load()) / 1000.0f;
             const float sy = touching ? 0.0f : float(s_.stick_y.load()) / 1000.0f;
