@@ -16,8 +16,11 @@ static int failures = 0;
 using namespace st;
 
 static void test_defaults() {
-    const ButtonMap m = default_button_map();
-    // By position, as before the editor existed: the right face button is the DS's A, the bottom one its B.
+    // The default is the Xbox layout (by label: the bottom face button is the DS's A).
+    CHECK(default_button_map() == xbox_button_map());
+    CHECK(pad_layout(default_button_map()) == PadLayout::Xbox);
+    const ButtonMap m = nintendo_button_map();
+    // The Nintendo layout, by position: the right face button is the DS's A, the bottom one its B.
     CHECK(pad_bits(m, kPadEast) == ntr::KeyA);
     CHECK(pad_bits(m, kPadSouth) == ntr::KeyB);
     CHECK(pad_bits(m, kPadNorth) == ntr::KeyX);
@@ -47,7 +50,7 @@ static void test_xbox() {
 }
 
 static void test_bind_swaps() {
-    ButtonMap m = default_button_map();
+    ButtonMap m = nintendo_button_map();
     // A onto the bottom button: B (which had it) gets A's old right button. Nothing is lost.
     CHECK(bind_pad(m, kDsA, kPadSouth));
     CHECK(m.pad[kDsA] == kPadSouth);
@@ -94,7 +97,7 @@ static void test_settings_file() {
     parse_key_map(key_map_string(d), d2);
     CHECK(d2 == d);
     // Bad entries keep the default; reserved and doubled buttons are not taken.
-    ButtonMap bad = default_button_map();
+    ButtonMap bad = nintendo_button_map();
     parse_pad_map("bogus,leftstick,east", bad);
     CHECK(bad.pad[kDsA] == kPadEast && bad.pad[kDsB] == kPadSouth);
     CHECK(bad.pad[kDsX] == kPadNone);  // (east twice: the second is unbound)

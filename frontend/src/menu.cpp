@@ -221,7 +221,7 @@ MenuResult Menu::choose(int row, int choice, MenuState& s) {
         case kStick: s.stick = choice == 1; break;
         case kLanguage: s.language = (s.europe ? kEurLanguages : kUsaLanguages)[choice]; break;
         case kPadLayout:
-            if (choice == 0) s.buttons.pad = default_button_map().pad;
+            if (choice == 0) s.buttons.pad = nintendo_button_map().pad;
             else if (choice == 1) s.buttons.pad = xbox_button_map().pad;
             else return MenuResult::None;  // ("Custom" only shows the map is neither)
             break;
