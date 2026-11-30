@@ -303,6 +303,8 @@ public class GameActivity extends SDLActivity {
                 // (the game gets it too: the second key of the two, as on PC)
                 return super.dispatchKeyEvent(event);
             }
+            if (key == KeyEvent.KEYCODE_BUTTON_THUMBL && down && event.getRepeatCount() == 0 && !menu.isOpen() && pad != null)
+                pad.swapScreens();  // L3: the other screen, as on PC
             if (menu.isOpen()) {
                 // (key ups still reach the game too, so a button held when the menu opened is let go there)
                 if (!down) super.dispatchKeyEvent(event);
