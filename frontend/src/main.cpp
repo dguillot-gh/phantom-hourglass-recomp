@@ -449,6 +449,9 @@ struct Shared {
     std::atomic<bool> pad_play{false};       // the buttons act (ph_actions.hpp): on, and the ROM not patched
     std::atomic<int> stick_x{0}, stick_y{0};  // where it is, -1000..1000 (y down)
     std::atomic<int> pointer_stick_x{0}, pointer_stick_y{0};  // the stick for the pointer (always, -1000..1000)
+    // Button actions' pointer is up (ph_actions.hpp): with the top screen alone shown, the touch screen is shown
+    // instead meanwhile (the pointer is there), and the top one again after - one screen, a controller, the whole game.
+    std::atomic<bool> pointer_shown{false};
     // Widescreen as drawn: the extra pixels each side of the wide screen (0: none), and its layer (0 top, 1 bottom).
     std::atomic<int> wide_extra{0}, wide_layer{1};
     std::mutex hud_mutex;  // the HUD clusters moved to the edges in the frame shown (ph::to_ds)
@@ -611,6 +614,7 @@ public:
         ph::padhooks::set_buttons(held, pressed);
         if (pad_play) play_.step(held, pressed);
         else play_.reset();
+        s_.pointer_shown = pointer_.shown();
         if (pt.on && !touching) touching = true, tx = pt.x, ty = pt.y;
         if (int x = 0, y = 0; ph::padhooks::tap(x, y) && !touching) touching = true, tx = x, ty = y;  // (A: a tap)
         if (live && s_.stick_on.load() && !pad_play) {  // (a finger on the touch screen comes first; with Button
@@ -861,7 +865,8 @@ private:
                               wide_here ? frame_hud_count : 0);
             ph::second::end();
         } else {
-            v = ph::compute_views(float(w), float(h), view.layout, view.stretch, extra, frame.wide_layer);
+            const Layout shown = view.layout == Layout::Top && pointer_.shown() ? Layout::Bottom : view.layout;
+            v = ph::compute_views(float(w), float(h), shown, view.stretch, extra, frame.wide_layer);
         }
         gl_->begin(w, h);
         if (v.top_shown) {
@@ -2196,7 +2201,8 @@ int main(int argc, char** argv) {
             if (d.second_layer == 1 && !menu_open && ph::second::finger(sx, sy) && d.second.w > 0 && d.second.contains(sx, sy))
                 on_touch = true, touch_rect = d.second, mx = sx, my = sy;
         } else {
-            views = ph::compute_views(float(win_pw), float(win_ph), settings.layout, settings.stretch, wide_extra, wide_layer);
+            const Layout shown = settings.layout == Layout::Top && shared.pointer_shown ? Layout::Bottom : settings.layout;
+            views = ph::compute_views(float(win_pw), float(win_ph), shown, settings.stretch, wide_extra, wide_layer);
         }
         if (!on_touch && down && views.bottom_shown && views.bottom.contains(mx, my) && views.bottom.w > 0)
             on_touch = true, touch_rect = views.bottom;
