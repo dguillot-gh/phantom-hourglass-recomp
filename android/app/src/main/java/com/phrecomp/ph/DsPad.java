@@ -436,7 +436,7 @@ public final class DsPad extends View {
     private boolean visible(Control c) {
         if (c.kind == KIND_MAP) return mapShown(c) && !mapHidden;
         if (c.tool == TOOL_MAP && portrait()) return false;  // (portrait shows both screens: no minimap)
-        return groupOn(c.group) && !c.hidden && (!hiddenForController || c.kind == KIND_TOOL);
+        return groupOn(c.group) && !c.hidden && !hiddenForController;
     }
 
     // In the editor every control switched on in the menu shows, hidden ones faintly (to show them again).
@@ -665,10 +665,13 @@ public final class DsPad extends View {
             case MotionEvent.ACTION_DOWN:
             case MotionEvent.ACTION_POINTER_DOWN: {
                 final int i = e.getActionIndex();
+                if (hiddenForController) {  // a touch: the touch controls are back (and this touch goes on as usual)
+                    hiddenForController = false;
+                    invalidate();
+                }
                 final Control c = controlAt(e.getX(i), e.getY(i));
                 // Not on a control: the touch is the game's (the stylus), so this view does not take it.
                 if (c == null) return action != MotionEvent.ACTION_DOWN;
-                if (hiddenForController && c.kind != KIND_TOOL) hiddenForController = false;
                 press(e.getPointerId(i), c, e.getX(i), e.getY(i));
                 break;
             }
@@ -1009,10 +1012,12 @@ public final class DsPad extends View {
         invalidate();
     }
 
-    /** A controller is in use: the touch controls step aside (the small buttons stay) until the screen is touched. */
+    /** A controller is in use: the touch controls step aside, all of them (the menu is Select + Start then), until
+     *  the screen is touched. */
     public void hideForController() {
         if (hiddenForController) return;
         hiddenForController = true;
         releaseAll();
+        invalidate();
     }
 }
