@@ -2008,7 +2008,7 @@ int main(int argc, char** argv) {
         if (const int want = ph::pad::smooth.exchange(-1); want >= 0) settings.smooth = want != 0, changed = true;
         if (const int want = ph::pad::hd_text.exchange(-1); want >= 0) {
             settings.hd_text = want != 0;
-            ph::set_hd_text_enabled(settings.hd_text);
+            ph::set_hd_text_enabled(settings.hd_text || settings.subtitles);
             changed = true;
         }
         if (const int want = ph::pad::stretch.exchange(-1); want >= 0) settings.stretch = want != 0, changed = true;
