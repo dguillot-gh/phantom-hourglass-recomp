@@ -2016,6 +2016,13 @@ int main(int argc, char** argv) {
                     }
                     // Start: also a tap on the game's Menu button, which is on the touch screen (issue #24).
                     if (ds == st::kDsStart && !testing) menu_tap = 6;
+#else
+                    // The phone, as on PC: Start also taps the game's Menu button (not with Select held: that is the
+                    // app's menu, GameActivity.java).
+                    if (st::ds_of_pad(settings.buttons, b) == st::kDsStart && !testing) {
+                        const int select_pad = settings.buttons.pad[size_t(st::kDsSelect)];
+                        if (!(select_pad >= 0 && SDL_GetGamepadButton(pad, SDL_GamepadButton(select_pad)))) menu_tap = 6;
+                    }
 #endif
                     shared.pressed |= pad_button_bit(settings.buttons, b);
                     break;
