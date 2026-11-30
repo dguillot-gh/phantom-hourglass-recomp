@@ -153,7 +153,10 @@ jobs:
       - name: Tools and libraries (SDL's X11, Wayland, audio and input backends)
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q ninja-build gcc-12 g++-12 file xvfb imagemagick             libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev libxtst-dev             libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev libegl1-mesa-dev libgl1-mesa-dev             libgles2-mesa-dev libasound2-dev libpulse-dev libdbus-1-dev libudev-dev libfuse2
+          sudo apt-get install -y -q ninja-build gcc-12 g++-12 file xvfb imagemagick \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev libxtst-dev \
+            libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev libegl1-mesa-dev libgl1-mesa-dev \
+            libgles2-mesa-dev libasound2-dev libpulse-dev libdbus-1-dev libudev-dev libfuse2
           pip install -q cmake==3.31.6
       - name: Build
         env:
@@ -168,17 +171,28 @@ jobs:
           mkdir -p AppDir/usr/bin AppDir/usr/share/icons/hicolor/256x256/apps AppDir/usr/share/applications
           cp "$exe" AppDir/usr/bin/PhantomHourglass
           convert 'frontend/res/app.ico[0]' -resize 256x256 AppDir/usr/share/icons/hicolor/256x256/apps/phantomhourglass.png
-          printf '%s
-' '[Desktop Entry]' 'Type=Application' 'Name=Phantom Hourglass Recomp'             'Exec=PhantomHourglass' 'Icon=phantomhourglass' 'Categories=Game;' > AppDir/usr/share/applications/phantomhourglass.desktop
+          cat > AppDir/usr/share/applications/phantomhourglass.desktop <<'DESKTOP'
+          [Desktop Entry]
+          Type=Application
+          Name=Phantom Hourglass Recomp
+          Exec=PhantomHourglass
+          Icon=phantomhourglass
+          Categories=Game;
+          DESKTOP
+          sed -i 's/^ *//' AppDir/usr/share/applications/phantomhourglass.desktop
           wget -q https://github.com/linuxdeploy/linuxdeploy/releases/download/1-alpha-20250213-2/linuxdeploy-x86_64.AppImage
           chmod +x linuxdeploy-x86_64.AppImage
           export APPIMAGE_EXTRACT_AND_RUN=1
-          ./linuxdeploy-x86_64.AppImage --appdir AppDir --output appimage             -d AppDir/usr/share/applications/phantomhourglass.desktop -i AppDir/usr/share/icons/hicolor/256x256/apps/phantomhourglass.png
-          mkdir -p out && mv Phantom*Hourglass*.AppImage out/PhantomHourglass-x86_64.AppImage
+          ./linuxdeploy-x86_64.AppImage --appdir AppDir --output appimage \
+            -d AppDir/usr/share/applications/phantomhourglass.desktop \
+            -i AppDir/usr/share/icons/hicolor/256x256/apps/phantomhourglass.png
+          mkdir -p out
+          mv ./*.AppImage out/ 2>/dev/null; rm -f out/linuxdeploy-x86_64.AppImage
+          mv out/*.AppImage out/PhantomHourglass-x86_64.AppImage
           file out/PhantomHourglass-x86_64.AppImage
           ldd AppDir/usr/bin/PhantomHourglass | tee out/ldd.txt
           ! grep -q "not found" out/ldd.txt
-      - name: Start-up check (a virtual screen, no ROM: it should open and wait at its welcome box)
+      - name: Start-up check (a virtual screen, no ROM, it should open and wait at its welcome box)
         run: |
           set +e
           xvfb-run -a -s "-screen 0 1280x720x24" bash -c '
@@ -186,7 +200,7 @@ jobs:
             sleep 12; import -window root out/startup-screen.png; wait'
           code=$?
           cat out/startup-log.txt
-          echo "exit code $code (124: still running after 20 s, which is what a waiting welcome box looks like)"
+          echo "exit code $code (124 = still running after 20 s, which is what a waiting welcome box looks like)"
           [ $code = 124 ] || [ $code = 0 ]
       - uses: actions/upload-artifact@v6
         with:
