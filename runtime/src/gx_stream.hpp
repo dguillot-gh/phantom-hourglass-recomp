@@ -20,6 +20,8 @@ struct Scene {
     std::vector<uint8_t> start;    // the geometry engine's state when its first command ran (see save_state)
     uint32_t num_vertices = 0, num_polygons = 0;  // what it built
     uint64_t vblank = 0;           // the VBlank that swapped it in
+    bool swap = false;             // engine A (the 3D) was on the top screen then (POWCNT1 bit 15)
+    bool capture = false;          // a display capture ran since the scene before (3D on both screens, effects)
 };
 
 class Streams {
@@ -55,6 +57,7 @@ private:
     void dump(const Scene& prev, const Scene& scene);
     void check_replay(const Scene& scene);
     void interpolate_scene(const Scene& prev, const Scene& scene);
+    static bool blendable(const Scene& a, const Scene& b);
     // Runs `entries` from `scene`'s start state through the geometry engine and makes the result the render list,
     // keeping the rest of the engine's state as it was. restore_real() brings back the real render list.
     void replay(const Scene& scene, const std::vector<Entry>& entries);
@@ -64,6 +67,7 @@ private:
     Scene current_, prev_, older_;  // older_: the scene before prev_ (display_rate)
     std::vector<Scene> done_;
     bool have_prev_ = false, prev_flushed_ = false, have_older_ = false;
+    bool capture_seen_ = false;  // a display capture ran since the last scene arrived
     uint64_t vblanks_ = 0;
 
     // Saved around a replay: the engine state, and the real scene's part of vertex and polygon RAM.
@@ -83,7 +87,7 @@ private:
     uint64_t diff_projection_ = 0;                                  // of which in the projection matrix
     uint64_t chunk_entries_ = 0, chunk_matched_ = 0;                // in the other pairs
     int checked_ = 0, check_failed_ = 0;
-    int interpolated_ = 0, not_interpolated_ = 0, cuts_ = 0, snapped_ = 0;
+    int interpolated_ = 0, not_interpolated_ = 0, cuts_ = 0, snapped_ = 0, held_ = 0;
     double replay_ms_ = 0;
 };
 
