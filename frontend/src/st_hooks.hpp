@@ -40,5 +40,8 @@ void set_wide_extra(int extra);
 void set_pad_active(bool on);
 // Whether the player could move Link in the frame just run (st_pad_field); call once a frame, before the next runs.
 bool link_free_frame();
+// The pad's debug log (the pointer on / off, the blow): ST_PAD_DEBUG, or pad-debug.txt in the data folder.
+void set_pad_debug(bool on);
+bool pad_debug();
 
 }  // namespace st

@@ -577,6 +577,8 @@ public:
         const bool link_free = st::link_free_frame();
         const bool pad_play = s_.pad_play.load();
         const bool pointing = pad_play && live && !link_free;
+        if (pointing != pointer_.shown() && st::pad_debug())
+            std::fprintf(stderr, "pad: pointer %s (frame %llu)\n", pointing ? "on" : "off", (unsigned long long)f);
         const st::actions::Pointer::Touch pt = pointer_.step(
             pointing, held, pressed, pointing ? float(s_.pointer_stick_x.load()) / 1000.0f : 0.0f,
             pointing ? float(s_.pointer_stick_y.load()) / 1000.0f : 0.0f);
@@ -620,6 +622,8 @@ public:
         if (continue_ && f == 2) continue_ = false, start_load(kResumeSlot);
         if (const int slot = s_.state_save.exchange(0)) start_save(slot);
         if (const int slot = s_.state_load.exchange(0)) start_load(slot);
+        if (blow != last_blow_ && st::pad_debug()) std::fprintf(stderr, "pad: blow %s\n", blow ? "on" : "off");
+        last_blow_ = blow;
         ntr::set_mic_blow(blow);
         ntr::set_mic_sample(blow_sample);
         rt_->set_buttons(held, pressed);
@@ -1087,6 +1091,7 @@ private:
     std::chrono::steady_clock::time_point next_{};
     st::GlPresenter* gl_ = nullptr;  // (null: the phone's fallback, the main thread draws)
     st::actions::Pointer pointer_;   // Button actions' pointer on the game's screens (st_actions.hpp)
+    bool last_blow_ = false;         // (the debug log's blow on / off)
     int map_input_quiet_ = 1000;  // frames since the player last moved Link (the minimap's cutscene check)
     int map_touch_frames_ = 0;    // frames the touch screen has been held (the same check)
     int last_wide_layer_ = -1;    // two-screen 3D: the screen engine A was on last frame,
@@ -1724,6 +1729,7 @@ int main(int argc, char** argv) {
     shared.view = settings;
     shared.europe = is_europe;
     shared.rom_patched = rom_patched;
+    if (std::error_code ec; fs::exists(data_dir / "pad-debug.txt", ec)) st::set_pad_debug(true);  // (testing)
     shared.shot_dir = data_dir / "screenshots";
     shared.state_dir = data_dir / "states";
     Host host(shared, window, audio, std::move(script), exit_after, unpaced);

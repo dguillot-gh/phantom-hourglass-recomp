@@ -19,6 +19,7 @@
 // st_pad_field tells the frontend whether Link can move (else the pointer shows).
 #include <atomic>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 
 #include "ntr/runtime.hpp"
@@ -60,11 +61,14 @@ thread_local bool inside = false;
 
 std::atomic<bool> g_active{true};  // Button actions on (st::set_pad_active)
 std::atomic<int> g_free{0};        // field updates left that count as "Link can move" (st_pad_field)
+bool g_debug = std::getenv("ST_PAD_DEBUG") != nullptr;  // (the pad's debug log)
 
 }  // namespace
 
 namespace st {
 void set_pad_active(bool on) { g_active = on; }
+void set_pad_debug(bool on) { g_debug = on; }
+bool pad_debug() { return g_debug; }
 bool link_free_frame() {
     const int v = g_free.load();
     if (v > 0) g_free = v - 1;
