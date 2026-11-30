@@ -594,7 +594,9 @@ void Menu::draw_panel(GlPresenter& gl, const MenuState& s, float win_w, float wi
         for (size_t l = 0; l < std::size(kPadHelp); l++)
             gl.text(p.x + pad, g.help_y + float(l) * 18 * ui, std::min(13 * ui, (p.w - 2 * pad) / 40.0f), kPadHelp[l],
                     kHint);
-    if (category == kButtonsCategory && g.help_y > 0)  // what each DS button is now: "A  Right / X"
+    if (category == kButtonsCategory && g.help_y > 0) {  // what each DS button is now: "A  Right / X"
+        std::vector<std::string> lines;
+        size_t longest = 1;
         for (int l = 0; l < kBindHelpLines; l++) {
             std::string line;
             for (int ds : {2 * l, 2 * l + 1}) {
@@ -603,23 +605,29 @@ void Menu::draw_panel(GlPresenter& gl, const MenuState& s, float win_w, float wi
                                    (key ? SDL_GetScancodeName(SDL_Scancode(key)) : "-");
                 if (ds == kDsSelect && s.buttons.select_key2)
                     item += std::string(", ") + SDL_GetScancodeName(SDL_Scancode(s.buttons.select_key2));
-                item.resize(std::max<size_t>(item.size(), 23), ' ');
+                item.resize(std::max<size_t>(item.size(), 21), ' ');
                 line += item;
             }
-            gl.text(p.x + pad, g.help_y + float(l) * 18 * ui, std::min(13 * ui, (p.w - 2 * pad) / 46.0f), line,
-                    capture == 2 * l || capture == 2 * l + 1 ? kAccent : kHint);
+            longest = std::max(longest, line.size());
+            lines.push_back(line);
         }
+        const float size = std::min(13 * ui, (p.w - 2 * pad) / float(longest));
+        for (int l = 0; l < kBindHelpLines; l++)
+            gl.text(p.x + pad, g.help_y + float(l) * 18 * ui, size, lines[size_t(l)],
+                    capture == 2 * l || capture == 2 * l + 1 ? kAccent : kHint);
+    }
     std::string waiting;
     if (capture >= 0)
-        waiting = std::string("Press a gamepad button or key for the DS's ") + kDsButtonNames[capture] + " (Esc: cancel)";
+        waiting = std::string("Press the new button or key for ") + kDsButtonNames[capture] + " (Esc: cancel)";
     const char* hint = capture >= 0 ? waiting.c_str()
                      : s.unpaced ? "Unpaced (testing only): no frame limit, no sound; gameplay bugs may happen."
                      : category == kDevCategory ? "Developer options are for testing only: gameplay bugs may happen."
-                     : category == kButtonsCategory ? "A button already in use swaps places with the one you change."
+                     : category == kButtonsCategory ? "A button already in use swaps places."
                      : s.gpu_failed ? "The GPU renderer could not start: software only."
                      : category == 1 && s.interp ? "3D at 60 fps (test): blends the 3D, 1 frame more lag, more work."
                                     : "Esc: close. Arrows: choose. PgUp/PgDn: category. Tab: page.";
-    gl.text(p.x + pad, win_h - pad - small, small, hint, capture >= 0 ? kAccent : kHint);
+    const float hint_size = std::min(small, (p.w - 2 * pad) / float(std::max<size_t>(std::strlen(hint), 1)));
+    gl.text(p.x + pad, win_h - pad - small, hint_size, hint, capture >= 0 ? kAccent : kHint);
 }
 
 }  // namespace ph
