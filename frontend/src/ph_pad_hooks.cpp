@@ -49,6 +49,7 @@ uint32_t g_held = 0;
 uint64_t g_frame = 0;
 constexpr int kTapFrames = 4;  // A's tap in front of Link: this many frames
 int g_tap_x = 0, g_tap_y = 0, g_tap_frames = 0;
+int g_link_x = -1, g_link_y = -1;  // Link on the touch screen, each frame he can move
 uint64_t g_pressed_at[16] = {};  // frame each button was last pressed
 
 // Each hook takes a press once (a press may land on a frame the game does not look): pressed in the last few frames
@@ -160,6 +161,12 @@ void set_active(bool on) { g_active = on; }
 void set_debug(bool on) { g_debug = on; }
 bool debug() { return g_debug; }
 
+bool link_on_screen(int& x, int& y) {
+    if (g_link_x < 0) return false;
+    x = g_link_x, y = g_link_y;
+    return true;
+}
+
 bool tap(int& x, int& y) {
     if (g_tap_frames <= 0) return false;
     if (g_debug && g_tap_frames == kTapFrames) std::fprintf(stderr, "pad: A taps %d,%d\n", g_tap_x, g_tap_y);
@@ -244,12 +251,14 @@ extern "C" int ph_pad_interact(NtrCpu* c) {
     if (!g_active) return 0;
     const uint32_t pc = R(4);
     ntr_wr16(c, pc + 0x62, R(1) & 0xFFFF);  // (the instruction's own work)
-    if ((g_held & kDpad) || !take(kInteract, ntr::KeyA)) return 1;
-    if (g_debug) std::fprintf(stderr, "pad: A taken at the touch check\n");
-    // Link on the touch screen: the game's own world-to-screen (its arguments as its caller has them here).
+    // Link on the touch screen, every frame (where an item's pointer starts): the game's own world-to-screen (its
+    // arguments as its caller has them here).
     const uint32_t sp = R(13), out = sp - 0x20, point = sp - 0x30, call_sp = sp - 0x50;
     call_kept(c, kWorldToScreen, R(5), sp + 0x2C, out + 4, out, call_sp);
-    int y = int(ntr_rd16(c, out)), x = int(ntr_rd16(c, out + 4));
+    int y = int(int16_t(ntr_rd16(c, out))), x = int(int16_t(ntr_rd16(c, out + 4)));
+    if (x >= 0 && x < 256 && y >= 0 && y < 192) g_link_x = x, g_link_y = y;
+    if ((g_held & kDpad) || !take(kInteract, ntr::KeyA)) return 1;
+    if (g_debug) std::fprintf(stderr, "pad: A taken at the touch check\n");
     const int stored = int(ntr_rd16(c, kPlayerAngle)), cam = camera_angle(c);
     // Someone or something in reach the way he faces: a tap on them (on their middle, half a unit up).
     if (const uint32_t actor = aim_actor(c, stored)) {

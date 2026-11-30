@@ -22,6 +22,8 @@ void set_buttons(uint32_t held, uint32_t pressed);
 void set_stick(float x, float y);
 // A's tap in front of Link (ph_pad_interact): true, and where (DS pixels), while the touch screen should be touched.
 bool tap(int& x, int& y);
+// Where Link was on the touch screen when he last could move (DS pixels); false: not known yet.
+bool link_on_screen(int& x, int& y);
 
 }  // namespace ph::padhooks
 

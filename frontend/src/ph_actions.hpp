@@ -6,10 +6,12 @@
 //   A + D-pad      roll that way
 //   B              wide slash;  B + D-pad  long slash;  Y + B (or X)  spin attack
 //   L, R, Start    as the DS's (hold an item, pause / skip);  Select alone, Select + Up: the Collection
+//   Select + Start the program's menu (main.cpp; on the phone GameActivity.java) - never the Collection
 //
 // Where Link cannot move (the game's screens, a conversation, a choice, the map), the touch screen is played with a
 // pointer instead (Pointer below): the D-pad or the stick moves it, A touches there (held: drags, e.g. drawing on the
-// map), B touches the screen's back arrow.
+// map), B touches the screen's back arrow. Holding L or R (an item held, ready) brings it too, on Link: A draws the
+// boomerang's path, aims the bow, places a bomb.
 //
 // The same layout as StraDaMa's D-pad patch, so a patched ROM and a clean one play alike; on a patched ROM the patch's
 // code does it and this steps aside. It is our own code at the points in the game where it decides what a touch does
@@ -21,6 +23,7 @@
 // without the D-pad (a tap), and Select + Up is the Collection too.
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 
 namespace ph::actions {
@@ -29,6 +32,7 @@ class Layout {
 public:
     // One frame: the buttons the player holds and pressed (DS bits) -> what goes to the game as buttons.
     void step(uint32_t& held, uint32_t& pressed);
+    void reset();  // the buttons went elsewhere meanwhile (the program's menu)
 
 private:
     bool select_down_ = false, select_used_ = false;  // Select held, and the D-pad pressed meanwhile
@@ -43,8 +47,10 @@ public:
         int x = 0, y = 0;  // where (DS pixels)
     };
     // One frame. `active`: Link cannot move now (else the pointer is hidden and touches nothing). `held`, `pressed`:
-    // the player's DS buttons; `stick_x`, `stick_y`: the analog stick, -1..1 (y down; 0 if none).
-    Touch step(bool active, uint32_t held, uint32_t pressed, float stick_x, float stick_y);
+    // the player's DS buttons; `stick_x`, `stick_y`: the analog stick, -1..1 (y down; 0 if none). `item`: an item is
+    // held (B is the item's then, not the back arrow).
+    Touch step(bool active, uint32_t held, uint32_t pressed, float stick_x, float stick_y, bool item = false);
+    void place(float x, float y) { x_ = std::clamp(x, 0.0f, 255.0f), y_ = std::clamp(y, 0.0f, 191.0f); }
     bool shown() const { return shown_; }
     float x() const { return x_; }
     float y() const { return y_; }

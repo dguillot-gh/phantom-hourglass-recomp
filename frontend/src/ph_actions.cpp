@@ -17,6 +17,7 @@ void Layout::step(uint32_t& held, uint32_t& pressed) {
     // (a Select pressed and already let go by this frame - a quick tap on the phone's screen - is a tap too)
     if ((select || (pressed & ntr::KeySelect)) && !select_down_) select_down_ = true, select_used_ = false;
     bool collection = false;
+    if (select && (held & ntr::KeyStart)) select_used_ = true;  // (Select + Start: the program's menu)
     if (select && (held & kDpad)) {
         select_used_ = true;
         if (pressed & ntr::KeyUp) collection = true;  // Select + Up: the Collection
@@ -27,8 +28,9 @@ void Layout::step(uint32_t& held, uint32_t& pressed) {
     }
     const uint32_t keep_dpad = select ? (held & (kDpad & ~ntr::KeyUp)) : 0;  // (Up is the Collection's)
     const uint32_t keep_dpad_pressed = select ? (pressed & (kDpad & ~ntr::KeyUp)) : 0;
-    held = (held & ~(kDpad | kFace | ntr::KeySelect)) | keep_dpad;
-    pressed = (pressed & ~(kDpad | kFace | ntr::KeySelect)) | keep_dpad_pressed;
+    const uint32_t gone = kDpad | kFace | ntr::KeySelect | (select ? ntr::KeyStart : 0u);
+    held = (held & ~gone) | keep_dpad;
+    pressed = (pressed & ~gone) | keep_dpad_pressed;
     if (collection) select_tap_ = kTap;
     if (select_tap_ > 0) {
         held |= ntr::KeySelect;
@@ -37,7 +39,9 @@ void Layout::step(uint32_t& held, uint32_t& pressed) {
     }
 }
 
-Pointer::Touch Pointer::step(bool active, uint32_t held, uint32_t pressed, float stick_x, float stick_y) {
+void Layout::reset() { select_down_ = false, select_used_ = false, select_tap_ = 0; }
+
+Pointer::Touch Pointer::step(bool active, uint32_t held, uint32_t pressed, float stick_x, float stick_y, bool item) {
     Touch t;
     if (!active) {
         shown_ = false, dpad_frames_ = 0, back_frames_ = 0;
@@ -61,7 +65,7 @@ Pointer::Touch Pointer::step(bool active, uint32_t held, uint32_t pressed, float
         dx += stick_x / m * speed, dy += stick_y / m * speed;
     }
     x_ = std::clamp(x_ + dx, 0.0f, 255.0f), y_ = std::clamp(y_ + dy, 0.0f, 191.0f);
-    if (pressed & ntr::KeyB) back_frames_ = 4;
+    if ((pressed & ntr::KeyB) && !item) back_frames_ = 4;
     if (held & ntr::KeyA) {
         t.on = true, t.x = int(std::lround(x_)), t.y = int(std::lround(y_));
     } else if (back_frames_ > 0) {

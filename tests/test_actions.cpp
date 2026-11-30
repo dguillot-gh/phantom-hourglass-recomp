@@ -111,8 +111,35 @@ static void test_pointer() {
     CHECK(p.x() == 0.0f && p.y() == 0.0f);  // (kept on the screen)
 }
 
+// Select + Start (the program's menu): the game gets neither, and no Collection after; reset() forgets a Select.
+static void test_select_start() {
+    Layout l;
+    step(l, ntr::KeySelect, ntr::KeySelect);
+    Frame f = step(l, ntr::KeySelect | ntr::KeyStart, ntr::KeyStart);
+    CHECK(f.held == 0 && f.pressed == 0);
+    for (int i = 0; i < 6; i++) CHECK(step(l, 0, 0).held == 0);
+    Layout m;
+    step(m, ntr::KeySelect, ntr::KeySelect);
+    m.reset();
+    for (int i = 0; i < 6; i++) CHECK(step(m, 0, 0).held == 0);
+}
+
+// An item held: the pointer starts where it is placed (on Link) and B is not the back arrow.
+static void test_pointer_item() {
+    Pointer p;
+    p.place(40.0f, 150.0f);
+    Pointer::Touch t = p.step(true, ntr::KeyR, ntr::KeyB, 0, 0, true);
+    CHECK(p.x() == 40.0f && p.y() == 150.0f && !t.on);
+    t = p.step(true, ntr::KeyR | ntr::KeyA, ntr::KeyA, 0, 0, true);
+    CHECK(t.on && t.x == 40 && t.y == 150);
+    p.place(400.0f, -5.0f);
+    CHECK(p.x() == 255.0f && p.y() == 0.0f);
+}
+
 int main() {
     test_strip();
+    test_select_start();
+    test_pointer_item();
     test_pointer();
     test_select_quick_tap();
     test_select_dpad();

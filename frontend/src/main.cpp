@@ -595,17 +595,22 @@ public:
         // Where Link cannot move (the game's screens, a conversation): the pointer on the touch screen instead.
         const uint32_t pc = rt_->peek32(0x027E0FB8);  // gPlayerControl; +0x7C: Link moves this frame
         const bool link_free = pc >= 0x02000000 && pc < 0x02400000 && (rt_->peek32(pc + 0x7C) & 0xFF) != 0;
-        const bool pointing = pad_play && !link_free;
+        // (L or R held: an item held ready - its pointer starts on Link)
+        const bool item = pad_play && link_free && (held & (ntr::KeyL | ntr::KeyR));
+        const bool pointing = pad_play && (!link_free || item);
+        if (item && !pointer_.shown())
+            if (int lx = 0, ly = 0; ph::padhooks::link_on_screen(lx, ly)) pointer_.place(float(lx), float(ly));
         if (pointing != pointer_.shown() && ph::padhooks::debug())
             std::fprintf(stderr, "pad: pointer %s (frame %llu)\n", pointing ? "on" : "off", (unsigned long long)f);
         const ph::actions::Pointer::Touch pt = pointer_.step(
             pointing, held, pressed, live ? float(s_.pointer_stick_x.load()) / 1000.0f : 0.0f,
-            live ? float(s_.pointer_stick_y.load()) / 1000.0f : 0.0f);
+            live ? float(s_.pointer_stick_y.load()) / 1000.0f : 0.0f, item);
         ph::padhooks::set_active(pad_play && !pointing);
         ph::padhooks::set_stick(live ? float(s_.pointer_stick_x.load()) / 1000.0f : 0.0f,
                                 live ? float(s_.pointer_stick_y.load()) / 1000.0f : 0.0f);
         ph::padhooks::set_buttons(held, pressed);
         if (pad_play) play_.step(held, pressed);
+        else play_.reset();
         if (pt.on && !touching) touching = true, tx = pt.x, ty = pt.y;
         if (int x = 0, y = 0; ph::padhooks::tap(x, y) && !touching) touching = true, tx = x, ty = y;  // (A: a tap)
         if (live && s_.stick_on.load() && !pad_play) {  // (a finger on the touch screen comes first; with Button
