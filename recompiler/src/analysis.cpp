@@ -208,6 +208,7 @@ Analysis analyze(const Program& program) {
         out.functions[i].extent = s.size;
     }
     for (const Hook& h : program.config.hooks) {
+        if (h.at) continue;  // (placed once the bodies are known, below)
         auto it = out.index.find({h.module, h.addr});
         if (it == out.index.end()) {
             out.warnings.push_back("hook target is not a known function: " + hex(h.addr));
@@ -231,6 +232,14 @@ Analysis analyze(const Program& program) {
     size_t known = out.functions.size();
     for (size_t i = 0; i < known; i++) b.explore(i);
     drain();
+    // "at" hooks: on the instruction, in every function whose body has it (a shared tail is in several).
+    for (const Hook& h : program.config.hooks) {
+        if (!h.at) continue;
+        bool placed = false;
+        for (Function& f : out.functions)
+            if (f.module == h.module && f.instrs.count(h.addr)) f.hook_at[h.addr] = h.replacement, placed = true;
+        if (!placed) out.warnings.push_back("'at' hook is not on a known instruction: " + hex(h.addr));
+    }
     out.discovered = out.functions.size() - seeds;
     return out;
 }
