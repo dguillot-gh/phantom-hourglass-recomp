@@ -281,16 +281,53 @@ public class GameActivity extends SDLActivity {
                 View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
     }
 
-    /* A gamepad or keyboard drives the game through SDL; the touch controls step aside until the screen is touched. */
+    /* A gamepad or keyboard drives the game through SDL; the touch controls step aside until the screen is touched.
+     * Select + Start (either first) opens or closes the menu, as on PC; while it is open the controller drives it. */
+    private boolean startDown, selectDown;
+    private int menuStickDirection;  // the stick's or hat's last direction in the menu (-1, 0, +1)
+
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
-        if (pad != null && event.getKeyCode() != KeyEvent.KEYCODE_BACK && fromController(event)) pad.hideForController();
+        final boolean controller = fromController(event);
+        if (pad != null && event.getKeyCode() != KeyEvent.KEYCODE_BACK && controller) pad.hideForController();
+        if (controller && menu != null) {
+            final int key = event.getKeyCode();
+            final boolean down = event.getAction() == KeyEvent.ACTION_DOWN;
+            final boolean start = key == KeyEvent.KEYCODE_BUTTON_START, select = key == KeyEvent.KEYCODE_BUTTON_SELECT;
+            if (start) startDown = down;
+            if (select) selectDown = down;
+            if (down && event.getRepeatCount() == 0 && ((start && selectDown) || (select && startDown))) {
+                if (menu.isOpen()) menu.close();
+                else menu.open();
+                // (the game gets it too: the second key of the two, as on PC)
+                return super.dispatchKeyEvent(event);
+            }
+            if (menu.isOpen()) {
+                // (key ups still reach the game too, so a button held when the menu opened is let go there)
+                if (!down) super.dispatchKeyEvent(event);
+                if (start || select) return true;
+                return menu.onControllerKey(event);
+            }
+        }
         return super.dispatchKeyEvent(event);
     }
 
     @Override
     public boolean dispatchGenericMotionEvent(MotionEvent event) {
         if (pad != null && event.isFromSource(InputDevice.SOURCE_JOYSTICK)) pad.hideForController();
+        if (menu != null && menu.isOpen() && event.isFromSource(InputDevice.SOURCE_JOYSTICK)) {
+            final float y = Math.abs(event.getAxisValue(MotionEvent.AXIS_HAT_Y)) > 0.5f
+                    ? event.getAxisValue(MotionEvent.AXIS_HAT_Y) : event.getAxisValue(MotionEvent.AXIS_Y);
+            final float x = Math.abs(event.getAxisValue(MotionEvent.AXIS_HAT_X)) > 0.5f
+                    ? event.getAxisValue(MotionEvent.AXIS_HAT_X) : event.getAxisValue(MotionEvent.AXIS_X);
+            final float v = Math.abs(y) >= Math.abs(x) ? y : x;
+            final int direction = v > 0.5f ? 1 : v < -0.5f ? -1 : 0;
+            if (direction != menuStickDirection) {
+                menuStickDirection = direction;
+                menu.onControllerMove(direction);
+            }
+            return true;
+        }
         return super.dispatchGenericMotionEvent(event);
     }
 
