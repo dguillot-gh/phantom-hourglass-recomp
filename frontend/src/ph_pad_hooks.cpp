@@ -1,5 +1,7 @@
 #include "ph_pad_hooks.hpp"
 
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 #include "ntr/runtime.hpp"
@@ -30,6 +32,7 @@ constexpr int kNear = 0x1E;                            // A: a touch this many p
 constexpr uint32_t kDpad = ntr::KeyUp | ntr::KeyDown | ntr::KeyLeft | ntr::KeyRight;
 
 bool g_active = false;
+const bool g_debug = std::getenv("PH_PAD_DEBUG") != nullptr;  // (each A touch in the log)
 uint32_t g_held = 0;
 uint64_t g_frame = 0;
 uint64_t g_pressed_at[16] = {};  // frame each button was last pressed
@@ -160,11 +163,16 @@ extern "C" int ph_pad_interact(NtrCpu* c) {
     const uint32_t sp = R(13), out = sp - 0x20, call_sp = sp - 0x40;
     call_kept(c, kWorldToScreen, R(5), sp + 0x2C, out + 4, out, call_sp);
     int y = int(ntr_rd16(c, out)), x = int(ntr_rd16(c, out + 4));
-    // His facing (the last touch's angle, which he turns to) on the screen; a step that way.
-    const int a = (int(ntr_rd16(c, pc + kTouchAngle)) + camera_angle(c)) & 0xFFFF;
+    // His facing on the screen: the last touch's angle (which he turns to) is the world's, the camera's angle in it
+    // (ph_pad_move); a step that way.
+    const int stored = int(ntr_rd16(c, pc + kTouchAngle)), cam = camera_angle(c);
+    const int a = (stored - cam) & 0xFFFF;
     int dx = a < 0x8000 ? kNear : a > 0x8000 ? -kNear : 0;
     if (a == 0) dx = 0;
     const int dy = a < 0x4000 ? kNear : a == 0x4000 ? 0 : a > 0xC000 ? kNear : a < 0xC000 ? -kNear : 0;
+    if (g_debug)
+        std::fprintf(stderr, "pad: A at link %d,%d angle %04x camera %04x -> touch %d,%d\n", x, y, stored,
+                     cam & 0xFFFF, x + dx, y + dy);
     x += dx, y += dy;
     ntr_wr32(c, kTouchState, 1);
     ntr_wr32(c, kTouchState + 4, uint32_t(x));
