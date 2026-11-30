@@ -437,6 +437,13 @@ final class PhMenu {
     private void padEditor(LinearLayout list) {
         final PadMap map = PadMap.parse(prefs.getString(PadMap.PREF, null));
         section(list, "Controller buttons");
+        toggle(list, "Button actions", "A talks, picks up and attacks what is in front of Link; B swings the sword, "
+                + "Y + B spins, A + a direction rolls, the D-pad runs (Y + D-pad walks), Select + D-pad opens the menus. "
+                + "Works with a controller and the on-screen buttons. (A ROM with a D-pad patch keeps its own.)",
+                prefs.getBoolean("pad_play", true), on -> {
+                    prefs.edit().putBoolean("pad_play", on).apply();
+                    PhInput.nativeSetPadPlay(on);
+                });
         list.addView(label("Layout", "Nintendo: the right face button is the DS's A (by position). Xbox: the button "
                 + "labeled A is the DS's A. Or tap a button below to change it."));
         chips(list, new String[] {"Nintendo", "Xbox", "Custom"}, map.layout(), i -> {

@@ -73,6 +73,7 @@
 #include "png.hpp"
 #include "gl_present.hpp"
 #include "button_map.hpp"
+#include "ph_actions.hpp"
 #ifndef __ANDROID__
 #include "bug_report.hpp"
 #include "menu.hpp"
@@ -118,6 +119,7 @@ std::atomic<bool> resume_done{false};
 std::atomic<int> wide_mode{-1};
 std::atomic<int> hd_text{-1};
 std::atomic<int> subtitles{-1};
+std::atomic<int> pad_play{-1};
 std::mutex pad_map_mutex;
 std::string pad_map_text;
 std::atomic<bool> pad_map_new{false};
@@ -271,6 +273,7 @@ struct Settings {
     bool hd_text = false; // render OBJ dialogue text with an embedded vector TrueType font
     bool interp = false;  // 3D at 60 fps: the game's 30 fps 3D blended (a test; one frame more latency)
     bool subtitles = false; // mirror top screen dialogue text as a styled balloon on touch screen
+    bool pad_play = true;  // Button actions: Link's sword, roll and talk on the buttons (ph_actions.hpp)
     ph::ButtonMap buttons = ph::default_button_map();  // the pad editor's map (button_map.hpp)
 };
 
@@ -303,6 +306,7 @@ Settings load_settings(const fs::path& p) {
         else if (k == "hd_text") s.hd_text = v == "1";
         else if (k == "interpolate") s.interp = v == "1";
         else if (k == "subtitles") s.subtitles = v == "1";
+        else if (k == "pad_play") s.pad_play = v == "1";
         else if (k == "pad_map") ph::parse_pad_map(v, s.buttons);
         else if (k == "key_map") ph::parse_key_map(v, s.buttons);
     }
@@ -333,6 +337,7 @@ void save_settings(const fs::path& p, const Settings& s) {
     f << "hd_text=" << (s.hd_text ? 1 : 0) << "\n";
     f << "interpolate=" << (s.interp ? 1 : 0) << "\n";
     f << "subtitles=" << (s.subtitles ? 1 : 0) << "\n";
+    f << "pad_play=" << (s.pad_play ? 1 : 0) << "\n";
     f << "pad_map=" << ph::pad_map_string(s.buttons) << "\n";
     f << "key_map=" << ph::key_map_string(s.buttons) << "\n";
 }
@@ -439,6 +444,7 @@ struct Shared {
     std::atomic<bool> blow{false};  // the player's "blow into the mic" input is held
     std::atomic<bool> blow_sample{false};
     std::atomic<bool> stick_on{false};       // the analog stick moves Link (ph_stick.hpp)
+    std::atomic<bool> pad_play{false};       // the buttons act (ph_actions.hpp): on, and the ROM not patched
     std::atomic<int> stick_x{0}, stick_y{0};  // where it is, -1000..1000 (y down)
     // Widescreen as drawn: the extra pixels each side of the wide screen (0: none), and its layer (0 top, 1 bottom).
     std::atomic<int> wide_extra{0}, wide_layer{1};
@@ -460,6 +466,7 @@ struct Shared {
     Settings view;
     bool menu_open = false;
     bool europe = false;
+    bool rom_patched = false;  // (the menu says why Button actions are off)
     int menu_selected = 0;
     int menu_page = 0;
     int menu_category = 0;
@@ -564,12 +571,6 @@ public:
         int tx = s_.touch_x.load(), ty = s_.touch_y.load();
         bool blow = live && s_.blow.load();
         bool blow_sample = live && s_.blow_sample.load();
-        if (live && s_.stick_on.load()) {  // (a finger on the touch screen comes first)
-            const float sx = touching ? 0.0f : float(s_.stick_x.load()) / 1000.0f;
-            const float sy = touching ? 0.0f : float(s_.stick_y.load()) / 1000.0f;
-            int x = 0, y = 0;
-            if (stick_.touch_for(*rt_, sx, sy, x, y)) touching = true, tx = x, ty = y;
-        }
         bool quit = false;
         for (const ScriptStep& st : script_) {
             if (st.frame == f) {
@@ -585,6 +586,28 @@ public:
                 if (st.blow) blow = true;
             }
         }
+        // Button actions (ph_actions.hpp): the buttons move Link and draw his actions on the touch screen; then the
+        // analog stick. (A finger, the mouse or a script's touch on the touch screen comes first.)
+        float sx = 0, sy = 0;
+        if (live && s_.stick_on.load()) sx = float(s_.stick_x.load()) / 1000.0f, sy = float(s_.stick_y.load()) / 1000.0f;
+        float move_x = 0, move_y = 0;
+        if (s_.pad_play.load()) {
+            const ph::actions::Peek peek = [this](uint32_t a) { return rt_->peek32(a); };
+            const ph::actions::Play pl = play_.step(held, pressed, sx, sy, ph::actions::move_allowed(peek),
+                                                    ph::actions::message_open(peek));
+            held = pl.held, pressed = pl.pressed;
+            move_x = pl.move_x, move_y = pl.move_y;
+            strokes_.start(pl.act, pl.dir_x, pl.dir_y);
+            int x = 0, y = 0;
+            if (touching) strokes_.observe(peek, last_touched_, last_tx_, last_ty_);
+            else if (strokes_.frame(peek, last_touched_, last_tx_, last_ty_, x, y)) touching = true, tx = x, ty = y;
+        }
+        if ((live && s_.stick_on.load()) || s_.pad_play.load()) {  // (every frame: let go, it lets go)
+            const bool own = move_x != 0 || move_y != 0;  // (the D-pad's way, else the stick's)
+            int x = 0, y = 0;
+            if (stick_.touch_for(*rt_, touching ? 0.0f : own ? move_x : sx, touching ? 0.0f : own ? move_y : sy, x, y))
+                touching = true, tx = x, ty = y;
+        }
         if (s_.shot_request.exchange(false)) {
             std::error_code ec;
             fs::create_directories(s_.shot_dir, ec);
@@ -598,6 +621,7 @@ public:
         if (const uint32_t picker = ph::temple::frame([this](uint32_t a) { return rt_->peek32(a); }, live ? held | pressed : 0u))
             held &= ~picker, pressed &= ~picker;  // (the temple hall's floor picker takes L and R)
         rt_->set_buttons(held, pressed);
+        last_touched_ = touching, last_tx_ = std::clamp(tx, 0, kW - 1), last_ty_ = std::clamp(ty, 0, kH - 1);
         if (touching)
             rt_->touch(std::clamp(tx, 0, kW - 1), std::clamp(ty, 0, kH - 1));
         else
@@ -960,6 +984,8 @@ private:
             ms.unpaced = ph::pad::unpaced.load();
             ms.subtitles = view.subtitles;
             ms.buttons = view.buttons;
+            ms.pad_play = view.pad_play;
+            ms.rom_patched = s_.rom_patched;
             if (page == 2) ms.achievements = s_.achievements.snapshot();
             const int layer = view.layout == Layout::Top ? 0 : 1;  // the screen the player looks at
             menu.draw(*gl_, ms, float(w), float(h), ui, float(ph::pad::game_fps10.load()) / 10.0f,
@@ -1017,6 +1043,10 @@ private:
     std::chrono::steady_clock::time_point next_{};
     ph::GlPresenter* gl_ = nullptr;  // (null: the phone's fallback, the main thread draws)
     ph::Stick stick_;
+    ph::actions::Layout play_;    // Button actions (ph_actions.hpp)
+    ph::actions::Strokes strokes_;
+    bool last_touched_ = false;  // the touch screen as the game got it last frame
+    int last_tx_ = 0, last_ty_ = 0;
 #ifndef __ANDROID__
     int thumbs_version_ = -1;  // the slot pictures in gl_ (states_version)
     std::array<std::string, kSlots> times_{};
@@ -1645,9 +1675,12 @@ int main(int argc, char** argv) {
 
     // ---- the game, on its own thread with a large stack (the recompiled code nests deeply) ----
     const bool is_europe = std::strcmp(known->game_code, "AZEP") == 0;
+    // A D-pad or button-controls patched ROM plays Link with its own code: then no Button actions here.
+    const bool rom_patched = std::strstr(known->region, "patch") != nullptr;
     Shared shared;
     shared.view = settings;
     shared.europe = is_europe;
+    shared.rom_patched = rom_patched;
     shared.shot_dir = data_dir / "screenshots";
     shared.state_dir = data_dir / "states";
     shared.achievements.load(data_dir / "saves" / "achievements.txt", read_only_save || testing);
@@ -1780,6 +1813,8 @@ int main(int argc, char** argv) {
         ms.unpaced = ph::pad::unpaced.load();
         ms.subtitles = settings.subtitles;
         ms.buttons = settings.buttons;
+        ms.pad_play = settings.pad_play;
+        ms.rom_patched = rom_patched;
         if (menu.page == 2) ms.achievements = shared.achievements.snapshot();
         return ms;
     };
@@ -1795,6 +1830,7 @@ int main(int argc, char** argv) {
         settings.fps_corner = ms.fps_corner, settings.stretch = ms.stretch;
         settings.stick = ms.stick;
         settings.buttons = ms.buttons;
+        settings.pad_play = ms.pad_play;
         settings.wide = ms.wide;
         settings.textures = ms.textures;
         settings.fixes = ms.fixes;
@@ -2022,6 +2058,7 @@ int main(int argc, char** argv) {
         // The analog stick: the gamepad's left stick or the phone's on-screen one, whichever is pushed farther.
         if (const int want = ph::pad::stick_mode.exchange(-1); want >= 0) settings.stick = want != 0;
         shared.stick_on = settings.stick && !menu_open;
+        shared.pad_play = settings.pad_play && !rom_patched && !menu_open;
         {
             float sx = float(ph::pad::stick_x.load()) / 1000.0f, sy = float(ph::pad::stick_y.load()) / 1000.0f;
             if (pad && settings.stick) {
@@ -2053,6 +2090,7 @@ int main(int argc, char** argv) {
             ph::set_hd_text_enabled(settings.hd_text || settings.subtitles);
             changed = true;
         }
+        if (const int want = ph::pad::pad_play.exchange(-1); want >= 0) settings.pad_play = want != 0, changed = true;
         if (ph::pad::pad_map_new.exchange(false)) {
             std::lock_guard<std::mutex> lock(ph::pad::pad_map_mutex);
             ph::parse_pad_map(ph::pad::pad_map_text, settings.buttons);

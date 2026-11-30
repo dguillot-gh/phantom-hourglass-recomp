@@ -46,6 +46,9 @@ public final class PhInput {
     /** The pad editor's controller map (PadMap's text: the gamepad button each DS button is). */
     public static native void nativeSetPadMap(String map);
 
+    /** Button actions: Link's sword, roll and talk on the controller and on-screen buttons. */
+    public static native void nativeSetPadPlay(boolean on);
+
     /** The FPS counter in the corner of the picture. */
     public static native void nativeSetFps(boolean on);
 

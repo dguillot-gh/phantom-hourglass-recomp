@@ -28,7 +28,7 @@ std::vector<const AchievementView*> filtered_achievements(const AchievementsSnap
 // The Settings page shows one category at a time (kCategory, the line of chips at its top); the buttons at the end
 // (Continue, Report a bug, Quit) are on every one.
 enum RowId { kCategory, kScreen, kRenderer, kResolution, kTextures, kFixes, kFrameRate, kPicture, kHdText, kSubtitles, kSize, kWide, kFps, kFullscreen, kStick, kLanguage,
-             kPadLayout, kBindFace, kBindMove, kBindReset, kDev, kContinue, kReport, kQuit, kRowCount };
+             kPadPlay, kPadLayout, kBindFace, kBindMove, kBindReset, kDev, kContinue, kReport, kQuit, kRowCount };
 constexpr int kScales[] = {2, 4, 6, 8};
 constexpr int kUsaLanguages[] = {-1, 1, 2, 5};        // Auto, English, French, Spanish (AZEE)
 constexpr int kEurLanguages[] = {-1, 1, 2, 3, 4, 5};  // Auto, English, French, German, Italian, Spanish (AZEP)
@@ -44,7 +44,7 @@ int row_category(int row) {
         case kScreen: case kPicture: case kHdText: case kSubtitles: case kSize: case kFps: case kFullscreen: return 0;
         case kRenderer: case kResolution: case kTextures: case kFixes: case kFrameRate: case kWide: return 1;
         case kStick: case kLanguage: return 2;
-        case kPadLayout: case kBindFace: case kBindMove: case kBindReset: return kButtonsCategory;
+        case kPadPlay: case kPadLayout: case kBindFace: case kBindMove: case kBindReset: return kButtonsCategory;
         case kDev: return kDevCategory;
         default: return -1;
     }
@@ -129,6 +129,9 @@ Menu::Geometry Menu::geometry(const MenuState& s, float win_w, float win_h, floa
                             {true, true, true, true}, {}, {}};
     }
     // The pad editor: a preset, or one DS button at a time (choose it, then press the gamepad button or key it becomes).
+    // Button actions: Link's sword, roll and talk on the buttons (ph_actions.hpp); a patched ROM has its own.
+    r[kPadPlay] = {"Button actions (sword, roll, talk)", {"Off", "On"}, s.pad_play && !s.rom_patched ? 1 : 0,
+                   {true, !s.rom_patched}, {}, {}};
     r[kPadLayout] = {"Gamepad layout", {"Nintendo", "Xbox", "Custom"}, int(pad_layout(s.buttons)), {true, true, false}, {}, {}};
     {
         const int lit = capture >= 0 ? capture : focus;  // (the chip waiting for its button, else the chosen one)
@@ -249,6 +252,10 @@ MenuResult Menu::choose(int row, int choice, MenuState& s) {
         case kFullscreen: s.fullscreen = choice == 1; break;
         case kStick: s.stick = choice == 1; break;
         case kLanguage: s.language = (s.europe ? kEurLanguages : kUsaLanguages)[choice]; break;
+        case kPadPlay:
+            if (choice == 1 && s.rom_patched) return MenuResult::None;
+            s.pad_play = choice == 1;
+            break;
         case kPadLayout:
             if (choice == 0) s.buttons.pad = default_button_map().pad;
             else if (choice == 1) s.buttons.pad = xbox_button_map().pad;
@@ -622,6 +629,8 @@ void Menu::draw_panel(GlPresenter& gl, const MenuState& s, float win_w, float wi
     const char* hint = capture >= 0 ? waiting.c_str()
                      : s.unpaced ? "Unpaced (testing only): no frame limit, no sound; gameplay bugs may happen."
                      : category == kDevCategory ? "Developer options are for testing only: gameplay bugs may happen."
+                     : category == kButtonsCategory && s.rom_patched ? "Your patched ROM has its own button controls."
+                     : category == kButtonsCategory && s.pad_play ? "A act, B sword, Y+B spin, A+way roll, Select+D-pad menus."
                      : category == kButtonsCategory ? "A button already in use swaps places."
                      : s.gpu_failed ? "The GPU renderer could not start: software only."
                      : category == 1 && s.interp ? "3D at 60 fps (test): blends the 3D, 1 frame more lag, more work."

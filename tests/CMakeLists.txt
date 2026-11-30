@@ -22,3 +22,8 @@ add_test(NAME achievements COMMAND test_achievements)
 add_executable(test_button_map test_button_map.cpp ${PROJECT_SOURCE_DIR}/frontend/src/button_map.cpp)
 target_include_directories(test_button_map PRIVATE ${PROJECT_SOURCE_DIR}/frontend/src ${PROJECT_SOURCE_DIR}/runtime/include)
 add_test(NAME button_map COMMAND test_button_map)
+
+# Button actions: the layout (buttons -> moves and actions) and the strokes drawn on the touch screen (no game needed).
+add_executable(test_actions test_actions.cpp ${PROJECT_SOURCE_DIR}/frontend/src/ph_actions.cpp)
+target_include_directories(test_actions PRIVATE ${PROJECT_SOURCE_DIR}/frontend/src ${PROJECT_SOURCE_DIR}/runtime/include)
+add_test(NAME actions COMMAND test_actions)

@@ -156,6 +156,7 @@ public class GameActivity extends SDLActivity {
         PhInput.nativeSetSmooth(prefs.getBoolean("smooth", false));
         PhInput.nativeSetHdText(prefs.getBoolean("hd_text", false));
         PhInput.nativeSetSubtitles(prefs.getBoolean("subtitles", false));
+        PhInput.nativeSetPadPlay(prefs.getBoolean("pad_play", true));
         PhInput.nativeSetPadMap(PadMap.parse(prefs.getString(PadMap.PREF, null)).toString());
         PhInput.nativeSetFps(false);  // (the phone's counter is the FpsBadge, not drawn in the picture)
         setFpsShown(prefs.getBoolean("fps", false));
