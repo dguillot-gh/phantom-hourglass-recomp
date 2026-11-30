@@ -106,6 +106,7 @@ Ideas and features being considered next: [docs/WISHLIST.md](docs/WISHLIST.md).
   | USA 1.0 with d0k3's D-pad + QoL patch v0.9c | `6896c1db2b3a725cb991f711a875fc2228b7620e` | Yes (the default build) | Yes, plus the patch's QoL changes |
   | **USA 1.1** — *Legend of Zelda, The - Spirit Tracks (USA) (En,Fr,Es) (Rev 1)* | `9953bce6ce32c35d084300c32b555b40aa013047` | **No, not supported** | — |
   | Europe Rev 0 — *Legend of Zelda, The - Spirit Tracks (Europe) (En,Fr,De,Es,It)* | `9e99cc803a14ce038eb908db585431f8254f09ee` | Test (`-Variant eur`), untried | Mapped, untested |
+  | Europe Rev 0 (PT-BR) — *Legend of Zelda, The - Spirit Tracks (Europe) (PT-BR)* | `25754d08acf6d38b1faf79d2817a798e740dacd1` | Yes (`-Variant eur`) | Mapped |
   | Europe Rev 1 — *… (Europe) (En,Fr,De,Es,It) (Rev 1)* | `dcb221a89acb894503a461c2c7d4cfdad9a06b68`, `b9096f46e9163750a9e3f6c2fc0758e6094b6135`, `b0288a880498c12508e53f4373085eb88955e14b`, `4efbff9a263fe622f3f7e7cfb7bea8046b86e57d` or `52d7f22255d5d86fc40d3a43c7de969e0365ff7d` | Test (`-Variant eur`), untried | Mapped, untested |
 
   - **Get the USA 1.0 release.** USA 1.1 (Rev 1) is a rebuild of the game: nearly all of its code moved, so the port

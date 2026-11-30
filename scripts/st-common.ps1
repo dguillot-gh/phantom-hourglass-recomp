@@ -41,7 +41,7 @@ $Rev1Sha1 = '9953bce6ce32c35d084300c32b555b40aa013047'    # Legend of Zelda, The
 $CleanSize = 134217728
 # Europe (BKIP): Revision 0 and Revision 1 (the dumps zeldaret/st lists); the two revisions differ in code, so a build
 # plays the revision it was made from (frontend/config/bkip or bkip1, picked by CMake from the ROM's header).
-$EurSha1 = @('9e99cc803a14ce038eb908db585431f8254f09ee')
+$EurSha1 = @('9e99cc803a14ce038eb908db585431f8254f09ee', '25754d08acf6d38b1faf79d2817a798e740dacd1')
 $EurRev1Sha1 = @('dcb221a89acb894503a461c2c7d4cfdad9a06b68', 'b9096f46e9163750a9e3f6c2fc0758e6094b6135',
                  'b0288a880498c12508e53f4373085eb88955e14b', '4efbff9a263fe622f3f7e7cfb7bea8046b86e57d',
                  '52d7f22255d5d86fc40d3a43c7de969e0365ff7d')
