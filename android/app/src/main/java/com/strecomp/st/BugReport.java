@@ -142,6 +142,8 @@ final class BugReport {
                 + ", " + firstLine(tail(new File(files, "game/optimised.txt"), 400), "quick compiler or built into the APK")
                 : "not built").append('\n');
 
+        final String screen = GameActivity.screenLog();
+        if (!screen.isEmpty()) section(out, "game screen (display, window, surface, system bars)", screen);
         section(out, "settings (" + DsPad.PREFS + ")", prefs(c.getSharedPreferences(DsPad.PREFS, Context.MODE_PRIVATE)));
         section(out, "settings.ini", tail(new File(files, "settings.ini"), 16 * 1024));
         section(out, "build-log.txt (the game build on this phone)",

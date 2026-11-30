@@ -11,6 +11,8 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.view.WindowManager;
 
 import org.libsdl.app.SDLActivity;
@@ -167,6 +169,78 @@ public class GameActivity extends SDLActivity {
         if (portrait()) pad.setScreen(StInput.SCREEN_BOTH);
         dual = new DualDisplay(this, prefs);
         hideSystemBars();
+        // Some devices (the Odin 2 Portal's taskbar) still show the bars when the game's surface is first laid out,
+        // and keep the picture above them until the app is left and reopened: hide them again once SDL has started,
+        // and whenever they come back without a swipe.
+        final View decor = getWindow().getDecorView();
+        decor.postDelayed(this::hideSystemBars, 500);
+        decor.postDelayed(this::hideSystemBars, 1500);
+        screenLog("start");
+        decor.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if (r - l != or - ol || b - t != ob - ot) screenLog("layout");
+        });
+        if (mSurface != null) {
+            mSurface.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+                if (r - l != or - ol || b - t != ob - ot) screenLog("surface");
+            });
+        }
+        if (Build.VERSION.SDK_INT >= 30) {
+            decor.setOnApplyWindowInsetsListener((v, insets) -> {
+                screenLog("insets");
+                if (hasWindowFocus() && insets.isVisible(WindowInsets.Type.navigationBars())) {
+                    v.removeCallbacks(rehide);
+                    v.postDelayed(rehide, 2500);  // (a swipe shows them for a moment: give that time first)
+                }
+                return v.onApplyWindowInsets(insets);
+            });
+        }
+    }
+
+    private final Runnable rehide = this::hideSystemBars;
+
+    /* What the screen did (for "Report a bug" from the game's menu): the display, the window, SDL's surface and the
+     * system bars, at start and on every change. Kept in this process (the game's) only. */
+    private static final StringBuilder SCREEN_LOG = new StringBuilder();
+    private static final long T0 = android.os.SystemClock.uptimeMillis();
+
+    static synchronized String screenLog() { return SCREEN_LOG.toString(); }
+
+    @SuppressWarnings("deprecation")
+    private void screenLog(String why) {
+        final StringBuilder l = new StringBuilder();
+        l.append(String.format(java.util.Locale.US, "%6.1f s %-8s", (android.os.SystemClock.uptimeMillis() - T0) / 1000.0, why));
+        final android.util.DisplayMetrics real = new android.util.DisplayMetrics();
+        getWindowManager().getDefaultDisplay().getRealMetrics(real);
+        l.append(" display ").append(real.widthPixels).append('x').append(real.heightPixels);
+        final View decor = getWindow().getDecorView();
+        l.append(", window ").append(decor.getWidth()).append('x').append(decor.getHeight());
+        if (Build.VERSION.SDK_INT >= 30) {
+            final android.graphics.Rect b = getWindowManager().getCurrentWindowMetrics().getBounds();
+            l.append(" at ").append(b.toShortString());
+        }
+        if (mSurface != null) l.append(", surface ").append(mSurface.getWidth()).append('x').append(mSurface.getHeight());
+        if (Build.VERSION.SDK_INT >= 30) {
+            final WindowInsets in = decor.getRootWindowInsets();
+            if (in != null) {
+                l.append(", nav ").append(in.isVisible(WindowInsets.Type.navigationBars()) ? "shown " : "hidden ")
+                        .append(in.getInsets(WindowInsets.Type.navigationBars()))
+                        .append(", status ").append(in.isVisible(WindowInsets.Type.statusBars()) ? "shown" : "hidden")
+                        .append(", taskbar-ish ").append(in.getInsets(WindowInsets.Type.tappableElement()));
+            }
+        }
+        l.append(", ui flags 0x").append(Integer.toHexString(decor.getSystemUiVisibility()))
+                .append(", window flags 0x").append(Integer.toHexString(getWindow().getAttributes().flags));
+        if (isInMultiWindowMode()) l.append(", multi-window");
+        if (hasWindowFocus()) l.append(", focused");
+        synchronized (GameActivity.class) {
+            if (SCREEN_LOG.length() < 24 * 1024) SCREEN_LOG.append(l).append("\n");
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        hideSystemBars();
     }
 
     @Override
@@ -184,12 +258,22 @@ public class GameActivity extends SDLActivity {
     @Override
     public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
+        screenLog(focused ? "focus" : "unfocus");
         if (focused) hideSystemBars();
         else if (pad != null) pad.releaseAll();
     }
 
     @SuppressWarnings("deprecation")
     private void hideSystemBars() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            // The Android 11+ way: the old flags below alone don't always hide a large-screen taskbar.
+            getWindow().setDecorFitsSystemWindows(false);
+            final WindowInsetsController c = getWindow().getInsetsController();
+            if (c != null) {
+                c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                c.hide(WindowInsets.Type.systemBars());
+            }
+        }
         getWindow().getDecorView().setSystemUiVisibility(
                 View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY |
                 View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION |
