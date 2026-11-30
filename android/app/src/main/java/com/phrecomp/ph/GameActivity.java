@@ -26,6 +26,10 @@ public class GameActivity extends SDLActivity {
     private DsPad pad;
     private PhMenu menu;
     private FpsBadge fps;
+    private DualDisplay dual;  // one DS screen on a second display (dual-screen handhelds)
+
+    /** The second display (the menu's setting). */
+    DualDisplay dualDisplay() { return dual; }
 
     @Override
     protected String[] getLibraries() {
@@ -158,7 +162,20 @@ public class GameActivity extends SDLActivity {
         pad.setWide(wideMode);
         PhInput.nativeSetWide(wideMode);
         if (portrait()) pad.setScreen(PhInput.SCREEN_BOTH);
+        dual = new DualDisplay(this, prefs);
         hideSystemBars();
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        if (dual != null) dual.start();
+    }
+
+    @Override
+    protected void onStop() {
+        if (dual != null) dual.stop();  // (before SDL lets its own surface go)
+        super.onStop();
     }
 
     @Override

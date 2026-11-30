@@ -67,11 +67,11 @@ if(ANDROID)
 
   # SDL's Android activity loads the program as libmain.so and calls its SDL_main.
   add_library(main SHARED src/main.cpp src/game_module.cpp src/ph_hooks.cpp src/ph_stick.cpp src/ph_temple.cpp src/ph_text.cpp
-              ${PH_HD_FONT_SRC} src/png.cpp src/android_bridge.cpp src/gl_present.cpp src/gles_compat.cpp
+              ${PH_HD_FONT_SRC} src/png.cpp src/android_bridge.cpp src/second_display.cpp src/gl_present.cpp src/gles_compat.cpp
               src/achievements.cpp src/log_file.cpp)
   target_include_directories(main PRIVATE src ${CMAKE_SOURCE_DIR}/third_party/stb)
   target_compile_options(main PRIVATE -O2)
-  target_link_libraries(main PRIVATE ntr_runtime ntr_common SDL3::SDL3-static android log
+  target_link_libraries(main PRIVATE ntr_runtime ntr_common SDL3::SDL3-static android log EGL
                         "$<LINK_GROUP:RESCAN,ntr_runtime,melonds_core>")
   if(NOT PH_SHELL)
     add_dependencies(main ph_game)
@@ -123,7 +123,9 @@ if(PH_ROM)
       set(PH_GAME_OPT -O1)
     endif()
     target_compile_options(ph_game PRIVATE -w -ffreestanding -fno-stack-protector ${PH_GAME_OPT})
-    target_link_options(ph_game PRIVATE -nostdlib)
+    if(NOT APPLE)
+      target_link_options(ph_game PRIVATE -nostdlib)
+    endif()
   endif()
 else()
   message(STATUS "PH_ROM not set: building the program only (it needs ph_game next to it to play)")
@@ -194,7 +196,10 @@ if(PH_GLES_SHADERS)  # (the gles-test preset: the phone's renderer, its ES shade
   target_sources(PhantomHourglass PRIVATE src/gles_compat.cpp)
   target_compile_definitions(PhantomHourglass PRIVATE PH_GLES_TEST=1)
 endif()
-if(NOT MSVC)
+if(APPLE)
+  # Apple's ld64 resolves circular dependencies between static libraries automatically.
+  target_link_libraries(PhantomHourglass PRIVATE ntr_runtime melonds_core)
+elseif(NOT MSVC)
   # melonDS calls the Platform:: functions ntr_runtime defines and ntr_runtime calls melonDS: rescan them (GNU ld).
   target_link_libraries(PhantomHourglass PRIVATE "$<LINK_GROUP:RESCAN,ntr_runtime,melonds_core>")
 endif()

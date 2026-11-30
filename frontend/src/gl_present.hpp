@@ -39,6 +39,8 @@ public:
     void screen(const ntr::Frame& frame, int layer, const Rect& where, bool smooth, bool wide = false);
     // Optional HD vector text overlay for layer (0 top, 1 bottom), aligned to `where` (and any widescreen HUD moves).
     void draw_hd_text(int layer, const Rect& where, int wide_extra, const HudMove* hud = nullptr, int hud_count = 0);
+    // Mirror top screen dialogue text as a styled balloon over the bottom screen when top screen is hidden.
+    void draw_top_subtitles_on_bottom(const Rect& where, int wide_extra, float ui);
     void fill(const Rect& where, uint32_t argb);
     // 8x8 characters at `size` pixels each; returns the width drawn.
     float text(float x, float y, float size, const std::string& s, uint32_t argb);

@@ -43,6 +43,7 @@ struct MenuState {
     bool europe = false;       // AZEP (Europe) ROM: also carries German and Italian
     bool hd_text = false;      // HD vector dialogue text (Inter Bold TrueType font)
     bool unpaced = false;      // developer option (testing only): no frame limit; not saved
+    bool subtitles = false;    // Top screen dialogue replicated as balloon on touch screen
     AchievementsSnapshot achievements{};
 };
 
