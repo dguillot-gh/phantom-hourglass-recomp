@@ -242,6 +242,45 @@ void test_identical_scenes() {
     CHECK(!r.cut);
 }
 
+// A scene with a projection first: a 4x4 load in projection mode, [0][0] = x, [1][1] = y (perspective).
+std::vector<Entry> projected(int32_t x, int32_t y, int32_t camera_x, int32_t object_x) {
+    std::vector<Entry> s;
+    s.push_back({0x10, 0});
+    const uint32_t proj[16] = {uint32_t(x), 0, 0, 0, 0, uint32_t(y), 0, 0, 0, 0, uint32_t(-0x1000), uint32_t(-0x1000),
+                               0, 0, uint32_t(-0x200), 0};
+    for (uint32_t p : proj) s.push_back({0x16, p});
+    const auto rest = scene(camera_x, {{1, object_x}});
+    s.insert(s.end(), rest.begin(), rest.end());
+    return s;
+}
+
+void test_projection_aspect_cut() {
+    // Widescreen switched on between the scenes: [0][0] narrower by 3/4, the camera and object barely moved.
+    const auto a = projected(0x1800, 0x2000, 0, 0x1000);
+    const auto b = projected(0x1200, 0x2000, 0x100, 0x1100);
+    auto out = b;
+    const auto r = ntr::gx::blend(a, b, out, 1, 2);
+    CHECK(r.cut);
+    CHECK(param(out, 0x1C, 0) == 0x1100);  // shown as it is
+}
+
+void test_projection_fov_cut() {
+    const auto a = projected(0x1800, 0x2000, 0, 0x1000);
+    const auto b = projected(0x2400, 0x3000, 0, 0x1000);  // same aspect, field of view much narrower: another camera
+    auto out = b;
+    CHECK(ntr::gx::blend(a, b, out, 1, 2).cut);
+}
+
+void test_projection_zoom_blended() {
+    const auto a = projected(0x1800, 0x2000, 0, 0x1000);
+    const auto b = projected(0x1830, 0x2040, 0, 0x1000);  // a slow zoom, same aspect
+    auto out = b;
+    const auto r = ntr::gx::blend(a, b, out, 1, 2);
+    CHECK(!r.cut);
+    CHECK(param(out, 0x16, 0, 0) == 0x1818);
+    CHECK(param(out, 0x16, 0, 5) == 0x2020);
+}
+
 }  // namespace
 
 int main() {
@@ -258,6 +297,9 @@ int main() {
     test_degenerate_falls_back();
     test_camera_stays_element_wise();
     test_identical_scenes();
+    test_projection_aspect_cut();
+    test_projection_fov_cut();
+    test_projection_zoom_blended();
     if (failures) {
         std::fprintf(stderr, "%d failure(s)\n", failures);
         return 1;
