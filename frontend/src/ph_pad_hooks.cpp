@@ -1,5 +1,6 @@
 #include "ph_pad_hooks.hpp"
 
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -179,9 +180,9 @@ extern "C" int ph_pad_interact(NtrCpu* c) {
     // last touch's angle: after the analog stick, a stylus or a save state that is not where he looks.)
     const int stored = int(ntr_rd16(c, kPlayerAngle)), cam = camera_angle(c);
     const int a = (stored - cam) & 0xFFFF;
-    int dx = a < 0x8000 ? kNear : a > 0x8000 ? -kNear : 0;
-    if (a == 0) dx = 0;
-    const int dy = a < 0x4000 ? kNear : a == 0x4000 ? 0 : a > 0xC000 ? kNear : a < 0xC000 ? -kNear : 0;
+    // (exactly that way: 0 is down the screen, 0x4000 right)
+    const double r = double(a) * (6.283185307179586 / 65536.0);
+    const int dx = int(std::lround(std::sin(r) * kNear)), dy = int(std::lround(std::cos(r) * kNear));
     if (g_debug)
         std::fprintf(stderr, "pad: A at link %d,%d angle %04x camera %04x -> touch %d,%d\n", x, y, stored,
                      cam & 0xFFFF, x + dx, y + dy);
