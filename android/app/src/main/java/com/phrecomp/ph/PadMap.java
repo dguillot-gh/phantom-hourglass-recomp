@@ -11,16 +11,16 @@ import android.view.KeyEvent;
 final class PadMap {
     static final String PREF = "pad_map";
     static final String[] DS_NAMES = {"A", "B", "X", "Y", "L", "R", "Start", "Select", "Up", "Down", "Left", "Right"};
-    /** By position, as on a Nintendo pad (the DS's A is the right face button): the game's default. */
+    /** By position, as on a Nintendo pad (the DS's A is the right face button). */
     static final String[] NINTENDO = {"east", "south", "north", "west", "lb", "rb", "start", "back", "up", "down", "left", "right"};
-    /** By label, as printed on an Xbox-style pad (the DS's A is the bottom face button). */
+    /** By label, as printed on an Xbox-style pad (the DS's A is the bottom face button): the game's default. */
     static final String[] XBOX = {"south", "east", "west", "north", "lb", "rb", "start", "back", "up", "down", "left", "right"};
     private static final String[] IDS = {"south", "east", "west", "north", "back", "start", "lb", "rb", "up", "down", "left", "right"};
     private static final String[] LABELS = {"Bottom face button", "Right face button", "Left face button", "Top face button",
             "Select / Back", "Start / Menu", "L / L1 / LB", "R / R1 / RB", "D-pad up", "D-pad down", "D-pad left",
             "D-pad right"};
 
-    final String[] pad = NINTENDO.clone();
+    final String[] pad = XBOX.clone();
 
     static PadMap parse(String text) {
         final PadMap m = new PadMap();

@@ -67,26 +67,28 @@ const char* pad_short(int pad) {
     return pad >= 0 && pad < kPadCount ? kShort[pad] : "-";
 }
 
-ButtonMap default_button_map() {
+ButtonMap default_button_map() {  // (the Xbox layout: most controllers on PC and phones are labelled that way)
     ButtonMap m;
-    m.pad = {kPadEast, kPadSouth, kPadNorth, kPadWest, kPadLeftShoulder, kPadRightShoulder,
+    m.pad = {kPadSouth, kPadEast, kPadWest, kPadNorth, kPadLeftShoulder, kPadRightShoulder,
              kPadStart, kPadBack, kPadUp, kPadDown, kPadLeft, kPadRight};
     m.key = {kKeyX, kKeyZ, kKeyS, kKeyA, kKeyQ, kKeyW, kKeyReturn, kKeyRShift, kKeyUp, kKeyDown, kKeyLeft, kKeyRight};
     m.select_key2 = kKeyBackspace;
     return m;
 }
 
-ButtonMap xbox_button_map() {
+ButtonMap xbox_button_map() { return default_button_map(); }
+
+ButtonMap nintendo_button_map() {
     ButtonMap m = default_button_map();
-    m.pad[kDsA] = kPadSouth;
-    m.pad[kDsB] = kPadEast;
-    m.pad[kDsX] = kPadWest;
-    m.pad[kDsY] = kPadNorth;
+    m.pad[kDsA] = kPadEast;
+    m.pad[kDsB] = kPadSouth;
+    m.pad[kDsX] = kPadNorth;
+    m.pad[kDsY] = kPadWest;
     return m;
 }
 
 PadLayout pad_layout(const ButtonMap& m) {
-    if (m.pad == default_button_map().pad) return PadLayout::Nintendo;
+    if (m.pad == nintendo_button_map().pad) return PadLayout::Nintendo;
     if (m.pad == xbox_button_map().pad) return PadLayout::Xbox;
     return PadLayout::Custom;
 }
