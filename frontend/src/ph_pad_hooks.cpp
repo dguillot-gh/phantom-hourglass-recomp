@@ -28,8 +28,11 @@ constexpr uint32_t kActorManager = 0x027E0FE4;  // gActorManager (DTCM): ActorMa
 // ActorManager: u16 mMaxActors +0, mMaxActorIndex +4, Actor** mActorTable +0x10. Actor: ActorTypeId mType +4,
 // Vec3p mPos +0x48 (include/Actor/ActorManager.hpp, Actor.hpp).
 constexpr uint32_t kActorTable = 0x10, kActorMaxIndex = 0x04, kActorMax = 0x00, kActorType = 0x04, kActorPos = 0x48;
-// A: whom it is for - the nearest actor this close to Link, and this near the way he faces.
-constexpr double kReach = 2.0 * 4096, kReachCos = 0.26;  // (2 units; within about 75 degrees of his facing)
+// Actor: Cylinder mHitbox +0x7C: Vec3p pos (above the actor's), q20 size +0xC (its radius; < 0: none - a marker, not
+// something there to touch).
+constexpr uint32_t kActorHitbox = 0x7C, kActorHitboxSize = 0x88;
+// A: whom it is for - the nearest actor whose edge is this close to Link, this near the way he faces.
+constexpr double kReach = 2.5 * 4096, kReachCos = 0.26;  // (2.5 units; within about 75 degrees of his facing)
 constexpr uint32_t kWorldToScreen = 0x01FFE468; // ITCM: a point of the world -> touch-screen pixels
 // PlayerControl's fields (include/Player/PlayerControl.hpp, TouchControl.hpp).
 constexpr uint32_t kTouchDist = 0x58, kTouchDuration = 0x60, kTouchFastTime = 0x64, kTouchAngle = 0x6A;
@@ -109,7 +112,7 @@ bool aim_type(uint32_t t) {
     return t != 0;
 }
 
-// The actor A is for (its position's address in guest memory), or 0: the nearest in reach, the way Link faces.
+// The actor A is for (its address in guest memory), or 0: the nearest in reach, the way Link faces.
 uint32_t aim_actor(NtrCpu* c, int facing) {
     const uint32_t mgr = ntr_rd32(c, kActorManager);
     if (mgr < 0x02000000 || mgr >= 0x02400000) return 0;
@@ -128,15 +131,16 @@ uint32_t aim_actor(NtrCpu* c, int facing) {
         const double dx = double(int32_t(ntr_rd32(c, a + kActorPos))) - lx;
         const double dz = double(int32_t(ntr_rd32(c, a + kActorPos + 8))) - lz;
         const double d = std::hypot(dx, dz);
-        if (d < 1.0 || d > kReach) continue;
-        const double cosine = (dx * fx + dz * fz) / d;
+        const double size = double(int32_t(ntr_rd32(c, a + kActorHitboxSize)));
+        if (d < 1.0 || d > 6.0 * 4096) continue;
+        const double cosine = (dx * fx + dz * fz) / d, edge = d - std::max(0.0, size);
         if (g_debug)
-            std::fprintf(stderr, "pad: A sees %c%c%c%c at %.2f units, %.0f degrees off\n", char(type >> 24),
-                         char(type >> 16), char(type >> 8), char(type), d / 4096.0,
+            std::fprintf(stderr, "pad: A sees %c%c%c%c at %.2f units (hitbox %.2f), %.0f degrees off\n",
+                         char(type >> 24), char(type >> 16), char(type >> 8), char(type), d / 4096.0, size / 4096.0,
                          std::acos(std::clamp(cosine, -1.0, 1.0)) * 57.29577951308232);
-        if (cosine < kReachCos) continue;
-        const double score = d * (2.0 - cosine);  // (near, and straight ahead, first)
-        if (score < best_score) best_score = score, best = a + kActorPos;
+        if (size < 0 || edge > kReach || cosine < kReachCos) continue;
+        const double score = edge * (2.0 - cosine);  // (near, and straight ahead, first)
+        if (score < best_score) best_score = score, best = a;
     }
     return best;
 }
@@ -248,9 +252,12 @@ extern "C" int ph_pad_interact(NtrCpu* c) {
     int y = int(ntr_rd16(c, out)), x = int(ntr_rd16(c, out + 4));
     const int stored = int(ntr_rd16(c, kPlayerAngle)), cam = camera_angle(c);
     // Someone or something in reach the way he faces: a tap on them (on their middle, half a unit up).
-    if (const uint32_t pos = aim_actor(c, stored)) {
+    if (const uint32_t actor = aim_actor(c, stored)) {
+        const uint32_t pos = actor + kActorPos;
+        // (its hitbox's middle: the hitbox is that far above it; at most 2 units)
+        const int32_t up = std::clamp(int32_t(ntr_rd32(c, actor + kActorHitbox + 4)), 1024, 8192);
         ntr_wr32(c, point, ntr_rd32(c, pos));
-        ntr_wr32(c, point + 4, ntr_rd32(c, pos + 4) + 2048);
+        ntr_wr32(c, point + 4, ntr_rd32(c, pos + 4) + uint32_t(up));
         ntr_wr32(c, point + 8, ntr_rd32(c, pos + 8));
         call_kept(c, kWorldToScreen, R(5), point, out + 4, out, call_sp);
         const int ty = int(int16_t(ntr_rd16(c, out))), tx = int(int16_t(ntr_rd16(c, out + 4)));
