@@ -89,13 +89,13 @@ extern "C" void st_pad_field(NtrCpu* c);
 extern "C" int st_pad_move(NtrCpu* c);
 extern "C" int st_pad_action(NtrCpu* c);
 extern "C" int st_pad_a_hold(NtrCpu* c);
-extern "C" void st_pad_a_tap(NtrCpu* c);
-extern "C" void st_pad_roll(NtrCpu* c);
+extern "C" int st_pad_a_tap(NtrCpu* c);
+extern "C" int st_pad_roll(NtrCpu* c);
 extern "C" int st_pad_by(NtrCpu* c);
-extern "C" void st_pad_keys_right(NtrCpu* c);
-extern "C" void st_pad_keys_down(NtrCpu* c);
-extern "C" void st_pad_keys_select(NtrCpu* c);
-extern "C" void st_pad_keys_left(NtrCpu* c);
+extern "C" int st_pad_keys_right(NtrCpu* c);
+extern "C" int st_pad_keys_down(NtrCpu* c);
+extern "C" int st_pad_keys_select(NtrCpu* c);
+extern "C" int st_pad_keys_left(NtrCpu* c);
 
 // ITCM 0x01FFBD70: OS_IrqHandler.
 extern "C" void st_os_irq_handler(NtrCpu* c) { ntr::nitro::irq_handler(c, A->os_irq_table, A->os_irq_handler_thread_switch); }

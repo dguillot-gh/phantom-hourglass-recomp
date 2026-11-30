@@ -1,9 +1,10 @@
 # Recompiler hooks for BKIE (Spirit Tracks, USA).
-# Format: <module> <address> replace|before|instead <c_function>
+# Format: <module> <address> replace|before|instead|at <c_function>
 #   replace: the recompiled body is replaced by a call to the C function.
 #   before:  the C function is called on entry, then the recompiled body runs.
 #   instead: the C function (returning int) is called on entry; the recompiled body runs if it returns 0.
-#   at:      the C function is called just before the instruction at <address> (anywhere in a function).
+#   at:      the C function (returning int) is called before the instruction at <address> (anywhere in a
+#            function); the instruction is skipped if it returns nonzero (the hook did its work instead).
 # An optional "=<word>" after the function: the hook applies only where that instruction word is (else left out).
 # These NitroSDK functions were first matched to Phantom Hourglass's by size, order and literals (ST-PORT.md), when the
 # decomp still called them OS_func_0062..0064 and func_01ffbd70; zeldaret/st has since named the OS_*Context ones too.

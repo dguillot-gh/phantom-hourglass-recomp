@@ -17,6 +17,7 @@
 // The "Button actions" setting (st_actions.hpp) turns them on (the default) or off: off, each hook lets the game's
 // own code run (the analog stick still moves Link). They are off too while the pointer is on the touch screen.
 // st_pad_field tells the frontend whether Link can move (else the pointer shows).
+// The `at` hooks return 0: the instruction there still runs after them (nonzero would skip it).
 #include <atomic>
 #include <cmath>
 #include <cstdlib>
@@ -140,10 +141,10 @@ extern "C" int st_pad_a_hold(NtrCpu* c) {
 // Overlay 17 0x020BE4E4 in func_ov017_020be44c (the touch movement; r0 = r8 = the camera, r4 = Link's touch control,
 // r5 = Link's position), `at`: A pressed, with no direction held, touches the screen 30 pixels in front of Link, as
 // the patch's 0x02044BFC does. The function then goes on as for a stylus.
-extern "C" void st_pad_a_tap(NtrCpu* c) {
-    if (!g_active || (held(c) & kDirs)) return;
+extern "C" int st_pad_a_tap(NtrCpu* c) {
+    if (!g_active || (held(c) & kDirs)) return 0;
     const uint32_t p = pressed(c);
-    if (!(p & kA)) return;
+    if (!(p & kA)) return 0;
     const uint32_t camera = c->r[0], touch = c->r[4];
     uint32_t saved[16];
     std::memcpy(saved, c->r, sizeof saved);
@@ -164,15 +165,17 @@ extern "C" void st_pad_a_tap(NtrCpu* c) {
     ntr_call(c, st::addresses().pad_touch_update);  // TouchControl::UpdateFlags(2)
     std::memcpy(c->r, saved, sizeof saved);
     c->r[1] = ntr_rd8(c, touch + 0x0C);  // (the function read it just before: now touched)
+    return 0;
 }
 
 // Overlay 17 0x020BD324 in func_ov017_020bd300 (r7 = Link's action state, r12 its new flags), `at`: A held with a
 // direction adds flag 2 (a roll) and clears + 0x1C, as the patch's 0x02044D10.
-extern "C" void st_pad_roll(NtrCpu* c) {
+extern "C" int st_pad_roll(NtrCpu* c) {
     const uint32_t h = held(c);
-    if (!g_active || !(h & kA) || !(h & kDirs)) return;
+    if (!g_active || !(h & kA) || !(h & kDirs)) return 0;
     c->r[12] |= 2;
     ntr_wr32(c, c->r[7] + 0x1C, 0);
+    return 0;
 }
 
 // Overlay 102 0x0218321C (UnkStruct_027e0ce0_40_Base_74::func_ov102_0218323c), `instead`: called from
@@ -189,19 +192,23 @@ extern "C" int st_pad_by(NtrCpu* c) {
 
 // Overlay 24, AdventureModeManager::vfunc_24, `at` its tests of the pressed buttons (r0): Right, Down and Select there
 // are Select + Right, Select + Down and Select + Up (held), and the Y and B tests after them never hold, as in the patch.
-extern "C" void st_pad_keys_right(NtrCpu* c) {
+extern "C" int st_pad_keys_right(NtrCpu* c) {
     if (g_active) c->r[0] = (held(c) & (kSelect | kRight)) == (kSelect | kRight) ? kRight : 0;
+    return 0;
 }
-extern "C" void st_pad_keys_down(NtrCpu* c) {
+extern "C" int st_pad_keys_down(NtrCpu* c) {
     if (g_active) c->r[0] = (held(c) & (kSelect | kDown)) == (kSelect | kDown) ? kDown : 0;
+    return 0;
 }
-extern "C" void st_pad_keys_select(NtrCpu* c) {
+extern "C" int st_pad_keys_select(NtrCpu* c) {
     if (g_active) c->r[0] = (held(c) & (kSelect | kUp)) == (kSelect | kUp) ? kSelect : 0;
+    return 0;
 }
 // Overlay 93 0x02176010 (r10 + 8 -> held and pressed buttons), `at` its test for A or Left pressed: Select held with
 // Left pressed.
-extern "C" void st_pad_keys_left(NtrCpu* c) {
-    if (!g_active) return;
+extern "C" int st_pad_keys_left(NtrCpu* c) {
+    if (!g_active) return 0;
     const uint32_t keys = ntr_rd32(c, ntr_rd32(c, c->r[10] + 8));
     c->r[0] = (keys & 0x200004u) == 0x200004u ? kLeft : 0;
+    return 0;
 }
