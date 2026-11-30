@@ -7,6 +7,10 @@
 //   B              wide slash;  B + D-pad  long slash;  Y + B (or X)  spin attack
 //   L, R, Start    as the DS's (hold an item, pause / skip);  Select alone, Select + Up: the Collection
 //
+// Where Link cannot move (the game's screens, a conversation, a choice, the map), the touch screen is played with a
+// pointer instead (Pointer below): the D-pad or the stick moves it, A touches there (held: drags, e.g. drawing on the
+// map), B touches the screen's back arrow.
+//
 // The same layout as StraDaMa's D-pad patch, so a patched ROM and a clean one play alike; on a patched ROM the patch's
 // code does it and this steps aside. It is our own code at the points in the game where it decides what a touch does
 // (ph_pad_hooks.cpp, frontend/config/<code>/hooks.txt "at" hooks): the movement, the sword's stroke, the spin, the
@@ -29,6 +33,29 @@ public:
 private:
     bool select_down_ = false, select_used_ = false;  // Select held, and the D-pad pressed meanwhile
     int select_tap_ = 0;                               // frames left of a Select let go alone
+};
+
+// The pointer on the touch screen, where Link cannot move (see above).
+class Pointer {
+public:
+    struct Touch {
+        bool on = false;  // the touch screen is touched this frame
+        int x = 0, y = 0;  // where (DS pixels)
+    };
+    // One frame. `active`: Link cannot move now (else the pointer is hidden and touches nothing). `held`, `pressed`:
+    // the player's DS buttons; `stick_x`, `stick_y`: the analog stick, -1..1 (y down; 0 if none).
+    Touch step(bool active, uint32_t held, uint32_t pressed, float stick_x, float stick_y);
+    bool shown() const { return shown_; }
+    float x() const { return x_; }
+    float y() const { return y_; }
+
+    static constexpr int kBackX = 16, kBackY = 180;  // the back arrow, in the bottom left corner of the game's screens
+
+private:
+    bool shown_ = false;
+    float x_ = 128.0f, y_ = 96.0f;
+    int dpad_frames_ = 0;  // frames the D-pad has been held (the pointer speeds up)
+    int back_frames_ = 0;  // frames left of B's touch on the back arrow
 };
 
 }  // namespace ph::actions

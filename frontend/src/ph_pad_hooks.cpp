@@ -102,6 +102,7 @@ int camera_angle(NtrCpu* c) {
 void set_release(bool europe) { A = europe ? &kEur : &kUsa; }
 void set_active(bool on) { g_active = on; }
 void set_debug(bool on) { g_debug = on; }
+bool debug() { return g_debug; }
 
 bool tap(int& x, int& y) {
     if (g_tap_frames <= 0) return false;

@@ -90,8 +90,30 @@ static void test_select_quick_tap() {
     CHECK(f.held == ntr::KeySelect && f.pressed == 0);
 }
 
+// The pointer: hidden where Link moves; elsewhere the D-pad and stick move it, A touches there, B the back arrow.
+static void test_pointer() {
+    Pointer p;
+    CHECK(!p.step(false, ntr::KeyA, ntr::KeyA, 0, 0).on && !p.shown());
+    Pointer::Touch t = p.step(true, 0, 0, 0, 0);
+    CHECK(p.shown() && !t.on && p.x() == 128.0f && p.y() == 96.0f);
+    for (int i = 0; i < 10; i++) p.step(true, ntr::KeyRight, 0, 0, 0);
+    CHECK(p.x() > 140.0f && p.y() == 96.0f);
+    const float x = p.x();
+    p.step(true, 0, 0, 0.0f, -1.0f);  // (the stick, pushed up all the way)
+    CHECK(p.x() == x && p.y() < 92.0f);
+    t = p.step(true, ntr::KeyA, ntr::KeyA, 0, 0);
+    CHECK(t.on && t.x == int(p.x() + 0.5f) && t.y == int(p.y() + 0.5f));
+    t = p.step(true, 0, ntr::KeyB, 0, 0);
+    CHECK(t.on && t.x == Pointer::kBackX && t.y == Pointer::kBackY);
+    for (int i = 0; i < 3; i++) p.step(true, 0, 0, 0, 0);
+    CHECK(!p.step(true, 0, 0, 0, 0).on);
+    for (int i = 0; i < 200; i++) p.step(true, ntr::KeyLeft | ntr::KeyUp, 0, 0, 0);
+    CHECK(p.x() == 0.0f && p.y() == 0.0f);  // (kept on the screen)
+}
+
 int main() {
     test_strip();
+    test_pointer();
     test_select_quick_tap();
     test_select_dpad();
     test_select_tap();

@@ -448,6 +448,7 @@ struct Shared {
     std::atomic<bool> stick_on{false};       // the analog stick moves Link (ph_stick.hpp)
     std::atomic<bool> pad_play{false};       // the buttons act (ph_actions.hpp): on, and the ROM not patched
     std::atomic<int> stick_x{0}, stick_y{0};  // where it is, -1000..1000 (y down)
+    std::atomic<int> pointer_stick_x{0}, pointer_stick_y{0};  // the stick for the pointer (always, -1000..1000)
     // Widescreen as drawn: the extra pixels each side of the wide screen (0: none), and its layer (0 top, 1 bottom).
     std::atomic<int> wide_extra{0}, wide_layer{1};
     std::mutex hud_mutex;  // the HUD clusters moved to the edges in the frame shown (ph::to_ds)
@@ -591,9 +592,19 @@ public:
         // Button actions (ph_actions.hpp): the game's own code reads the player's buttons where it reads the stylus
         // (ph_pad_hooks.cpp); the game itself no longer sees them as buttons, but for Select's screens.
         const bool pad_play = s_.pad_play.load();
-        ph::padhooks::set_active(pad_play);
+        // Where Link cannot move (the game's screens, a conversation): the pointer on the touch screen instead.
+        const uint32_t pc = rt_->peek32(0x027E0FB8);  // gPlayerControl; +0x7C: Link moves this frame
+        const bool link_free = pc >= 0x02000000 && pc < 0x02400000 && (rt_->peek32(pc + 0x7C) & 0xFF) != 0;
+        const bool pointing = pad_play && !link_free;
+        if (pointing != pointer_.shown() && ph::padhooks::debug())
+            std::fprintf(stderr, "pad: pointer %s (frame %llu)\n", pointing ? "on" : "off", (unsigned long long)f);
+        const ph::actions::Pointer::Touch pt = pointer_.step(
+            pointing, held, pressed, live ? float(s_.pointer_stick_x.load()) / 1000.0f : 0.0f,
+            live ? float(s_.pointer_stick_y.load()) / 1000.0f : 0.0f);
+        ph::padhooks::set_active(pad_play && !pointing);
         ph::padhooks::set_buttons(held, pressed);
         if (pad_play) play_.step(held, pressed);
+        if (pt.on && !touching) touching = true, tx = pt.x, ty = pt.y;
         if (int x = 0, y = 0; ph::padhooks::tap(x, y) && !touching) touching = true, tx = x, ty = y;  // (A: a tap)
         if (live && s_.stick_on.load()) {  // (a finger on the touch screen comes first)
             const float sx = touching ? 0.0f : float(s_.stick_x.load()) / 1000.0f;
@@ -857,6 +868,22 @@ private:
             if (!v.top_shown && view.subtitles) {
                 gl_->draw_top_subtitles_on_bottom(v.bottom, wide_bot ? extra : 0, ui);
             }
+            if (pointer_.shown()) {  // Button actions' pointer: a ring with a dot, dark edged
+                const float sx = v.bottom.w / (256.0f + 2.0f * float(wide_bot ? extra : 0)), sy = v.bottom.h / 192.0f;
+                const float cx = v.bottom.x + (pointer_.x() + float(wide_bot ? extra : 0)) * sx;
+                const float cy = v.bottom.y + pointer_.y() * sy;
+                const float u = std::max(1.0f, sy);  // one DS pixel
+                auto ring = [&](float r, float t, uint32_t argb) {
+                    gl_->fill({cx - r, cy - r, 2 * r, t}, argb);
+                    gl_->fill({cx - r, cy + r - t, 2 * r, t}, argb);
+                    gl_->fill({cx - r, cy - r, t, 2 * r}, argb);
+                    gl_->fill({cx + r - t, cy - r, t, 2 * r}, argb);
+                };
+                ring(6.0f * u, 3.0f * u, 0xC0000000u);
+                ring(5.0f * u, 1.0f * u, 0xFFFFFFFFu);
+                gl_->fill({cx - 1.5f * u, cy - 1.5f * u, 3.0f * u, 3.0f * u}, 0xC0000000u);
+                gl_->fill({cx - 0.5f * u, cy - 0.5f * u, 1.0f * u, 1.0f * u}, 0xFFFFFFFFu);
+            }
         }
         // The minimap: the screen not shown, small, where the phone's pad put it (ph::pad::map_*), like a game's
         // corner map. The same picture as that screen would show, kept to its own shape inside the rectangle.
@@ -1036,6 +1063,7 @@ private:
     ph::GlPresenter* gl_ = nullptr;  // (null: the phone's fallback, the main thread draws)
     ph::Stick stick_;
     ph::actions::Layout play_;    // Button actions (ph_actions.hpp)
+    ph::actions::Pointer pointer_;  // ... and its pointer on the game's screens
 #ifndef __ANDROID__
     int thumbs_version_ = -1;  // the slot pictures in gl_ (states_version)
     std::array<std::string, kSlots> times_{};
@@ -2061,6 +2089,15 @@ int main(int argc, char** argv) {
             }
             shared.stick_x = int(std::clamp(sx, -1.0f, 1.0f) * 1000.0f);
             shared.stick_y = int(std::clamp(sy, -1.0f, 1.0f) * 1000.0f);
+            // (the pointer on the game's screens takes the stick whatever the analog stick setting)
+            float px = float(ph::pad::stick_x.load()) / 1000.0f, py = float(ph::pad::stick_y.load()) / 1000.0f;
+            if (pad) {
+                const float gx = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX) / 32767.0f;
+                const float gy = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTY) / 32767.0f;
+                if (std::hypot(gx, gy) > std::hypot(px, py)) px = gx, py = gy;
+            }
+            shared.pointer_stick_x = menu_open ? 0 : int(std::clamp(px, -1.0f, 1.0f) * 1000.0f);
+            shared.pointer_stick_y = menu_open ? 0 : int(std::clamp(py, -1.0f, 1.0f) * 1000.0f);
         }
         shared.fast_forward = !menu_open && keys[SDL_SCANCODE_GRAVE];
         // The microphone: M / stick click provides generated noise for shouting; N plays the blow sample.
