@@ -35,6 +35,7 @@ extern std::atomic<int> interpolate;       // the 3D at 60 fps asked for (1 on, 
 extern std::atomic<int> fixes;             // the 3D fixes asked for (bits: 1 fewer seams, 2 stable textures); -1: no change
 extern std::atomic<int> wide_mode;         // widescreen asked for (0 off, 1 16:9, 2 21:9); -1: no change
 extern std::atomic<int> hd_text;           // HD vector dialogue text (0 off, 1 on); -1: no change
+extern std::atomic<int> subtitles;         // top text on touch (0 off, 1 on); -1: no change
 extern std::atomic<bool> unpaced;          // developer option (testing only): no 60 fps limit, no sound; not saved
 // The minimap (Android, landscape): the screen not shown, drawn small in this rectangle of the window (pixels; w 0: off).
 // DsPad.java places it (the bottom-left corner by default) and swaps the screens when it is tapped.

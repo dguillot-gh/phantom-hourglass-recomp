@@ -116,6 +116,7 @@ std::atomic<bool> compute_failed{false};
 std::atomic<bool> resume_done{false};
 std::atomic<int> wide_mode{-1};
 std::atomic<int> hd_text{-1};
+std::atomic<int> subtitles{-1};
 std::atomic<bool> unpaced{false};  // developer option (testing only): no frame limit
 std::atomic<int> map_x{0}, map_y{0}, map_w{0}, map_h{0};
 std::atomic<bool> map_hidden{false};
@@ -859,7 +860,10 @@ private:
                 ph::pad::map_dy.store(int(std::lround(dy)));
             }
             gl_->screen(frame, layer, r, view.smooth, extra > 0);
-            gl_->draw_hd_text(layer, r, layer_extra, layer_extra ? frame_hud.data() : nullptr, layer_extra ? frame_hud_count : 0);
+            // (Not the top screen's text when it is already shown as subtitles: drawn twice, at two sizes, the HD
+            // font's atlas would be rebuilt every frame.)
+            if (!(view.subtitles && layer == 0))
+                gl_->draw_hd_text(layer, r, layer_extra, layer_extra ? frame_hud.data() : nullptr, layer_extra ? frame_hud_count : 0);
         }
         // Frames per second: the game's frames shown, counted over a second.
         if (count_game_frame) fps_frames_++;
@@ -2035,6 +2039,11 @@ int main(int argc, char** argv) {
         if (const int want = ph::pad::smooth.exchange(-1); want >= 0) settings.smooth = want != 0, changed = true;
         if (const int want = ph::pad::hd_text.exchange(-1); want >= 0) {
             settings.hd_text = want != 0;
+            ph::set_hd_text_enabled(settings.hd_text || settings.subtitles);
+            changed = true;
+        }
+        if (const int want = ph::pad::subtitles.exchange(-1); want >= 0) {
+            settings.subtitles = want != 0;
             ph::set_hd_text_enabled(settings.hd_text || settings.subtitles);
             changed = true;
         }
