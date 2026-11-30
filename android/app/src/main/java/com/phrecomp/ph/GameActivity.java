@@ -152,6 +152,7 @@ public class GameActivity extends SDLActivity {
         // The display choices kept from last time.
         PhInput.nativeSetSmooth(prefs.getBoolean("smooth", false));
         PhInput.nativeSetHdText(prefs.getBoolean("hd_text", false));
+        PhInput.nativeSetSubtitles(prefs.getBoolean("subtitles", false));
         PhInput.nativeSetFps(false);  // (the phone's counter is the FpsBadge, not drawn in the picture)
         setFpsShown(prefs.getBoolean("fps", false));
         PhInput.nativeSetStretch(prefs.getBoolean("stretch", false));
