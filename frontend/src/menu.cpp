@@ -15,7 +15,7 @@ constexpr uint32_t kShade = 0x55000000, kPanel = 0xF0181820, kRow = 0xFF2A2A34, 
 
 // The Settings page shows one category at a time (kCategory, the line of chips at its top); the buttons at the end
 // (Continue, Report a bug, Quit) are on every one.
-enum RowId { kCategory, kScreen, kRenderer, kResolution, kTextures, kFixes, kPicture, kHdText, kSize, kWide, kFps, kFullscreen, kStick, kLanguage,
+enum RowId { kCategory, kScreen, kRenderer, kResolution, kTextures, kFixes, kPicture, kHdText, kSubtitles, kSize, kWide, kFps, kFullscreen, kStick, kLanguage,
              kDev, kContinue, kReport, kQuit,
              kRowCount };
 constexpr int kScales[] = {2, 4, 6, 8};
@@ -29,7 +29,7 @@ const char* const kCategoryNames[kCategories] = {"Display", "Graphics", "Game", 
 // The category a Settings row is in (-1: on every one).
 int row_category(int row) {
     switch (row) {
-        case kScreen: case kPicture: case kHdText: case kSize: case kFps: case kFullscreen: return 0;
+        case kScreen: case kPicture: case kHdText: case kSubtitles: case kSize: case kFps: case kFullscreen: return 0;
         case kRenderer: case kResolution: case kTextures: case kFixes: case kWide: return 1;
         case kStick: case kLanguage: return 2;
         case kDev: return 3;
@@ -86,6 +86,7 @@ Menu::Geometry Menu::geometry(const MenuState& s, float win_w, float win_h, floa
     r[kFixes] = {"3D fixes", {"Off", "Seams", "Warp", "Both"}, s.gpu ? s.fixes : s.fixes & 2, {true, s.gpu, true, s.gpu}, {}, {}};
     r[kPicture] = {"Picture", {"Sharp", "Smooth"}, s.smooth ? 1 : 0, {true, true}, {}, {}};
     r[kHdText] = {"HD text", {"Off", "On"}, s.hd_text ? 1 : 0, {true, true}, {}, {}};
+    r[kSubtitles] = {"Top text on touch", {"Off", "On"}, s.subtitles ? 1 : 0, {true, true}, {}, {}};
     r[kSize] = {"Picture size", {"Fit", "Stretch"}, s.stretch ? 1 : 0, {true, true}, {}, {}};
     {
         int chosen = 0;
@@ -186,6 +187,7 @@ MenuResult Menu::choose(int row, int choice, MenuState& s) {
             break;
         case kPicture: s.smooth = choice == 1; break;
         case kHdText: s.hd_text = choice == 1; break;
+        case kSubtitles: s.subtitles = choice == 1; break;
         case kSize: s.stretch = choice == 1; break;
         case kWide:
             if (choice != 0 && !s.gpu) return MenuResult::None;
