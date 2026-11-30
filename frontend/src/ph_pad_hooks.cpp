@@ -28,7 +28,7 @@ constexpr uint32_t kActorManager = 0x027E0FE4;  // gActorManager (DTCM): ActorMa
 // ActorManager: u16 mMaxActors +0, mMaxActorIndex +4, Actor** mActorTable +0x10. Actor: ActorTypeId mType +4,
 // Vec3p mPos +0x48 (include/Actor/ActorManager.hpp, Actor.hpp).
 constexpr uint32_t kActorTable = 0x10, kActorMaxIndex = 0x04, kActorMax = 0x00, kActorType = 0x04, kActorPos = 0x48;
-// Actor: Cylinder mHitbox +0x7C: Vec3p pos (above the actor's), q20 size +0xC (its radius; < 0: none - a marker, not
+// Actor: Cylinder mHitbox +0x7C: Vec3p pos (above the actor's), q20 size +0xC (its radius; <= 0: none - a marker, not
 // something there to touch).
 constexpr uint32_t kActorHitbox = 0x7C, kActorHitboxSize = 0x88;
 // A: whom it is for - the nearest actor whose edge is this close to Link, this near the way he faces.
@@ -138,7 +138,7 @@ uint32_t aim_actor(NtrCpu* c, int facing) {
             std::fprintf(stderr, "pad: A sees %c%c%c%c at %.2f units (hitbox %.2f), %.0f degrees off\n",
                          char(type >> 24), char(type >> 16), char(type >> 8), char(type), d / 4096.0, size / 4096.0,
                          std::acos(std::clamp(cosine, -1.0, 1.0)) * 57.29577951308232);
-        if (size < 0 || edge > kReach || cosine < kReachCos) continue;
+        if (size <= 0 || edge > kReach || cosine < kReachCos) continue;
         const double score = edge * (2.0 - cosine);  // (near, and straight ahead, first)
         if (score < best_score) best_score = score, best = a;
     }
