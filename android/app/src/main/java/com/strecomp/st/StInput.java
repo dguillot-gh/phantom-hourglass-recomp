@@ -89,6 +89,19 @@ public final class StInput {
     /** The analog stick moves Link (on: the on-screen stick and a controller's left stick), or the D-pad does. */
     public static native void nativeSetStickMode(boolean on);
 
+    /** The second display's surface (DualDisplay), or null when it goes: null returns once the game no longer
+     *  draws into the old one. */
+    public static native void nativeSetSecondWindow(android.view.Surface surface, int width, int height);
+
+    /** Which screen the second display shows: SCREEN_TOUCH or SCREEN_TOP. */
+    public static native void nativeSetSecondShows(int screen);
+
+    /** A line for the program's log (log.txt): the displays found, for testers' bug reports. */
+    public static native void nativeSecondLog(String line);
+
+    /** A finger on the second display, in its surface's pixels: the stylus when it shows the touch screen. */
+    public static native void nativeSecondTouch(float x, float y, boolean down);
+
     /** Continue: write the resume state (files/states/resume.state, .png, .txt) now, before quitting. */
     public static native void nativeRequestResume();
 

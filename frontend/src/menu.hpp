@@ -40,6 +40,7 @@ struct MenuState {
     bool interp = false;       // 3D at 60 fps by blending the game's 30 fps 3D (a test)
     bool compute = false;      // with gpu: the compute-shader renderer (texture filtering is unavailable)
     bool hd_text = false;      // HD vector dialogue text (Inter Bold TrueType font)
+    bool subtitles = false;    // Top screen dialogue replicated as subtitles on touch screen
     bool unpaced = false;      // developer option (testing only): no frame limit; not saved
     int language = -1;         // DS firmware language: -1 auto (system locale), 1 EN, 2 FR, 3 DE, 4 IT, 5 ES
     bool europe = false;       // a BKIP (Europe) ROM: also carries German and Italian

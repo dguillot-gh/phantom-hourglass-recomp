@@ -272,7 +272,30 @@ final class LauncherLook {
         };
         int n = items[9] == null ? 9 : 10;
         String[] shown = java.util.Arrays.copyOf(items, n);
+        // Dual-screen handhelds (DualDisplay): only with a second display.
+        final String secondFound = DualDisplay.found(a);
+        final int dualItem = secondFound != null ? shown.length : -1;
+        if (secondFound != null) {
+            shown = java.util.Arrays.copyOf(shown, shown.length + 1);
+            shown[dualItem] = "Dual screen: " + (!DualDisplay.enabled(p) ? "off"
+                    : DualDisplay.shows(p) == DualDisplay.SHOWS_TOP ? "top screen on the second display"
+                    : "touch screen on the second display");
+        }
         dialog().setTitle("Settings").setItems(shown, (d, w) -> {
+            if (w == dualItem) {
+                final String[] choices = {"Off (one screen)", "Touch screen on the second display (AYN Thor)",
+                        "Top screen on the second display"};
+                final int current = !DualDisplay.enabled(p) ? 0 : DualDisplay.shows(p) == DualDisplay.SHOWS_TOP ? 2 : 1;
+                dialog().setTitle("Dual screen (" + secondFound + ")").setSingleChoiceItems(choices, current, (x, which) -> {
+                    x.dismiss();
+                    final SharedPreferences.Editor e = p.edit().putBoolean(DualDisplay.PREF_ON, which != 0);
+                    if (which != 0) e.putInt(DualDisplay.PREF_SHOWS, which == 2 ? DualDisplay.SHOWS_TOP : DualDisplay.SHOWS_TOUCH);
+                    e.apply();
+                    changed.run();
+                    settings(p, gpuDefault, changed);
+                }).setNegativeButton("Back", null).show();
+                return;
+            }
             switch (w) {
                 case 0: p.edit().putBoolean("gpu", !gpu).apply(); break;
                 case 1: {

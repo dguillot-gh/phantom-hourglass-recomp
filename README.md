@@ -62,6 +62,9 @@ For anyone who wants to join.
   screens, hold it to move it, pinch it to resize it, or hide it with the MAP button. It moves above dialogue boxes and
   hides in cutscenes.
 - Movable on-screen controls, portrait mode with both screens like a DS held open
+- Dual-screen handhelds (AYN Thor, Ayaneo Pocket DS, a dual-screen add-on) or a TV: one DS screen on each display
+  (on by default when a second display exists; ≡ menu → Display or the start screen's Settings: *Dual screen*,
+  *Second display shows*, *Touch screen* for the AYN Thor). Phones with one screen are unchanged. Not yet tried on such a device.
 - 120 Hz (or 60 Hz) display mode and Android's performance hint, for a steady 60 fps
 
 ### PC and phone: what differs
@@ -78,6 +81,7 @@ are tried on a phone first, so the PC column can lag behind; this table is kept 
 | D-pad controls and the analog stick | Keyboard arrows, a gamepad's D-pad or left stick | On-screen pad and stick, or a gamepad |
 | Stylus | Mouse | Touch |
 | Screens | One screen (Tab / F2 swaps), or both side by side (menu: Screen) | One screen, the other as a **minimap** in the corner; both in portrait |
+| Second display (dual-screen handhelds, a TV) | No | One screen on each display (≡ → Display); untested on a device |
 | Minimap | No (yet) | Yes: tap to swap, hold to move, pinch to resize, MAP hides it |
 | Microphone / blow, lid | Hold M / C | MIC, BLOW and LID buttons |
 | Movable on-screen controls | No (not needed) | Yes ("Move and resize controls") |

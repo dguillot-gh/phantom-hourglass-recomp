@@ -74,7 +74,8 @@ final class StMenu {
         list.setPadding(px(16), px(10), px(16), px(24));
         scroll.addView(list);
         final int screenW = activity.getResources().getDisplayMetrics().widthPixels;
-        panelW = Math.min(screenW, Math.max(px(320), (int) (screenW * 0.40f)));
+        // 46%: wide enough for the five tab names on one line on a phone held sideways (they wrapped at 40%).
+        panelW = Math.min(screenW, Math.max(px(340), (int) (screenW * 0.46f)));
         build(list);
         root.addView(scroll, new FrameLayout.LayoutParams(panelW, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END));
         host.addView(root, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
@@ -154,6 +155,29 @@ final class StMenu {
                         prefs.edit().putBoolean("fps", on).apply();
                         activity.setFpsShown(on);
                     });
+
+            // Dual-screen handhelds: one DS screen on each display (DualDisplay). Only with a second display.
+            final DualDisplay dual = activity.dualDisplay();
+            final String found = DualDisplay.found(activity);
+            if (found != null) {
+                section(list, "Second display");
+                toggle(list, "Dual screen", "One DS screen on each display (found: " + found + "). Off leaves the "
+                        + "second display to other apps.", DualDisplay.enabled(prefs), on -> {
+                            prefs.edit().putBoolean(DualDisplay.PREF_ON, on).apply();
+                            if (dual != null) dual.update();
+                            refresh();
+                        });
+                if (DualDisplay.enabled(prefs)) {
+                    list.addView(label("Second display shows", "AYN Thor: Touch screen (its lower screen is Android's "
+                            + "second display; touching it works). Devices whose lower screen is the main one, or a TV: "
+                            + "Top screen."));
+                    chips(list, new String[] {"Touch screen", "Top screen"}, DualDisplay.shows(prefs), i -> {
+                        prefs.edit().putInt(DualDisplay.PREF_SHOWS, i).apply();
+                        if (dual != null) dual.update();
+                        refresh();
+                    }, null);
+                }
+            }
         } else if (tab == 1) {
             section(list, "Graphics");
             // Software, OpenGL (melonDS's OpenGL renderer: much faster on weak phones such as the LG V30) or Compute
@@ -462,6 +486,10 @@ final class StMenu {
             final TextView b = text(names[i], 16, sel ? Color.BLACK : on ? Color.WHITE : 0xFF606068);
             b.setGravity(Gravity.CENTER);
             b.setTypeface(Typeface.DEFAULT_BOLD);
+            // One line always ("Graphics" wrapped to "Graphic / s"): the text shrinks a little instead when a name
+            // doesn't fit (a narrow screen).
+            b.setMaxLines(1);
+            b.setAutoSizeTextTypeUniformWithConfiguration(11, 16, 1, TypedValue.COMPLEX_UNIT_SP);
             b.setBackground(rounded(sel ? ACCENT : on ? ROW : 0xFF202028));
             if (on) b.setOnClickListener(v -> onChoice.pick(index));
             final LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, px(44), 1);
