@@ -20,6 +20,7 @@ constexpr Addresses kEur = {0x020B7A10, 0x020B78E8, 0x020AEC64, 0x020B12D0, 0x02
 const Addresses* A = &kUsa;
 
 constexpr uint32_t kCameraHolder = 0x027E0F64;  // UnkStruct_027e0f64* (DTCM)
+constexpr uint32_t kPlayerAngle = 0x027E0FAC;   // gPlayerAngle (DTCM): the way Link faces, in the world
 constexpr uint32_t kWorldToScreen = 0x01FFE468; // ITCM: a point of the world -> touch-screen pixels
 // PlayerControl's fields (include/Player/PlayerControl.hpp, TouchControl.hpp).
 constexpr uint32_t kTouchDist = 0x58, kTouchDuration = 0x60, kTouchFastTime = 0x64, kTouchAngle = 0x6A;
@@ -174,9 +175,9 @@ extern "C" int ph_pad_interact(NtrCpu* c) {
     const uint32_t sp = R(13), out = sp - 0x20, call_sp = sp - 0x40;
     call_kept(c, kWorldToScreen, R(5), sp + 0x2C, out + 4, out, call_sp);
     int y = int(ntr_rd16(c, out)), x = int(ntr_rd16(c, out + 4));
-    // His facing on the screen: the last touch's angle (which he turns to) is the world's, the camera's angle in it
-    // (ph_pad_move); a step that way.
-    const int stored = int(ntr_rd16(c, pc + kTouchAngle)), cam = camera_angle(c);
+    // The way he faces, on the screen (his angle is the world's, the camera's angle in it); a step that way. (Not the
+    // last touch's angle: after the analog stick, a stylus or a save state that is not where he looks.)
+    const int stored = int(ntr_rd16(c, kPlayerAngle)), cam = camera_angle(c);
     const int a = (stored - cam) & 0xFFFF;
     int dx = a < 0x8000 ? kNear : a > 0x8000 ? -kNear : 0;
     if (a == 0) dx = 0;
