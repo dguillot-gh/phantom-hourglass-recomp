@@ -12,6 +12,7 @@ namespace ph::padhooks {
 
 void set_release(bool europe);  // AZEP: the Europe release's addresses
 void set_active(bool on);       // Button actions on, and the ROM's own code not a patch of this
+void set_debug(bool on);        // log A's presses and taps (PH_PAD_DEBUG, or pad-debug.txt in the data folder)
 // Each frame, before the game runs: the DS buttons the player holds and pressed (before ph::actions::Layout takes
 // them from the game).
 void set_buttons(uint32_t held, uint32_t pressed);

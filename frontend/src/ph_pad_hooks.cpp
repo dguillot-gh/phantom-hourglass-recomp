@@ -29,7 +29,7 @@ constexpr int kNear = 0x1E;                            // A: a touch this many p
 constexpr uint32_t kDpad = ntr::KeyUp | ntr::KeyDown | ntr::KeyLeft | ntr::KeyRight;
 
 bool g_active = false;
-const bool g_debug = std::getenv("PH_PAD_DEBUG") != nullptr;  // (each A touch in the log)
+bool g_debug = std::getenv("PH_PAD_DEBUG") != nullptr;  // (A's presses and taps in the log)
 uint32_t g_held = 0;
 uint64_t g_frame = 0;
 constexpr int kTapFrames = 4;  // A's tap in front of Link: this many frames
@@ -99,9 +99,11 @@ int camera_angle(NtrCpu* c) {
 
 void set_release(bool europe) { A = europe ? &kEur : &kUsa; }
 void set_active(bool on) { g_active = on; }
+void set_debug(bool on) { g_debug = on; }
 
 bool tap(int& x, int& y) {
     if (g_tap_frames <= 0) return false;
+    if (g_debug && g_tap_frames == kTapFrames) std::fprintf(stderr, "pad: A taps %d,%d\n", g_tap_x, g_tap_y);
     g_tap_frames--;
     x = g_tap_x, y = g_tap_y;
     return true;
@@ -110,6 +112,8 @@ bool tap(int& x, int& y) {
 void set_buttons(uint32_t held, uint32_t pressed) {
     g_frame++;
     g_held = held;
+    if (g_debug && (pressed & ntr::KeyA))
+        std::fprintf(stderr, "pad: A pressed (held %03x, active %d)\n", unsigned(held), g_active ? 1 : 0);
     for (int b = 0; b < 16; b++)
         if (pressed & (1u << b)) g_pressed_at[b] = g_frame;
 }
@@ -165,6 +169,7 @@ extern "C" int ph_pad_interact(NtrCpu* c) {
     const uint32_t pc = R(4);
     ntr_wr16(c, pc + 0x62, R(1) & 0xFFFF);  // (the instruction's own work)
     if ((g_held & kDpad) || !take(kInteract, ntr::KeyA)) return 1;
+    if (g_debug) std::fprintf(stderr, "pad: A taken at the touch check\n");
     // Link on the touch screen: the game's own world-to-screen (its arguments as its caller has them here).
     const uint32_t sp = R(13), out = sp - 0x20, call_sp = sp - 0x40;
     call_kept(c, kWorldToScreen, R(5), sp + 0x2C, out + 4, out, call_sp);

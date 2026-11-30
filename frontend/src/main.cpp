@@ -1668,6 +1668,7 @@ int main(int argc, char** argv) {
     // (PH_PAD_HOOKS_ON_PATCHED=1, for testing: our own code at the patch's places, which it then replaces - each of
     // them as on a clean ROM.)
     const bool rom_patched = std::strstr(known->region, "patch") != nullptr && !std::getenv("PH_PAD_HOOKS_ON_PATCHED");
+    if (std::error_code ec; fs::exists(data_dir / "pad-debug.txt", ec)) ph::padhooks::set_debug(true);  // (testing)
     Shared shared;
     shared.view = settings;
     shared.europe = is_europe;
