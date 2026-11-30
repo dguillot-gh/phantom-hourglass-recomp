@@ -9,7 +9,8 @@
 #include "pad_input.hpp"
 
 extern "C" JNIEXPORT void JNICALL Java_com_strecomp_st_StInput_nativeSetButtons(JNIEnv*, jclass, jint held) {
-    st::pad::held.store(uint32_t(held));
+    const uint32_t was = st::pad::held.exchange(uint32_t(held));
+    st::pad::pressed.fetch_or(uint32_t(held) & ~was);  // (a press, kept even if let go before the next frame)
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_strecomp_st_StInput_nativeSetMic(JNIEnv*, jclass, jboolean on) {

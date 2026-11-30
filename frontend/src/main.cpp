@@ -91,6 +91,7 @@ using st::Layout;
 
 namespace st::pad {
 std::atomic<uint32_t> held{0};
+std::atomic<uint32_t> pressed{0};
 std::atomic<bool> blow{false};
 std::atomic<bool> blow_sample{false};
 std::atomic<bool> lid{false};
@@ -2026,6 +2027,7 @@ int main(int argc, char** argv) {
         // Buttons held (the keyboard's only while the menu is closed), fast-forward on the ` key.
         const bool* keys = SDL_GetKeyboardState(nullptr);
         shared.held = (menu_open ? 0u : keyboard_buttons(settings.buttons) | gamepad_buttons(pad, settings.stick, settings.buttons)) | st::pad::held.load();
+        if (const uint32_t p = st::pad::pressed.exchange(0); p && !menu_open) shared.pressed |= p;  // (on-screen presses)
         // The analog stick: the gamepad's left stick or the phone's on-screen one, whichever is pushed farther.
         if (const int want = st::pad::stick_mode.exchange(-1); want >= 0) settings.stick = want != 0;
         shared.stick_on = settings.stick && !menu_open;
