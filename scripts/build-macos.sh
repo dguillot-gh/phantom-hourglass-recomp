@@ -64,6 +64,7 @@ rom_info() {
   case "$1" in
     4c8f52dd719918bbcd46e73a8bae8628139c1b85) echo "azee|USA (clean)|4" ;;
     7e0d26d143992f1eee182b24f1abb9e7f038eacf) echo "azee|USA (D-pad patch)|2" ;;
+    2e61c66d449c64e4d79a4b8694712803f45878c1) echo "azee|USA (D-pad patch PT-BR)|2" ;;
     8915d99da2dd99bd2c05bc7a79fd2660a5e8ce5e) echo "azee|USA (Button controls patch)|2" ;;
     02be55db55cf254bd064d2b3eb368b92a5b4156d) echo "azep|Europe (clean)|3" ;;
     8e3bbda6056c47f06fecf1a06d9f144a19283d88) echo "azep|Europe (D-pad patch)|1" ;;

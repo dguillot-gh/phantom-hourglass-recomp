@@ -93,6 +93,7 @@ the new dump. Your saves stay.
   |---|---|
   | USA | `4c8f52dd719918bbcd46e73a8bae8628139c1b85` |
   | USA, D-pad patch | `7e0d26d143992f1eee182b24f1abb9e7f038eacf` |
+  | USA, D-pad patch (PT-BR) | `2e61c66d449c64e4d79a4b8694712803f45878c1` |
   | USA, Button controls patch | `8915d99da2dd99bd2c05bc7a79fd2660a5e8ce5e` |
   | Europe | `02be55db55cf254bd064d2b3eb368b92a5b4156d` |
   | Europe, D-pad patch | `8e3bbda6056c47f06fecf1a06d9f144a19283d88` |
