@@ -32,7 +32,8 @@ constexpr uint32_t kActorTable = 0x10, kActorMaxIndex = 0x04, kActorMax = 0x00, 
 // something there to touch).
 constexpr uint32_t kActorHitbox = 0x7C, kActorHitboxSize = 0x88;
 // A: whom it is for - the nearest actor whose edge is this close to Link, this near the way he faces.
-constexpr double kReach = 2.5 * 4096, kReachCos = 0.26;  // (2.5 units; within about 75 degrees of his facing)
+// (5 units - Link walks over to them, as after a stylus tap - and within 60 degrees of his facing)
+constexpr double kReach = 5.0 * 4096, kReachCos = 0.5;
 constexpr uint32_t kWorldToScreen = 0x01FFE468; // ITCM: a point of the world -> touch-screen pixels
 // PlayerControl's fields (include/Player/PlayerControl.hpp, TouchControl.hpp).
 constexpr uint32_t kTouchDist = 0x58, kTouchDuration = 0x60, kTouchFastTime = 0x64, kTouchAngle = 0x6A;
@@ -133,7 +134,7 @@ uint32_t aim_actor(NtrCpu* c, int facing) {
         const double dz = double(int32_t(ntr_rd32(c, a + kActorPos + 8))) - lz;
         const double d = std::hypot(dx, dz);
         const double size = double(int32_t(ntr_rd32(c, a + kActorHitboxSize)));
-        if (d < 1.0 || d > 6.0 * 4096) continue;
+        if (d < 1.0 || d > 7.0 * 4096) continue;
         const double cosine = (dx * fx + dz * fz) / d, edge = d - std::max(0.0, size);
         if (g_debug)
             std::fprintf(stderr, "pad: A sees %c%c%c%c at %.2f units (hitbox %.2f), %.0f degrees off\n",

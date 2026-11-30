@@ -1012,6 +1012,11 @@ public final class DsPad extends View {
         invalidate();
     }
 
+    /** A controller's L3: the other screen, as the TOP button (landscape; portrait shows both). */
+    public void swapScreens() {
+        if (!portrait()) setScreen(topShown ? PhInput.SCREEN_TOUCH : PhInput.SCREEN_TOP);
+    }
+
     /** A controller is in use: the touch controls step aside, all of them (the menu is Select + Start then), until
      *  the screen is touched. */
     public void hideForController() {

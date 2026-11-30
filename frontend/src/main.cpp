@@ -628,6 +628,8 @@ public:
         if (continue_ && f == 2) continue_ = false, start_load(kResumeSlot);
         if (const int slot = s_.state_save.exchange(0)) start_save(slot);
         if (const int slot = s_.state_load.exchange(0)) start_load(slot);
+        if (blow != last_blow_ && ph::padhooks::debug()) std::fprintf(stderr, "pad: blow %s\n", blow ? "on" : "off");
+        last_blow_ = blow;
         ntr::set_mic_blow(blow);
         ntr::set_mic_sample(blow_sample);
         if (const uint32_t picker = ph::temple::frame([this](uint32_t a) { return rt_->peek32(a); }, live ? held | pressed : 0u))
@@ -1072,6 +1074,7 @@ private:
     ph::Stick stick_;
     ph::actions::Layout play_;    // Button actions (ph_actions.hpp)
     ph::actions::Pointer pointer_;  // ... and its pointer on the game's screens
+    bool last_blow_ = false;        // (the debug log's blow on / off)
 #ifndef __ANDROID__
     int thumbs_version_ = -1;  // the slot pictures in gl_ (states_version)
     std::array<std::string, kSlots> times_{};
