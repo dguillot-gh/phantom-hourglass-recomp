@@ -109,7 +109,8 @@ bool jumped(const std::vector<Entry>& a, size_t ia, const std::vector<Entry>& b,
     return false;
 }
 
-// The camera: the first matrix load in position mode (the projection matrix stays fixed in this game).
+// The camera: the first matrix load in position mode (a change of the projection is checked on its own:
+// projection_jumped).
 size_t camera_load(const std::vector<Entry>& e) {
     uint32_t mode = 0;
     for (size_t i = 0; i < e.size(); i += entry_count(e[i].op)) {
@@ -117,6 +118,34 @@ size_t camera_load(const std::vector<Entry>& e) {
         if ((e[i].op == 0x16 || e[i].op == 0x17) && (mode == 1 || mode == 2)) return i;
     }
     return SIZE_MAX;
+}
+
+// The projection: the first matrix load in projection mode.
+size_t projection_load(const std::vector<Entry>& e) {
+    uint32_t mode = 0;
+    for (size_t i = 0; i < e.size(); i += entry_count(e[i].op)) {
+        if (e[i].op == 0x10) mode = e[i].param & 3;
+        if ((e[i].op == 0x16 || e[i].op == 0x17) && mode == 0) return i;
+    }
+    return SIZE_MAX;
+}
+
+// A projection whose shape changed between two scenes is a cut, not a move: its aspect (the widescreen hooks of
+// Phantom Hourglass and Spirit Tracks widen the game's projection, and switching widescreen changes it), or its field of
+// view by more than a quarter (a different camera). A slow zoom is blended like any matrix.
+constexpr double kJumpAspect = 0.01;
+constexpr double kJumpFov = 0.25;
+bool projection_jumped(const std::vector<Entry>& a, const std::vector<Entry>& b) {
+    const size_t pa = projection_load(a), pb = projection_load(b);
+    if (pa == SIZE_MAX || pb == SIZE_MAX || a[pa].op != b[pb].op) return false;
+    const size_t n = size_t(entry_count(b[pb].op));
+    if (pa + n > a.size() || pb + n > b.size()) return false;
+    const size_t yy = b[pb].op == 0x16 ? 5 : 4;  // [1][1] (rows of 4 in a 4x4 load, of 3 in a 4x3 one); [0][0] is first
+    const double xa = int32_t(a[pa].param), ya = int32_t(a[pa + yy].param);
+    const double xb = int32_t(b[pb].param), yb = int32_t(b[pb + yy].param);
+    if (xa == xb && ya == yb) return false;
+    if (xa == 0 || ya == 0 || xb == 0 || yb == 0) return true;
+    return std::abs((xb / yb) / (xa / ya) - 1) > kJumpAspect || std::abs(yb / ya - 1) > kJumpFov;
 }
 
 // Rotations are blended along the shortest arc (element-wise blending shrinks a turning object: by 3.4% at the
@@ -280,6 +309,7 @@ Blend blend(const std::vector<Entry>& a, const std::vector<Entry>& b, std::vecto
         cam_a + entry_count(a[cam_a].op) <= a.size() && jumped(a, cam_a, b, cam_b)) {
         return {0, 0, true};
     }
+    if (projection_jumped(a, b)) return {0, 0, true};
     const auto lerp = [&](uint32_t x, uint32_t y) {
         const int64_t from = int32_t(y), to = int32_t(x);  // from the new scene back towards the old one
         return uint32_t(int32_t(from + (to - from) * (den - num) / den));
