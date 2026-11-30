@@ -146,13 +146,18 @@ target_link_libraries(SpiritTracks PRIVATE ntr_runtime ntr_common SDL3::SDL3-sta
 
 # ---- first-run setup: the program builds st_game from the player's ROM itself (game_builder.cpp: the recompiler +
 # TinyCC, LGPL), into the data folder. Its headers and config are packed into the program. ----
-if(WIN32)
+if(WIN32 OR (UNIX AND NOT APPLE))  # (Windows and desktop Linux; Android returned above)
   set(TCC_DIR ${CMAKE_SOURCE_DIR}/third_party/tinycc)
-  target_sources(SpiritTracks PRIVATE src/game_builder.cpp src/win_pick.cpp src/pc_launcher.cpp ${TCC_DIR}/libtcc.c)
-  target_link_libraries(SpiritTracks PRIVATE comdlg32)
+  target_sources(SpiritTracks PRIVATE src/game_builder.cpp src/pc_launcher.cpp ${TCC_DIR}/libtcc.c)
+  if(WIN32)
+    target_sources(SpiritTracks PRIVATE src/win_pick.cpp)
+    target_link_libraries(SpiritTracks PRIVATE comdlg32)
+    target_include_directories(SpiritTracks PRIVATE ${TCC_DIR}/config/windows)
+  else()
+    target_include_directories(SpiritTracks PRIVATE ${TCC_DIR}/config/linux)
+  endif()
   set_source_files_properties(${TCC_DIR}/libtcc.c PROPERTIES COMPILE_OPTIONS "-w" COMPILE_DEFINITIONS "ONE_SOURCE=1")
   set_source_files_properties(src/game_builder.cpp PROPERTIES INCLUDE_DIRECTORIES "${TCC_DIR}")
-  target_include_directories(SpiritTracks PRIVATE ${TCC_DIR}/config/windows)
   target_link_libraries(SpiritTracks PRIVATE ntr_recomp)
   target_compile_definitions(SpiritTracks PRIVATE ST_PC_SETUP=1)
   # The compiler's support files are packed into the exe (unpacked to the data folder only while building).

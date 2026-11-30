@@ -81,6 +81,16 @@
 #include "embedded_toolchain.hpp"
 #ifdef _WIN32
 namespace st { std::string win_pick_rom(std::string& error); std::string win_exe_path(); }  // win_pick.cpp
+#else
+#include <unistd.h>
+namespace st {
+// The running program's path (Linux: /proc/self/exe; inside an AppImage, the program in its mounted image).
+std::string win_exe_path() {
+    char buf[4096];
+    const ssize_t n = readlink("/proc/self/exe", buf, sizeof(buf) - 1);
+    return n > 0 ? std::string(buf, size_t(n)) : std::string();
+}
+}  // namespace st
 #endif
 #endif
 #endif
@@ -1576,7 +1586,7 @@ int main(int argc, char** argv) {
     // No st_game next to the program (a release zip): the game lives in the data folder, built here from the player's
     // ROM on the first start (or with --setup); the ROM is kept there too.
     if (module_path == st::default_module_path() && !fs::exists(module_path, ec)) {
-        module_path = data_dir / "game" / "st_game.dll";
+        module_path = data_dir / "game" / st::default_module_path().filename();  // (st_game.dll, libst_game.so)
         if (rom_path.empty() && !fs::exists(base / "rom" / "bkie.nds", ec) && fs::exists(data_dir / "rom" / "bkie.nds", ec))
             rom_path = data_dir / "rom" / "bkie.nds";
         // The built game belongs to the exe that built it (its runtime, recompiler and hook lists): a new exe (an
