@@ -43,6 +43,8 @@ struct MenuState {
     bool hd_text = false;      // HD vector dialogue text (Inter Bold TrueType font)
     bool subtitles = false;    // Top screen dialogue replicated as subtitles on touch screen
     ButtonMap buttons = default_button_map();  // the pad editor's map (Buttons category)
+    bool pad_play = true;      // Button actions: the D-pad controls and the pointer (st_actions.hpp)
+    bool rom_patched = false;  // a game built from a D-pad patched ROM: its own code does that (Button actions off)
     bool unpaced = false;      // developer option (testing only): no frame limit; not saved
     int language = -1;         // DS firmware language: -1 auto (system locale), 1 EN, 2 FR, 3 DE, 4 IT, 5 ES
     bool europe = false;       // a BKIP (Europe) ROM: also carries German and Italian

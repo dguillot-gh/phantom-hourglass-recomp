@@ -36,4 +36,9 @@ void* find_hook(const char* name);
 // VideoSettings::wide_extra (the GPU and Compute renderers).
 void set_wide_extra(int extra);
 
+// The native D-pad controls (st_pad.cpp): on (Button actions, and the pointer not shown) or off (the game's own code).
+void set_pad_active(bool on);
+// Whether the player could move Link in the frame just run (st_pad_field); call once a frame, before the next runs.
+bool link_free_frame();
+
 }  // namespace st

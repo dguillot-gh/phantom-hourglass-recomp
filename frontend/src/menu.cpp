@@ -16,7 +16,7 @@ constexpr uint32_t kShade = 0x55000000, kPanel = 0xF0181820, kRow = 0xFF2A2A34, 
 // The Settings page shows one category at a time (kCategory, the line of chips at its top); the buttons at the end
 // (Continue, Report a bug, Quit) are on every one.
 enum RowId { kCategory, kScreen, kRenderer, kResolution, kTextures, kFixes, kFrameRate, kPicture, kHdText, kSubtitles, kSize, kWide, kFps, kFullscreen, kStick, kLanguage,
-             kPadLayout, kBindFace, kBindMove, kBindReset, kDev, kContinue, kReport, kQuit,
+             kPadPlay, kPadLayout, kBindFace, kBindMove, kBindReset, kDev, kContinue, kReport, kQuit,
              kRowCount };
 constexpr int kScales[] = {2, 4, 6, 8};
 constexpr int kWideModes[] = {0, 3, 1, 2};  // the Widescreen row: 4:3 (off), 16:10, 16:9, 21:9
@@ -34,7 +34,7 @@ int row_category(int row) {
         case kScreen: case kPicture: case kHdText: case kSubtitles: case kSize: case kFps: case kFullscreen: return 0;
         case kRenderer: case kResolution: case kTextures: case kFixes: case kFrameRate: case kWide: return 1;
         case kStick: case kLanguage: return 2;
-        case kPadLayout: case kBindFace: case kBindMove: case kBindReset: return kButtonsCategory;
+        case kPadPlay: case kPadLayout: case kBindFace: case kBindMove: case kBindReset: return kButtonsCategory;
         case kDev: return kDevCategory;
         default: return -1;
     }
@@ -117,6 +117,10 @@ Menu::Geometry Menu::geometry(const MenuState& s, float win_w, float win_h, floa
         else
             r[kLanguage] = {"Language (restart)", {"Auto", "EN", "FR", "ES"}, chosen, {true, true, true, true}, {}, {}};
     }
+    // Button actions: the D-pad controls on the field, the pointer on the game's screens (st_actions.hpp); a patched ROM
+    // has its own.
+    r[kPadPlay] = {"Button actions (play, pointer)", {"Off", "On"}, s.pad_play && !s.rom_patched ? 1 : 0,
+                   {true, !s.rom_patched}, {}, {}};
     // The pad editor: a preset, or one DS button at a time (choose it, then press the gamepad button or key it becomes).
     r[kPadLayout] = {"Gamepad layout", {"Nintendo", "Xbox", "Custom"}, int(pad_layout(s.buttons)), {true, true, false}, {}, {}};
     {
@@ -220,6 +224,10 @@ MenuResult Menu::choose(int row, int choice, MenuState& s) {
         case kFullscreen: s.fullscreen = choice == 1; break;
         case kStick: s.stick = choice == 1; break;
         case kLanguage: s.language = (s.europe ? kEurLanguages : kUsaLanguages)[choice]; break;
+        case kPadPlay:
+            if (choice == 1 && s.rom_patched) return MenuResult::None;
+            s.pad_play = choice == 1;
+            break;
         case kPadLayout:
             if (choice == 0) s.buttons.pad = nintendo_button_map().pad;
             else if (choice == 1) s.buttons.pad = xbox_button_map().pad;
@@ -450,6 +458,8 @@ void Menu::draw_panel(GlPresenter& gl, const MenuState& s, float win_w, float wi
     const char* hint = capture >= 0 ? waiting.c_str()
                      : s.unpaced ? "Unpaced (testing only): no frame limit, no sound; gameplay bugs may happen."
                      : category == kDevCategory ? "Developer options are for testing only: gameplay bugs may happen."
+                     : category == kButtonsCategory && s.rom_patched ? "Your patched ROM has its own button controls."
+                     : category == kButtonsCategory && s.pad_play ? "Screens: D-pad/stick move the pointer, A taps, B back."
                      : category == kButtonsCategory ? "A button already in use swaps places."
                      : s.gpu_failed ? "The GPU renderer could not start: software only."
                      : category == 1 && s.interp ? "3D at 60 fps (test): blends the 3D, 1 frame more lag, more work."

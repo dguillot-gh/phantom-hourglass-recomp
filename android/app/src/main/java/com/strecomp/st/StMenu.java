@@ -439,6 +439,14 @@ final class StMenu {
     private void padEditor(LinearLayout list) {
         final PadMap map = PadMap.parse(prefs.getString(PadMap.PREF, null));
         section(list, "Controller buttons");
+        toggle(list, "Button actions", "On the field the D-pad runs (Y + D-pad walks), A talks and picks up, A + a "
+                + "direction rolls, B swings the sword. On the game's screens, in a conversation and on the train, the "
+                + "D-pad or stick moves a pointer: A touches there (hold to drag), B taps the back arrow. Works with a "
+                + "controller and the on-screen buttons. (A ROM with a D-pad patch keeps its own.)",
+                prefs.getBoolean("pad_play", true), on -> {
+                    prefs.edit().putBoolean("pad_play", on).apply();
+                    StInput.nativeSetPadPlay(on);
+                });
         list.addView(label("Layout", "Nintendo: the right face button is the DS's A (by position). Xbox: the button "
                 + "labeled A is the DS's A. Or tap a button below to change it."));
         chips(list, new String[] {"Nintendo", "Xbox", "Custom"}, map.layout(), i -> {
