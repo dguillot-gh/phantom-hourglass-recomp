@@ -10,7 +10,8 @@
 #include "pad_input.hpp"
 
 extern "C" JNIEXPORT void JNICALL Java_com_phrecomp_ph_PhInput_nativeSetButtons(JNIEnv*, jclass, jint held) {
-    ph::pad::held.store(uint32_t(held));
+    const uint32_t was = ph::pad::held.exchange(uint32_t(held));
+    ph::pad::pressed.fetch_or(uint32_t(held) & ~was);  // (a press, kept even if let go before the next frame)
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_phrecomp_ph_PhInput_nativeSetMic(JNIEnv*, jclass, jboolean on) {

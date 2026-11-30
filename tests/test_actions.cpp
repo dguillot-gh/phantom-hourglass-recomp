@@ -81,8 +81,18 @@ static void test_select_up() {
     CHECK(f.held == 0 && f.pressed == 0);
 }
 
+// A Select pressed and let go before the next frame (a quick tap on the phone's screen): a tap all the same.
+static void test_select_quick_tap() {
+    Layout l;
+    Frame f = step(l, 0, ntr::KeySelect);
+    CHECK(f.held == ntr::KeySelect && f.pressed == ntr::KeySelect);
+    f = step(l, 0, 0);
+    CHECK(f.held == ntr::KeySelect && f.pressed == 0);
+}
+
 int main() {
     test_strip();
+    test_select_quick_tap();
     test_select_dpad();
     test_select_tap();
     test_select_up();

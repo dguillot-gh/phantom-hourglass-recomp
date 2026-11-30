@@ -13,6 +13,7 @@ class Achievements;
 namespace ph::pad {
 
 extern std::atomic<uint32_t> held;  // DS buttons held on the pad (ntr::Key bits)
+extern std::atomic<uint32_t> pressed;  // DS buttons pressed on the pad since the frontend last took them
 extern std::atomic<bool> blow;      // the Mic button: the microphone hears blowing
 extern std::atomic<bool> blow_sample; // sample-based Mic button for blow-sensitive game checks
 extern std::atomic<bool> lid;       // the Lid button: the DS is closed

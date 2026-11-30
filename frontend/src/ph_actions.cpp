@@ -11,7 +11,8 @@ constexpr int kTap = 4;  // frames Select is held for the game when it is a tap
 
 void Layout::step(uint32_t& held, uint32_t& pressed) {
     const bool select = held & ntr::KeySelect;
-    if (select && !select_down_) select_down_ = true, select_used_ = false;
+    // (a Select pressed and already let go by this frame - a quick tap on the phone's screen - is a tap too)
+    if ((select || (pressed & ntr::KeySelect)) && !select_down_) select_down_ = true, select_used_ = false;
     bool collection = false;
     if (select && (held & kDpad)) {
         select_used_ = true;
