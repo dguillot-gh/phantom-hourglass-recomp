@@ -1,6 +1,8 @@
 package com.phrecomp.ph;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.view.KeyEvent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -291,6 +293,7 @@ final class PhMenu {
                 pad.cycleSize();
                 refresh();
             });
+            padEditor(list);
         } else if (tab == 3) {
             states(list);
         } else {
@@ -425,6 +428,53 @@ final class PhMenu {
         bg.setColor(color);
         bg.setCornerRadius(px(10));
         return bg;
+    }
+
+    /**
+     * The pad editor: a controller's buttons, as a preset (Nintendo: by position; Xbox: by label) or one DS button at
+     * a time (tap it, then press the controller button it becomes). The same map as the PC's Buttons menu.
+     */
+    private void padEditor(LinearLayout list) {
+        final PadMap map = PadMap.parse(prefs.getString(PadMap.PREF, null));
+        section(list, "Controller buttons");
+        list.addView(label("Layout", "Nintendo: the right face button is the DS's A (by position). Xbox: the button "
+                + "labeled A is the DS's A. Or tap a button below to change it."));
+        chips(list, new String[] {"Nintendo", "Xbox", "Custom"}, map.layout(), i -> {
+            if (i == 2) return;
+            System.arraycopy(i == 0 ? PadMap.NINTENDO : PadMap.XBOX, 0, map.pad, 0, map.pad.length);
+            savePadMap(map);
+        }, new boolean[] {true, true, false});
+        for (int i = 0; i < PadMap.DS_NAMES.length; i++) {
+            final int ds = i;
+            row(list, PadMap.DS_NAMES[i] + ":  " + PadMap.label(map.pad[i]), () -> capturePad(map, ds));
+        }
+    }
+
+    private void savePadMap(PadMap map) {
+        prefs.edit().putString(PadMap.PREF, map.toString()).apply();
+        PhInput.nativeSetPadMap(map.toString());
+        refresh();
+    }
+
+    /** Waits for the controller button the DS button becomes; Cancel (or the screen's Back) leaves it as it was. */
+    private void capturePad(PadMap map, int ds) {
+        final AlertDialog dialog = new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("DS " + PadMap.DS_NAMES[ds])
+                .setMessage("Press the controller button for the DS's " + PadMap.DS_NAMES[ds] + ".\n\n"
+                        + "A button another DS button had swaps places with this one. L3, R3 and Home keep their own uses.")
+                .setNegativeButton("Cancel", null)
+                .create();
+        dialog.setOnKeyListener((d, keyCode, event) -> {
+            if (keyCode == KeyEvent.KEYCODE_BACK && !event.isFromSource(android.view.InputDevice.SOURCE_GAMEPAD)) return false;
+            if (event.getAction() != KeyEvent.ACTION_DOWN || event.getRepeatCount() > 0) return true;
+            final String id = PadMap.fromKeyCode(keyCode);
+            if (id == null) return true;  // (not one that can be bound: keep waiting)
+            map.bind(ds, id);
+            d.dismiss();
+            savePadMap(map);
+            return true;
+        });
+        dialog.show();
     }
 
     private void section(LinearLayout list, String name) {

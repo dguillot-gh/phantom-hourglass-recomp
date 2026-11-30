@@ -17,3 +17,8 @@ add_executable(test_achievements test_achievements.cpp ${PROJECT_SOURCE_DIR}/fro
 target_include_directories(test_achievements PRIVATE ${PROJECT_SOURCE_DIR}/frontend/src ${PROJECT_SOURCE_DIR}/runtime/include)
 target_link_libraries(test_achievements PRIVATE SDL3::Headers)
 add_test(NAME achievements COMMAND test_achievements)
+
+# The pad editor's button map: defaults, presets, rebinding with swaps, the settings file (no SDL needed).
+add_executable(test_button_map test_button_map.cpp ${PROJECT_SOURCE_DIR}/frontend/src/button_map.cpp)
+target_include_directories(test_button_map PRIVATE ${PROJECT_SOURCE_DIR}/frontend/src ${PROJECT_SOURCE_DIR}/runtime/include)
+add_test(NAME button_map COMMAND test_button_map)

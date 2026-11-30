@@ -28,13 +28,15 @@ std::vector<const AchievementView*> filtered_achievements(const AchievementsSnap
 // The Settings page shows one category at a time (kCategory, the line of chips at its top); the buttons at the end
 // (Continue, Report a bug, Quit) are on every one.
 enum RowId { kCategory, kScreen, kRenderer, kResolution, kTextures, kFixes, kFrameRate, kPicture, kHdText, kSubtitles, kSize, kWide, kFps, kFullscreen, kStick, kLanguage,
-             kDev, kContinue, kReport, kQuit, kRowCount };
+             kPadLayout, kBindFace, kBindMove, kBindReset, kDev, kContinue, kReport, kQuit, kRowCount };
 constexpr int kScales[] = {2, 4, 6, 8};
 constexpr int kUsaLanguages[] = {-1, 1, 2, 5};        // Auto, English, French, Spanish (AZEE)
 constexpr int kEurLanguages[] = {-1, 1, 2, 3, 4, 5};  // Auto, English, French, German, Italian, Spanish (AZEP)
 constexpr int kColumns = 4;  // of the save state slots
-constexpr int kCategories = 4;
-const char* const kCategoryNames[kCategories] = {"Display", "Graphics", "Game", "Dev"};
+constexpr int kCategories = 5;
+const char* const kCategoryNames[kCategories] = {"Display", "Graphics", "Game", "Buttons", "Dev"};
+constexpr int kButtonsCategory = 3, kDevCategory = 4;
+constexpr int kBindHelpLines = kDsButtons / 2;  // (the Buttons category's list of bindings: two DS buttons a line)
 
 // The category a Settings row is in (-1: on every one).
 int row_category(int row) {
@@ -42,7 +44,8 @@ int row_category(int row) {
         case kScreen: case kPicture: case kHdText: case kSubtitles: case kSize: case kFps: case kFullscreen: return 0;
         case kRenderer: case kResolution: case kTextures: case kFixes: case kFrameRate: case kWide: return 1;
         case kStick: case kLanguage: return 2;
-        case kDev: return 3;
+        case kPadLayout: case kBindFace: case kBindMove: case kBindReset: return kButtonsCategory;
+        case kDev: return kDevCategory;
         default: return -1;
     }
 }
@@ -67,7 +70,8 @@ Rect Menu::panel(float win_w, float win_h, float ui) {
     return {win_w - w, 0, w, win_h};
 }
 
-Menu::Geometry Menu::geometry(const MenuState& s, float win_w, float win_h, float ui, int category) {
+Menu::Geometry Menu::geometry(const MenuState& s, float win_w, float win_h, float ui, int category, int capture,
+                              int focus) {
     Geometry g;
     g.panel = panel(win_w, win_h, ui);
     const Rect& p = g.panel;
@@ -85,7 +89,7 @@ Menu::Geometry Menu::geometry(const MenuState& s, float win_w, float win_h, floa
     // Settings: each row's label over its line of chips.
     std::vector<Row>& r = g.rows;
     r.resize(kRowCount);
-    r[kCategory] = {"", {kCategoryNames, kCategoryNames + kCategories}, category, {true, true, true, true}, {}, {}};
+    r[kCategory] = {"", {kCategoryNames, kCategoryNames + kCategories}, category, std::vector<bool>(kCategories, true), {}, {}};
     r[kScreen] = {"Screen", {"Touch", "Top", "Both"}, int(s.layout), {true, true, true}, {}, {}};
     r[kRenderer] = {"Renderer", {"Software", "GPU", "Compute"}, !s.gpu ? 0 : s.compute ? 2 : 1,
                     {true, !s.gpu_failed, !s.gpu_failed}, {}, {}};
@@ -124,6 +128,16 @@ Menu::Geometry Menu::geometry(const MenuState& s, float win_w, float win_h, floa
             r[kLanguage] = {"Language (restart)", {"Auto", "EN", "FR", "ES"}, chosen,
                             {true, true, true, true}, {}, {}};
     }
+    // The pad editor: a preset, or one DS button at a time (choose it, then press the gamepad button or key it becomes).
+    r[kPadLayout] = {"Gamepad layout", {"Nintendo", "Xbox", "Custom"}, int(pad_layout(s.buttons)), {true, true, false}, {}, {}};
+    {
+        const int lit = capture >= 0 ? capture : focus;  // (the chip waiting for its button, else the chosen one)
+        r[kBindFace] = {"Change a button, then press the new one", {"A", "B", "X", "Y", "L", "R"},
+                        lit >= 0 && lit < 6 ? lit : -1, std::vector<bool>(6, true), {}, {}};
+        r[kBindMove] = {"", {"Start", "Select", "Up", "Down", "Left", "Right"}, lit >= 6 ? lit - 6 : -1,
+                        std::vector<bool>(6, true), {}, {}};
+    }
+    r[kBindReset] = {"", {"Reset all buttons and keys"}, -1, {true}, {}, {}};
     // Developer options, for testing only (the hint line below says so): no 60 fps limit, as --unpaced.
     r[kDev] = {"Developer (testing only)", {"60 fps", "Unpaced"}, s.unpaced ? 1 : 0, {true, true}, {}, {}};
     r[kContinue] = {"", {s.resume_time.empty() ? std::string("Continue: nothing yet") : "Continue from " + s.resume_time},
@@ -132,7 +146,8 @@ Menu::Geometry Menu::geometry(const MenuState& s, float win_w, float win_h, floa
     r[kQuit] = {"", {"Quit the game"}, -1, {true}, {}, {}};
     // Each row's label over its chips, or (when that does not fit the window) beside them.
     // Only the chosen category's rows (and the ones on every category) are laid out; the others have no chips.
-    const float help_h = category == 2 ? float(std::size(kPadHelp)) * 18 * ui + 10 * ui : 0;
+    const float help_h = category == 2 ? float(std::size(kPadHelp)) * 18 * ui + 10 * ui
+                       : category == kButtonsCategory ? float(kBindHelpLines) * 18 * ui + 10 * ui : 0;
     float stacked = y + help_h;
     for (int i = 0; i < kRowCount; i++)
         if (row_shown(i, category)) stacked += (r[size_t(i)].label.empty() ? 0 : text + 8 * ui) + chip_h + 14 * ui;
@@ -234,6 +249,12 @@ MenuResult Menu::choose(int row, int choice, MenuState& s) {
         case kFullscreen: s.fullscreen = choice == 1; break;
         case kStick: s.stick = choice == 1; break;
         case kLanguage: s.language = (s.europe ? kEurLanguages : kUsaLanguages)[choice]; break;
+        case kPadLayout:
+            if (choice == 0) s.buttons.pad = default_button_map().pad;
+            else if (choice == 1) s.buttons.pad = xbox_button_map().pad;
+            else return MenuResult::None;  // ("Custom" only shows the map is neither)
+            break;
+        case kBindReset: s.buttons = default_button_map(); break;
         case kDev: s.unpaced = choice == 1; break;
         case kContinue: return s.resume_time.empty() ? MenuResult::None : MenuResult::Continue;
         case kReport: return MenuResult::ReportBug;
@@ -299,6 +320,14 @@ MenuResult Menu::key(SDL_Scancode key, MenuState& s) {
         if (dir) category = (category + dir + kCategories) % kCategories;
         return MenuResult::None;
     }
+    if (selected == kBindFace || selected == kBindMove) {  // a DS button: Left / Right choose it, Enter waits for its new one
+        const int first = selected == kBindFace ? 0 : 6;
+        if (bind_focus < first || bind_focus >= first + 6) bind_focus = first;
+        if (key == SDL_SCANCODE_LEFT) bind_focus = first + (bind_focus - first + 5) % 6;
+        if (key == SDL_SCANCODE_RIGHT) bind_focus = first + (bind_focus - first + 1) % 6;
+        if (key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_SPACE) capture = bind_focus;
+        return MenuResult::None;
+    }
     const Row& row = r[size_t(selected)];
     const int n = int(row.choices.size());
     auto step = [&](int dir) {
@@ -311,10 +340,23 @@ MenuResult Menu::key(SDL_Scancode key, MenuState& s) {
     if (key == SDL_SCANCODE_LEFT) return step(-1);
     if (key == SDL_SCANCODE_RIGHT) return step(1);
     if (key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_SPACE) {
-        if (selected == kQuit || selected == kContinue || selected == kReport) return choose(selected, 0, s);  // (buttons)
+        if (selected == kQuit || selected == kContinue || selected == kReport || selected == kBindReset)
+            return choose(selected, 0, s);  // (buttons)
         return step(1);
     }
     return MenuResult::None;
+}
+
+MenuResult Menu::bind_input(int pad, int scancode, MenuState& s) {
+    if (capture < 0) return MenuResult::None;
+    if (pad < 0 && (scancode == SDL_SCANCODE_ESCAPE || scancode == SDL_SCANCODE_F1)) {
+        capture = -1;
+        return MenuResult::None;
+    }
+    if (pad >= 0 ? !bind_pad(s.buttons, capture, pad) : !bind_key(s.buttons, capture, scancode))
+        return MenuResult::None;  // (a reserved button: still waiting)
+    capture = -1;
+    return MenuResult::Changed;
 }
 
 void Menu::wheel(float delta_y, const MenuState& s) {
@@ -387,6 +429,11 @@ MenuResult Menu::click(float x, float y, float win_w, float win_h, float ui, Men
                 selected = int(i);
                 if (i == kCategory) {  // (a category: no setting changes)
                     category = int(c);
+                    capture = -1;
+                    return MenuResult::None;
+                }
+                if (i == kBindFace || i == kBindMove) {  // a DS button: now waiting for its new gamepad button or key
+                    bind_focus = capture = int(c) + (i == kBindMove ? 6 : 0);
                     return MenuResult::None;
                 }
                 return choose(int(i), int(c), s);
@@ -404,7 +451,8 @@ void chip(GlPresenter& gl, const Rect& b, const std::string& t, bool chosen, boo
 }  // namespace
 
 void Menu::draw_panel(GlPresenter& gl, const MenuState& s, float win_w, float win_h, float ui, float fps) const {
-    const Geometry g = geometry(s, win_w, win_h, ui, category);
+    const Geometry g = geometry(s, win_w, win_h, ui, category, capture,
+                                selected == kBindFace || selected == kBindMove ? bind_focus : -1);
     const Rect& p = g.panel;
     const float pad = 16 * ui, text = 16 * ui;
     gl.fill({0, 0, win_w, win_h}, kShade);
@@ -546,12 +594,32 @@ void Menu::draw_panel(GlPresenter& gl, const MenuState& s, float win_w, float wi
         for (size_t l = 0; l < std::size(kPadHelp); l++)
             gl.text(p.x + pad, g.help_y + float(l) * 18 * ui, std::min(13 * ui, (p.w - 2 * pad) / 40.0f), kPadHelp[l],
                     kHint);
-    const char* hint = s.unpaced ? "Unpaced (testing only): no frame limit, no sound; gameplay bugs may happen."
-                     : category == 3 ? "Developer options are for testing only: gameplay bugs may happen."
+    if (category == kButtonsCategory && g.help_y > 0)  // what each DS button is now: "A  Right / X"
+        for (int l = 0; l < kBindHelpLines; l++) {
+            std::string line;
+            for (int ds : {2 * l, 2 * l + 1}) {
+                const int key = s.buttons.key[size_t(ds)];
+                std::string item = std::string(kDsButtonNames[ds]) + "  " + pad_short(s.buttons.pad[size_t(ds)]) + " / " +
+                                   (key ? SDL_GetScancodeName(SDL_Scancode(key)) : "-");
+                if (ds == kDsSelect && s.buttons.select_key2)
+                    item += std::string(", ") + SDL_GetScancodeName(SDL_Scancode(s.buttons.select_key2));
+                item.resize(std::max<size_t>(item.size(), 23), ' ');
+                line += item;
+            }
+            gl.text(p.x + pad, g.help_y + float(l) * 18 * ui, std::min(13 * ui, (p.w - 2 * pad) / 46.0f), line,
+                    capture == 2 * l || capture == 2 * l + 1 ? kAccent : kHint);
+        }
+    std::string waiting;
+    if (capture >= 0)
+        waiting = std::string("Press a gamepad button or key for the DS's ") + kDsButtonNames[capture] + " (Esc: cancel)";
+    const char* hint = capture >= 0 ? waiting.c_str()
+                     : s.unpaced ? "Unpaced (testing only): no frame limit, no sound; gameplay bugs may happen."
+                     : category == kDevCategory ? "Developer options are for testing only: gameplay bugs may happen."
+                     : category == kButtonsCategory ? "A button already in use swaps places with the one you change."
                      : s.gpu_failed ? "The GPU renderer could not start: software only."
                      : category == 1 && s.interp ? "3D at 60 fps (test): blends the 3D, 1 frame more lag, more work."
                                     : "Esc: close. Arrows: choose. PgUp/PgDn: category. Tab: page.";
-    gl.text(p.x + pad, win_h - pad - small, small, hint, kHint);
+    gl.text(p.x + pad, win_h - pad - small, small, hint, capture >= 0 ? kAccent : kHint);
 }
 
 }  // namespace ph
