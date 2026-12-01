@@ -1,4 +1,4 @@
-// Button actions (frontend/src/st_actions.cpp): the pointer on the game's screens.
+// Button actions (frontend/src/st_actions.cpp): the pointer on the game's screens, the screen, the flute.
 #include <cstdint>
 #include <cstdio>
 
@@ -49,9 +49,51 @@ static void test_pointer_item() {
     CHECK(p.x() == 255.0f && p.y() == 0.0f);
 }
 
+// Spirit Tracks: the screen from the overlays loaded, and the flute's drag.
+static void test_screen() {
+    uint32_t loaded[kOverlaySlots];
+    for (uint32_t& v : loaded) v = 0xFFFFFFFFu;  // (OverlayIndex_None)
+    CHECK(screen_of(loaded, kOverlaySlots) == Screen::Other);
+    loaded[0] = 0, loaded[7] = 32;  // (Second, Field)
+    CHECK(screen_of(loaded, kOverlaySlots) == Screen::Other);
+    loaded[7] = kOverlayTrain;
+    CHECK(screen_of(loaded, kOverlaySlots) == Screen::Train);
+    loaded[3] = kOverlayPanFlute;  // (the flute played on the train: the flute's)
+    CHECK(screen_of(loaded, kOverlaySlots) == Screen::Flute);
+    loaded[3] = 0xFFFFFFFFu, loaded[7] = 32, loaded[10] = kOverlayPlayerPanFlute;
+    CHECK(screen_of(loaded, kOverlaySlots) == Screen::Flute);
+}
+
+static void test_flute() {
+    Flute fl;
+    Pointer::Touch t = fl.step(0, 0);
+    CHECK(!t.on);
+    t = fl.step(ntr::KeyRight, 0);  // a drag starts in the middle...
+    CHECK(t.on && t.x == 128 && t.y == Flute::kY);
+    t = fl.step(ntr::KeyRight, 0);  // ...and goes left (the pipe on the right comes under Link's mouth)
+    CHECK(t.on && t.x == 126);
+    for (int i = 0; i < 100; i++) t = fl.step(ntr::KeyRight, 0);
+    CHECK(t.on && t.x == 8);  // (at most to the edge)
+    t = fl.step(0, 0);  // let go
+    CHECK(!t.on);
+    t = fl.step(ntr::KeyLeft, 0);  // the next drag from the middle again
+    CHECK(t.on && t.x == 128);
+    t = fl.step(ntr::KeyLeft, 0);
+    CHECK(t.on && t.x == 130);
+    t = fl.step(ntr::KeyLeft | ntr::KeyRight, 0);  // (both: none)
+    CHECK(!t.on);
+    t = fl.step(0, 0.2f);  // (the stick: a third of the way at least)
+    CHECK(!t.on);
+    t = fl.step(0, 1.0f);
+    t = fl.step(0, 1.0f);
+    CHECK(t.on && t.x == 124);
+}
+
 int main() {
     test_pointer();
     test_pointer_item();
+    test_screen();
+    test_flute();
     if (failures) {
         std::fprintf(stderr, "actions: %d check(s) failed\n", failures);
         return 1;

@@ -583,15 +583,29 @@ public:
         const bool pointing = pad_play && !link_free;
         if (pointing != pointer_.shown() && st::pad_debug())
             std::fprintf(stderr, "pad: pointer %s (frame %llu)\n", pointing ? "on" : "off", (unsigned long long)f);
+        // The screen (st_actions.hpp, screen_of): on the train B touches nothing (the corner is "Route" there); on
+        // the Spirit Flute Left / Right (or the stick) slide the flute, and L, R or X blows. X blows anywhere.
+        const st::actions::Screen screen = pad_play ? screen_now() : st::actions::Screen::Other;
+        if (screen != last_screen_ && st::pad_debug())
+            std::fprintf(stderr, "pad: screen %d (frame %llu)\n", int(screen), (unsigned long long)f);
+        last_screen_ = screen;
+        const bool flute = pointing && screen == st::actions::Screen::Flute;
+        const float pointer_sx = pointing && live ? float(s_.pointer_stick_x.load()) / 1000.0f : 0.0f;
+        const float pointer_sy = pointing && live ? float(s_.pointer_stick_y.load()) / 1000.0f : 0.0f;
+        constexpr uint32_t kLeftRight = ntr::KeyLeft | ntr::KeyRight;
         const st::actions::Pointer::Touch pt = pointer_.step(
-            pointing, held, pressed, pointing && live ? float(s_.pointer_stick_x.load()) / 1000.0f : 0.0f,
-            pointing && live ? float(s_.pointer_stick_y.load()) / 1000.0f : 0.0f);
+            pointing, flute ? held & ~kLeftRight : held, pressed, flute ? 0.0f : pointer_sx, flute ? 0.0f : pointer_sy,
+            screen == st::actions::Screen::Train);
+        const st::actions::Pointer::Touch ft = flute ? flute_.step(held, pointer_sx) : st::actions::Pointer::Touch{};
+        if (!flute) flute_.reset();
+        if (pad_play && ((held & ntr::KeyX) || (flute && (held & (ntr::KeyL | ntr::KeyR))))) blow = true;
         st::set_pad_active(pad_play && !pointing);
         s_.pointer_shown = pointer_.shown();
         if (pointing) {
             constexpr uint32_t kPointerKeys =
                 ntr::KeyUp | ntr::KeyDown | ntr::KeyLeft | ntr::KeyRight | ntr::KeyA | ntr::KeyB;
             held &= ~kPointerKeys, pressed &= ~kPointerKeys;
+            if (ft.on && !touching) touching = true, tx = ft.x, ty = ft.y;
             if (pt.on && !touching) touching = true, tx = pt.x, ty = pt.y;
         }
         // The analog stick (st_stick.hpp: the game's code reads it this frame); a finger on the touch screen comes first.
@@ -1097,6 +1111,15 @@ private:
     std::chrono::steady_clock::time_point next_{};
     st::GlPresenter* gl_ = nullptr;  // (null: the phone's fallback, the main thread draws)
     st::actions::Pointer pointer_;   // Button actions' pointer on the game's screens (st_actions.hpp)
+    st::actions::Flute flute_;       // ...the Spirit Flute's drag
+    st::actions::Screen last_screen_ = st::actions::Screen::Other;  // (the debug log's)
+    // The game's screen now, from the overlays it has loaded (st_actions.hpp).
+    st::actions::Screen screen_now() const {
+        uint32_t loaded[st::actions::kOverlaySlots];
+        for (int i = 0; i < st::actions::kOverlaySlots; i++)
+            loaded[i] = rt_->peek32(st::addresses().overlay_manager + 4u * uint32_t(i));
+        return st::actions::screen_of(loaded, st::actions::kOverlaySlots);
+    }
     bool last_blow_ = false;         // (the debug log's blow on / off)
     int map_input_quiet_ = 1000;  // frames since the player last moved Link (the minimap's cutscene check)
     int map_touch_frames_ = 0;    // frames the touch screen has been held (the same check)

@@ -41,4 +41,32 @@ private:
     int back_frames_ = 0;  // frames left of B's touch on the back arrow
 };
 
+// Spirit Tracks only (below): the screens where the buttons play differently.
+//
+// The game's screen, from the overlays it has loaded (gOverlayManager: 18 slots of OverlayIndex, zeldaret/st
+// include/System/OverlayManager.hpp). On the train the pointer's B touches nothing: the bottom left corner is "Route"
+// there (16,182), not a back arrow. On the Spirit Flute the D-pad or stick slides the flute (Flute below) and L, R or
+// X blows (as d0k3's QoL patch: L or R).
+enum class Screen { Other, Train, Flute };
+constexpr uint32_t kOverlayTrain = 30, kOverlayPanFlute = 11, kOverlayPlayerPanFlute = 109;  // (OverlayIndex)
+constexpr int kOverlaySlots = 18;
+Screen screen_of(const uint32_t* loaded, int count);
+
+// The Spirit Flute with buttons: Left / Right (or the stick) held drags its pipes, from the middle of the screen, so
+// the pipe on that side comes under Link's mouth (the pipes slide the other way: Right drags left). Let go: the drag
+// ends, the pipe stays. (Measured 2026-11-30: a 48-pixel drag moves about one pipe; the hand and the line on the top
+// screen show which.)
+class Flute {
+public:
+    // One frame on the flute's screen: the touch to make (on while a direction is held). `stick_x`: -1..1.
+    Pointer::Touch step(uint32_t held, float stick_x);
+    void reset() { dragging_ = false; }
+
+    static constexpr int kY = 130;  // (on the pipes, clear of the back arrow)
+
+private:
+    bool dragging_ = false;
+    float x_ = 128.0f;
+};
+
 }  // namespace st::actions

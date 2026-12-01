@@ -22,6 +22,7 @@ struct Addresses {
     uint32_t pad_a_hold_fn;                 // ov000 0x02070128 (stylus held, for an object)
     uint32_t pad_world_to_screen;           // UnkStruct_027e09bc_0C::func_01ffd43c (ITCM)
     uint32_t pad_touch_update;              // TouchControl::UpdateFlags
+    uint32_t overlay_manager;               // gOverlayManager: the overlays loaded (st_actions.hpp, screen_of)
 };
 const Addresses& addresses();
 
