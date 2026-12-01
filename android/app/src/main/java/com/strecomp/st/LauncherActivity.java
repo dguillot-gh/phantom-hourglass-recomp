@@ -474,6 +474,13 @@ public final class LauncherActivity extends Activity {
             if (!dest.renameTo(new File(dest.getPath() + ".bak-" + stamp))) throw new IOException("cannot back up the old save");
         }
         if (!tmp.renameTo(dest)) throw new IOException("cannot store the save");
+        // Continue's state carries the save it was made with: set it aside, or it would bring the old save back.
+        final String aside = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date());
+        for (String ext : new String[] {"state", "png", "txt", "hdtext"}) {
+            final File f = resume(ext);
+            //noinspection ResultOfMethodCallIgnored
+            if (f.isFile()) f.renameTo(new File(f.getPath() + ".bak-" + aside));
+        }
         return "Save imported (the previous one, if any, is kept as a backup).";
     }
 

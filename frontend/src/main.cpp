@@ -517,6 +517,7 @@ struct Shared {
     std::mutex save_mutex;
     std::vector<uint8_t> save;
     bool save_dirty = false;
+    bool save_backup_pending = false;  // a state was loaded: the file is kept once before the game's next save
 
     std::atomic<int> started{0};  // 1: the game is running; -1: it could not start (start_error)
     std::string start_error;
@@ -764,6 +765,10 @@ public:
     void on_state_loaded(bool ok, const std::string& error) override {
         const int slot = load_slot_;
         load_slot_ = 0;
+        if (ok) {  // (the state brought its own save memory: the next save the game makes replaces the file)
+            std::lock_guard<std::mutex> lock(s_.save_mutex);
+            s_.save_backup_pending = true;
+        }
         if (ok) {
             st::hd_text_reset();
             if (!load_hd_text_.empty()) st::hd_text_restore(load_hd_text_);
@@ -1843,13 +1848,21 @@ int main(int argc, char** argv) {
     open_first_pad();
     auto flush_save = [&] {
         std::vector<uint8_t> data;
+        bool backup = false;
         {
             std::lock_guard<std::mutex> lock(shared.save_mutex);
             if (!shared.save_dirty) return;
             shared.save_dirty = false;
             data = shared.save;
+            backup = shared.save_backup_pending;
+            shared.save_backup_pending = false;
         }
         if (read_only_save) return;
+        if (backup) {  // the first save since a state was loaded: the file as it was, kept
+            std::error_code ec;
+            fs::copy_file(save_path, fs::path(save_path.string() + ".bak-before-state"),
+                          fs::copy_options::overwrite_existing, ec);
+        }
         if (!write_file_atomic(save_path, data)) std::fprintf(stderr, "save: cannot write %s\n", save_path.string().c_str());
     };
     // Quitting: first the resume state (for Continue), at the game's next moment; quit without it after a while.
