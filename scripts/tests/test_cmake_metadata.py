@@ -46,6 +46,15 @@ class MetadataTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn('RESULT:azep:' + self.digest + ':release-1.2.3', result.stdout)
 
+    def test_cmake_accepts_binary_header_after_realistic_title(self):
+        self.rom.write_bytes(b'ZELDA PHANTM' + b'AZEP' + bytes(range(256)))
+        digest = hashlib.sha1(self.rom.read_bytes()).hexdigest()
+        self.data['roms'][digest] = 'synthetic binary header regression'
+        self.data['romMetadata'][digest] = {'gameCode': 'AZEP', 'region': 'eur', 'priority': 0}
+        result = self.validate()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('RESULT:azep:' + digest, result.stdout)
+
     def test_cmake_rejects_unknown_hash(self):
         del self.data['roms'][self.digest]
         result = self.validate()

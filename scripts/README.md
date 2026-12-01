@@ -115,3 +115,16 @@ Project-owned PowerShell and shell build entry points have been removed. Use thi
 Android still uses Gradle through its Java wrapper; no shell wrapper is required by the CLI.
 Target-platform end-to-end validation (Windows runtime, Android APK/device and full LLVM cross-build)
 remains separate from the ROM-free tests.
+
+## Scope and validation boundaries
+
+This migration unifies build entry points; it does not claim measured first-build speedups
+or a toolchain-free first launch. Unity batching, cached toolchain provisioning, a graphical
+Windows setup application and CPack integration are separate follow-up work.
+A ROM-free runtime package alone cannot produce the ROM-derived game module.
+
+Public CI uses ROM-free tests and synthetic fixtures on Linux, macOS and Windows.
+The Windows jobs do not require a maintainer-owned Windows machine, but they do not
+replace a full local Windows game-build and gameplay test. Actual ROMs, generated game
+code, compiled game modules and game-containing APKs must remain out of public artifacts.
+Real-ROM validation is performed locally and reported separately from the synthetic tests.

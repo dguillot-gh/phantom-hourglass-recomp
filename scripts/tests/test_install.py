@@ -1,4 +1,5 @@
 # ROM-free integration tests of the real CMake install rules and CLI packaging.
+import ast
 import hashlib
 import io
 import json
@@ -74,6 +75,12 @@ class InstallTests(unittest.TestCase):
         self.assertFalse((destination / 'rom').exists())
         for name in ('README.md', 'LICENSE', 'NOTICE.md', 'play.py'):
             self.assertTrue((destination / name).is_file())
+        launcher = (destination / 'play.py').read_text(encoding='utf-8')
+        self.assertGreater(len(launcher.splitlines()), 5)
+        parsed = ast.parse(launcher)
+        self.assertTrue(any(isinstance(node, ast.Raise) for node in parsed.body))
+        self.assertIn('subprocess.call', launcher)
+        self.assertTrue((destination / 'portable.txt').read_text().endswith(chr(10)))
         self.command(sys.executable, destination / 'play.py')
 
     def test_local_install_preserves_saves_and_settings(self):
