@@ -101,11 +101,20 @@ public:
             }
             if (fn_.labels.count(in.addr)) known_.clear();
             cur_ = &in;
+            const auto at = fn_.hook_at.find(in.addr);
+            if (at != fn_.hook_at.end()) {  // an "at" hook: it may do this instruction's work instead
+                known_.clear();
+                line("if (!" + at->second + "(c)) {");
+            }
             if (in.thumb)
                 emit_thumb(in);
             else
                 emit_arm(in);
             update_known(in);
+            if (at != fn_.hook_at.end()) {
+                line("}");
+                known_.clear();  // (the hook may have changed any register)
+            }
             instr_count++;
 
             // Fallthrough handling when the next address is not emitted next.
@@ -758,6 +767,7 @@ EmitStats emit_c(const Program& program, const Analysis& analysis, const std::fi
             if (!f->hook.empty()) hooks.insert(f->hook);
             if (!f->hook_before.empty()) hooks.insert(f->hook_before);
             if (!f->hook_instead.empty()) instead_hooks.insert(f->hook_instead);
+            for (const auto& [addr, hk] : f->hook_at) instead_hooks.insert(hk);
         }
         // The hooks live in the host: the module calls them through pointers that ntr_game_load fills in by name.
         for (const std::string& hk : hooks)

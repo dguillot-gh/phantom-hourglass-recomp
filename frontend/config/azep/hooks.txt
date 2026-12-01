@@ -1,8 +1,10 @@
 # Recompiler hooks for AZEP (Phantom Hourglass, Europe).
-# Format: <module> <address> replace|before|instead <c_function>
+# Format: <module> <address> replace|before|instead|at <c_function>
 #   replace: the recompiled body is replaced by a call to the C function.
 #   before:  the C function is called on entry, then the recompiled body runs.
 #   instead: the C function (returning int) is called on entry; the recompiled body runs if it returns 0.
+#   at:      the C function (returning int) is called before the instruction at <address>; it is skipped if
+#            the function returns nonzero (it did that instruction's work itself).
 # The decomp leaves these NitroSDK functions unnamed; each was matched by its instructions against AZEE.
 
 # NitroSDK thread context switches: guest threads run on host fibers (runtime/src/nitro.cpp).
@@ -16,3 +18,11 @@ main 02005bfc before ph_perspective_aspect      # G3i_PerspectiveW_
 
 # IRQ dispatch: enters OS_IrqHandler_ThreadSwitch explicitly (frontend/src/ph_hooks.cpp).
 itcm 01ffa48c replace ph_os_irq_handler        # OS_IrqHandler
+
+# Button actions (frontend/src/ph_pad_hooks.cpp): Link's moves on the buttons, where the game reads the stylus.
+ov000 020b7a10 at      ph_pad_move              # PlayerControl::func_ov000_020b7924: bl InitTouchMovement
+ov000 020b0dd4 at      ph_pad_slash             # PlayerControl::func_ov00_020b0b0c: mov r0, #0 (no sword stroke)
+ov000 020a94e0 at      ph_pad_spin              # TouchGesture::Update: strb r1, [r0, #4] (the circle)
+ov000 020aec64 at      ph_pad_roll              # LinkStateRoll::vfunc_20: bl (the stylus asks for a roll)
+ov000 020b7998 at      ph_pad_interact          # PlayerControl::func_ov000_020b7924: strh r1, [r4, #0x62]
+main  0203a4b8 at      ph_pad_dialog            # a message: ldrh r1, [r0, #0x34] (its touch)

@@ -1,5 +1,6 @@
 // Phantom Hourglass's hooks (frontend/config/<code>/hooks.txt): the NitroSDK routines the runtime replaces.
 #include "ph_hooks.hpp"
+#include "ph_pad_hooks.hpp"
 #include "ph_text.hpp"
 
 extern "C" int ph_find_exit(NtrCpu* c);  // ph_temple.cpp
@@ -63,10 +64,12 @@ namespace ph {
 bool select_release(const std::string& game_code) {
     if (game_code == "AZEE") {
         A = &kUsa;
+        padhooks::set_release(false);
         return true;
     }
     if (game_code == "AZEP") {
         A = &kEur;
+        padhooks::set_release(true);
         return true;
     }
     return false;
@@ -91,6 +94,12 @@ void* find_hook(const char* name) {
         {"ph_find_exit", reinterpret_cast<void*>(&ph_find_exit)},
         {"ph_text_obj_draw", reinterpret_cast<void*>(&ph_text_obj_draw)},
         {"ph_text_oam_flush", reinterpret_cast<void*>(&ph_text_oam_flush)},
+        {"ph_pad_move", reinterpret_cast<void*>(&ph_pad_move)},
+        {"ph_pad_slash", reinterpret_cast<void*>(&ph_pad_slash)},
+        {"ph_pad_spin", reinterpret_cast<void*>(&ph_pad_spin)},
+        {"ph_pad_roll", reinterpret_cast<void*>(&ph_pad_roll)},
+        {"ph_pad_interact", reinterpret_cast<void*>(&ph_pad_interact)},
+        {"ph_pad_dialog", reinterpret_cast<void*>(&ph_pad_dialog)},
     };
     for (const auto& h : kHooks)
         if (std::strcmp(h.name, name) == 0) return h.fn;
