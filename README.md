@@ -1,5 +1,12 @@
 # Spirit Tracks Recomp
 
+[![Build](https://github.com/dguillot-gh/spirit-tracks-recomp/actions/workflows/windows-exe.yml/badge.svg?branch=main)](https://github.com/dguillot-gh/spirit-tracks-recomp/actions/workflows/windows-exe.yml)
+[![Latest release](https://img.shields.io/github/v/release/dguillot-gh/spirit-tracks-recomp?include_prereleases&label=release)](https://github.com/dguillot-gh/spirit-tracks-recomp/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/dguillot-gh/spirit-tracks-recomp/total)](https://github.com/dguillot-gh/spirit-tracks-recomp/releases)
+[![Open issues](https://img.shields.io/github/issues/dguillot-gh/spirit-tracks-recomp)](https://github.com/dguillot-gh/spirit-tracks-recomp/issues)
+[![License](https://img.shields.io/github/license/dguillot-gh/spirit-tracks-recomp)](LICENSE)
+[![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/P3nqgTarW)
+
 A native port of **The Legend of Zelda: Spirit Tracks** (Nintendo DS) to Windows and Android. The game's ARM9 code
 (the main program and all 114 overlays, about 32,500 functions) is statically recompiled to C and compiled ahead of
 time instead of emulated; the rest of the DS comes from [melonDS](https://github.com/melonDS-emu/melonDS). It is the
