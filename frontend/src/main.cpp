@@ -576,15 +576,16 @@ public:
         bool blow = live && s_.blow.load();
         bool blow_sample = live && s_.blow_sample.load();
         // Button actions (st_actions.hpp): where Link cannot move (the game's screens, a conversation, the train), the
-        // pointer on the touch screen; the game does not see the D-pad, A or B meanwhile. (Not in scripted runs.)
+        // pointer on the touch screen; the game does not see the D-pad, A or B meanwhile. (In scripted runs too, as in
+        // Phantom Hourglass: a script's buttons drive it; the stick only when live.)
         const bool link_free = st::link_free_frame();
         const bool pad_play = s_.pad_play.load();
-        const bool pointing = pad_play && live && !link_free;
+        const bool pointing = pad_play && !link_free;
         if (pointing != pointer_.shown() && st::pad_debug())
             std::fprintf(stderr, "pad: pointer %s (frame %llu)\n", pointing ? "on" : "off", (unsigned long long)f);
         const st::actions::Pointer::Touch pt = pointer_.step(
-            pointing, held, pressed, pointing ? float(s_.pointer_stick_x.load()) / 1000.0f : 0.0f,
-            pointing ? float(s_.pointer_stick_y.load()) / 1000.0f : 0.0f);
+            pointing, held, pressed, pointing && live ? float(s_.pointer_stick_x.load()) / 1000.0f : 0.0f,
+            pointing && live ? float(s_.pointer_stick_y.load()) / 1000.0f : 0.0f);
         st::set_pad_active(pad_play && !pointing);
         s_.pointer_shown = pointer_.shown();
         if (pointing) {
@@ -1677,7 +1678,9 @@ int main(int argc, char** argv) {
                          "): rebuild it (2-BUILD.ps1) from a Spirit Tracks (USA) dump."), 1;
     SDL_Log("ROM: %s (%s); game built from %s", known->region, rom_sha1.c_str(), module_known->region);
     // A game built from a D-pad patched ROM plays Link with the patch's own code: then no Button actions here.
-    const bool rom_patched = std::strstr(module_known->region, "patch") != nullptr;
+    // (ST_PAD_HOOKS_ON_PATCHED=1, for testing, as PH_PAD_HOOKS_ON_PATCHED in Phantom Hourglass: Button actions on a
+    // patched ROM too - its save states test the pointer.)
+    const bool rom_patched = std::strstr(module_known->region, "patch") != nullptr && !std::getenv("ST_PAD_HOOKS_ON_PATCHED");
     std::vector<ScriptStep> script;
     if (!script_path.empty() && !load_script(script_path, script, error)) return error_box(error), 1;
 
