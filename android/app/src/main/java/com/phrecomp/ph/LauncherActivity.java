@@ -143,7 +143,7 @@ public final class LauncherActivity extends Activity {
         UpdateCheck.maybeCheck(this, prefs(), this::refresh);
         if (BuildConfig.SHELL && !building && OptimizeService.running()) buildGame(false);  // (the build goes on)
         // (a migration's build of another ROM, left when its game ended without quitting: not needed any more)
-        if (!building) GameBuilder.deleteTree(Migrate.module(getFilesDir()).getParentFile());
+        if (!building && !migrationReady) GameBuilder.deleteTree(Migrate.module(getFilesDir()).getParentFile());
         // Benchmark from adb (the game activity is not exported): am start -n <pkg>/com.phrecomp.ph.LauncherActivity
         //   --ei bench_frames 1320 [--ez bench_continue true]  ->  the game unpaced, quits after N frames, log "bench:".
         if (getIntent() != null && getIntent().getIntExtra("bench_frames", 0) > 0) {
@@ -400,6 +400,7 @@ public final class LauncherActivity extends Activity {
     // ---- Migrate (Migrate.java): a save state made with another ROM of the game ----
 
     private Migrate.Foreign migrating;  // the slot being migrated while the player selects its ROM
+    private boolean migrationReady;     // its build is done and "Open slot" is asked (onResume keeps the build)
 
     private void migrate() {
         final java.util.List<Migrate.Foreign> states = Migrate.foreign(getFilesDir(), rom());
@@ -498,7 +499,9 @@ public final class LauncherActivity extends Activity {
                     //noinspection ResultOfMethodCallIgnored
                     if (r.isFile()) r.renameTo(new File(r.getPath() + ".bak-" + aside));
                 }
+                migrationReady = true;
                 look.dialog().setTitle("Slot " + f.slot)
+                        .setOnDismissListener(d -> migrationReady = false)
                         .setMessage("The game now opens at slot " + f.slot + " with that ROM (a quick build: it may run "
                                 + "slower). Save in the game (Menu, Save), then quit. Your save file then has that "
                                 + "progress, for your current ROM: load it with Start game.")
