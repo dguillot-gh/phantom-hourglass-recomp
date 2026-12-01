@@ -624,16 +624,18 @@ public:
         if (ft.on && !touching) touching = true, tx = ft.x, ty = ft.y;
         if (pt.on && !touching) touching = true, tx = pt.x, ty = pt.y;
         // The analog stick (st_stick.hpp: the game's code reads it this frame); a finger on the touch screen comes first.
-        // It also holds the D-pad direction it points to (8 ways): the D-pad patch decides from the D-pad whether Link
-        // is moving at all (its 0x02044CB8: the walk/run state), and the stick then sets the exact direction and speed.
+        // The hooks get it with the buttons, its direction among them (st::set_buttons, as Phantom Hourglass's
+        // padhooks): the D-pad's moves decide from a direction held whether Link moves at all, the stick then the
+        // exact way and speed. Without Button actions (a patched ROM: the patch's own code reads the game's D-pad)
+        // the game gets that direction itself.
         if (live && s_.stick_on.load() && !touching && !pointing) {
             const float sx = float(s_.stick_x.load()) / 1000.0f, sy = float(s_.stick_y.load()) / 1000.0f;
             st::set_stick(sx, sy);
-            held |= st::stick_dpad(sx, sy);
+            if (!pad_play) held |= st::stick_dpad(sx, sy);
         } else {
             st::set_stick(0.0f, 0.0f);
         }
-        // The hooks get the player's buttons (the stick's direction in them), then the game what Layout leaves it.
+        // The hooks get the player's buttons, then the game what Layout leaves it.
         st::set_buttons(held, pressed);
         if (pad_play) play_.step(held, pressed);
         else play_.reset();

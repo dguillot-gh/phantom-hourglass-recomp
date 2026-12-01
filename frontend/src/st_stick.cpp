@@ -38,6 +38,11 @@ void set_stick(float x, float y) {
     g_y.store(int(std::clamp(y, -1.0f, 1.0f) * 1000.0f), std::memory_order_relaxed);
 }
 
+uint32_t stick_held() {
+    return stick_dpad(float(g_x.load(std::memory_order_relaxed)) / 1000.0f,
+                      float(g_y.load(std::memory_order_relaxed)) / 1000.0f);
+}
+
 uint32_t stick_dpad(float x, float y) {
     const float mag = std::hypot(x, y);
     if (mag < kDeadZone) return 0;

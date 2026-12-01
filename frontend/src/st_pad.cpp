@@ -81,7 +81,7 @@ void set_pad_active(bool on) { g_active = on; }
 void set_pad_play(bool on) { g_play = on; }
 void set_buttons(uint32_t held, uint32_t pressed) {
     g_frame++;
-    g_held = held;
+    g_held = held | stick_held();  // (the stick pushed is a direction held, as the D-pad's nearest of eight ways)
     for (int b = 0; b < 16; b++)
         if (pressed & (1u << b)) g_pressed_at[b] = g_frame;
 }

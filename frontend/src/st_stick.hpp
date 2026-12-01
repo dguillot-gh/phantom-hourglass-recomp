@@ -8,8 +8,8 @@
 // walk, 1520 to run) and its direction (mUnk_44 and mUnk_46: the camera's yaw plus 0 down, 0x4000 right, 0x8000
 // up, 0xC000 left), else stops Link. The hook (st_stick_move, hooks.txt) writes the same from the stick: any
 // direction, and a distance that grows with how far the stick is pushed. The stick also holds the D-pad direction it
-// points to (main.cpp, stick_dpad): the patch's 0x02044CB8 puts Link in his moving state only for a held D-pad, and
-// without it he barely moves. So it acts exactly where the patch's D-pad does (not in cutscenes, menus or talk). A
+// points to (st::set_buttons, stick_held; the game's own D-pad without Button actions): the patch's 0x02044CB8 puts
+// Link in his moving state only for a held D-pad, and without it he barely moves. So it acts exactly where the patch's D-pad does (not in cutscenes, menus or talk). A
 // build from a clean ROM has no 0x02044B28: there st_pad_move (st_pad.cpp) calls this at the same place.
 #pragma once
 
@@ -24,6 +24,8 @@ void set_stick(float x, float y);
 
 // The D-pad direction (ntr::Key* bits, 8 ways) the stick points to, 0 inside its dead zone.
 uint32_t stick_dpad(float x, float y);
+// The direction the stick set last (set_stick) points to: st::set_buttons adds it to the buttons held.
+uint32_t stick_held();
 
 }  // namespace st
 
