@@ -1,4 +1,4 @@
-# Built or copied by 5-BUILD-ANDROID.ps1
+# Built or copied by scripts/ph.py android build
 local.properties
 .gradle/
 build/

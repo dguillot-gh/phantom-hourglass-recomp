@@ -19,6 +19,9 @@ jobs:
       - uses: actions/checkout@v5
         with:
           submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: llvm-mingw 20261020 (UCRT, x86_64; the version the local builds use, newer libc++ breaks melonDS)
         env:
           GH_TOKEN: ${{ github.token }}
@@ -56,8 +59,7 @@ jobs:
           ctest --test-dir build/tests/tests --output-on-failure
       - name: Package
         run: |
-          mkdir -p out/PhantomHourglass
-          cp build/ci/frontend/PhantomHourglass.exe LICENSE NOTICE.md out/PhantomHourglass/
+          python scripts/ph.py package --public --build-dir build/ci --game-dir out/PhantomHourglass
           # List the DLLs the exe imports, and fail if any compiler runtime DLL is still among them
           # (players' PCs don't have llvm-mingw, so the exe would not start for them).
           imports=$(llvm-objdump -p out/PhantomHourglass/PhantomHourglass.exe | grep "DLL Name" | sort -u || true)
@@ -79,6 +81,9 @@ jobs:
       - uses: actions/checkout@v5
         with:
           submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: Version and signing key
         id: version
         env:
@@ -123,28 +128,10 @@ jobs:
           PH_KEYSTORE_PASSWORD: ${{ secrets.PH_KEYSTORE_PASSWORD }}
           PH_KEY_ALIAS: ${{ secrets.PH_KEY_ALIAS }}
           PH_KEY_PASSWORD: ${{ secrets.PH_KEY_PASSWORD }}
-        run: |
-          # SDL's Java side (SDLActivity etc.), copied in like scripts/5-BUILD-ANDROID.ps1 does
-          mkdir -p android/app/src/main/java/org/libsdl/app
-          cp "$RUNNER_TEMP"/sdl3-src/android-project/app/src/main/java/org/libsdl/app/*.java android/app/src/main/java/org/libsdl/app/
-          chmod +x android/gradlew
-          # Gradle's own downloads first, retried: Maven Central sometimes answers GitHub's runners with 429 Too Many Requests.
-          for try in 1 2 3 4; do
-            android/gradlew --no-daemon -p android help -PphShell -PphCmakeVersion=3.31.6 "-PphSdlSource=$RUNNER_TEMP/sdl3-src" && break
-            [ $try = 4 ] && exit 1
-            echo "::warning::Gradle downloads failed (try $try), retrying in $((try * 60)) s"; sleep $((try * 60))
-          done
-          # The build itself, retried only when Maven Central answers 429 (a compile error fails at once).
-          set -o pipefail  # (gradlew's failure, not tee's success; this job's default shell lacks it)
-          for try in 1 2 3; do
-            if android/gradlew --no-daemon -p android :app:assembleDebug -PphShell -PphCmakeVersion=3.31.6 \
-                "-PphSdlSource=$RUNNER_TEMP/sdl3-src" "-PphDeviceClang=$RUNNER_TEMP/device-clang" $PH_GRADLE_ARGS \
-                "-PphKeystorePassword=$PH_KEYSTORE_PASSWORD" "-PphKeyAlias=$PH_KEY_ALIAS" "-PphKeyPassword=$PH_KEY_PASSWORD" 2>&1 | tee "$RUNNER_TEMP/gradle.log"; then break; fi
-            grep -q "status code 429" "$RUNNER_TEMP/gradle.log" && [ $try != 3 ] || exit 1
-            echo "::warning::Maven Central said 429 (try $try), retrying in $((try * 90)) s"; sleep $((try * 90))
-          done
-          unzip -l android/app/build/outputs/apk/debug/app-debug.apk | grep -E "\.so$"
-          "$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)"/apksigner verify --print-certs android/app/build/outputs/apk/debug/app-debug.apk | grep -i "SHA-256" || true
+        run: >-
+          python3 scripts/ph.py android build --shell --ci-properties
+          --cmake-version 3.31.6 --sdl-source "$RUNNER_TEMP/sdl3-src"
+          --device-clang "$RUNNER_TEMP/device-clang"
       - uses: actions/upload-artifact@v6
         with:
           name: PhantomHourglass-android-shell

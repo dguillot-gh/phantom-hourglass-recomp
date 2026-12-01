@@ -1926,7 +1926,7 @@ int main(int argc, char** argv) {
     if (!ph::load_game_module(module_path, code, error)) return error_box(error), 1;
     if (!code.game_code.empty() && code.game_code != known->game_code)
         return error_box("The recompiled game module (" + module_path.string() + ") was built for " + code.game_code +
-                         ", not " + known->game_code + ": rebuild it (2-BUILD.ps1) with the matching ROM."),
+                         ", not " + known->game_code + ": rebuild it (python scripts/ph.py build) with the matching ROM."),
                1;
     std::vector<ScriptStep> script;
     if (!script_path.empty() && !load_script(script_path, script, error)) return error_box(error), 1;

@@ -4,7 +4,7 @@ Fork of [FFCCEOT-Recomp](https://github.com/JonathanDC64/FFCCEOT-Recomp)'s engin
 glue; GPL-3.0, credited in NOTICE.md) with our own program in `frontend/`. FFCC's frontend, menus, art, fonts, theme
 and game layer were removed (2026-10-12).
 
-Build on the home PC with `..\RUN-ALL.ps1` (see `..\START-HERE.md`).
+Build from the repository root with `python3 scripts/ph.py build --rom PATH --tests --game-dir ../games/PhantomHourglass` (see `scripts/README.md`).
 
 ## Our parts
 
@@ -102,7 +102,7 @@ shares the config with the clean dump (sha1 4c8f52dd...). melonDS's ROM list giv
 4. Android (written 2026-10-12, not built yet): `android/` (Gradle; LauncherActivity imports the ROM and saves,
    GameActivity = SDL + DsPad, our DS on-screen pad: D-pad, TOP, MIC, LID, menu; A B X Y, L R, Start Select optional),
    `frontend/src/android_bridge.cpp` (JNI, logcat), `runtime/src/fiber.cpp` ARM64 context switch (bionic has no
-   swapcontext). Built by `..-BUILD-ANDROID.ps1` from the PC build's recomp_generated and SDL source.
+   swapcontext). Built by `python3 scripts/ph.py android build` from the PC build's recomp_generated and SDL source.
 5. Save states: in-session only is realistic (the guest threads' native stacks hold host addresses that change
    between launches): melonDS's DoSavestate + RuntimeImpl state + each fiber's used stack, restored in the same
    process. The PS1 project's states are a reference for the slot UI.
