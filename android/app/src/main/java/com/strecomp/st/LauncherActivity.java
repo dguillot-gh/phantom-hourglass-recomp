@@ -164,6 +164,8 @@ public final class LauncherActivity extends Activity {
         refresh();
         UpdateCheck.maybeCheck(this, prefs(), this::refresh);
         if (BuildConfig.SHELL && !building && OptimizeService.running()) buildGame(false);  // (the build goes on)
+        // (a migration's build of another ROM, left when its game ended without quitting: not needed any more)
+        if (!building) GameBuilder.deleteTree(Migrate.module(getFilesDir()).getParentFile());
         // Benchmark from adb (the game activity is not exported): am start -n <pkg>/com.strecomp.st.LauncherActivity
         //   --ei bench_frames 1320 [--ez bench_continue true]  ->  the game unpaced, quits after N frames, log "bench:".
         if (getIntent() != null && getIntent().getIntExtra("bench_frames", 0) > 0) {
@@ -395,7 +397,7 @@ public final class LauncherActivity extends Activity {
                             : OptimizeService.result, OptimizeService.millis);
                     return;
                 }
-                final int p = clang ? OptimizeService.progress() : GameBuilder.progress();
+                final int p = clang ? OptimizeService.progress() : GameBuilder.progressSafe();
                 final long secs = (System.currentTimeMillis() - start) / 1000;
                 text.setText((clang ? OptimizeService.stage : p < 20 ? "Recompiling your ROM…" : "Compiling the game…")
                         + " " + p + "%   (" + secs / 60 + ":" + String.format(Locale.US, "%02d", secs % 60) + ")");
@@ -486,7 +488,7 @@ public final class LauncherActivity extends Activity {
             @Override
             public void run() {
                 if (!dialog.isShowing()) return;
-                final int p = GameBuilder.progress();
+                final int p = GameBuilder.progressSafe();
                 final long secs = (System.currentTimeMillis() - start) / 1000;
                 text.setText((p < 20 ? "Recompiling…" : "Compiling (the quick build)…") + " " + p + "%   (" + secs / 60
                         + ":" + String.format(Locale.US, "%02d", secs % 60) + ")");
