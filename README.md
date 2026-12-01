@@ -48,8 +48,8 @@ For anyone who wants to join.
 - Button actions (on by default, in the Buttons settings): where Link cannot move (the game's screens, a conversation
   and its choices, the map, the train), the D-pad or stick moves a pointer on the touch screen, A touches there (hold
   to drag) and B taps the back arrow, so the whole game plays on a controller. On the train B leaves the corner
-  alone (it is Route there); on the Spirit Flute Left / Right (or the stick) slide the flute and L, R or X blows; X
-  blows anywhere (as R3 / N). On the train, d0k3's QoL overdrive natively: 2nd gear and reverse 1.5 times faster, L
+  alone (it is Route there); on the Spirit Flute Left / Right (or the stick) slide the flute and L, R or X blows (R3 /
+  N blow anywhere; X elsewhere is the spin attack, as Y + B). On the train, d0k3's QoL overdrive natively: 2nd gear and reverse 1.5 times faster, L
   or R held a boost (4 times), L + R in 2nd gear then either held 8 times
 - Plays the USA 1.0 release, not 1.1 (see [Which versions work](#which-versions-work)). Your clean dump, the
   D-pad patch or the D-pad + QoL patch: one build plays all three (built from the D-pad + QoL
@@ -268,8 +268,8 @@ Gamepads work too (the menu can make the left stick an analog stick).
 minimap), MIC, BLOW and LID. The menu has the renderer, widescreen, HD text, save states, the analog stick and
 "Move and resize controls".
 
-The D-pad (or the stick) moves Link, Y + D-pad walks, B slashes (with a direction: the other slash), A talks, picks up
-and taps in front of Link, A with a direction rolls. The game's own button shortcuts move to Select: Select + Right
+The D-pad (or the stick) moves Link, Y + D-pad walks, B slashes (with a direction: the other slash), Y + B or X spins,
+A talks, picks up and taps in front of Link, A with a direction rolls. The game's own button shortcuts move to Select: Select + Right
 the menu bar, Select + Down the map, Select + Left switches Link and Zelda, Select alone or Select + Up the
 Collection (with Button actions the game sees the face buttons and the D-pad only that way, as in the Phantom
 Hourglass port). These work on every ROM (native since 2026-11-25; on the patched ROMs the patch's own code does

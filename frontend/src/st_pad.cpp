@@ -6,7 +6,7 @@
 //
 //   - the D-pad (or the analog stick) walks and runs Link (Y held: walk) where the game stops him for want of a stylus;
 //   - A taps the ground just in front of Link (talk, pick up, attack) when no direction is held, and A with a direction
-//     rolls; B swings the sword (with a direction: the other swing); B + Y does one more action (the patch's 0x02044CE0);
+//     rolls; B swings the sword (with a direction: the other swing); B + Y (or X) spins (the patch's 0x02044CE0);
 //   - holding A counts as the stylus held for the function at 0x02070128 (the patch's 0x02044D44);
 //   - (the patch's other 4 places move the game's own uses of Right, Down and Select on the field to Select + Right,
 //     Select + Down and Select + Up, and one of A / Left (overlay 93) to Select + Left. That is the frontend's now, as
@@ -34,6 +34,7 @@ namespace {
 
 // The player's buttons (DS bits), from the frontend each frame (st::set_buttons): the game itself no longer sees the
 // face buttons or the D-pad (st_actions.hpp, Layout), so the hooks read them here, as in Phantom Hourglass.
+constexpr uint32_t kX = 0x400;  // (DS bit 10)
 constexpr uint32_t kA = 0x001, kB = 0x002, kSelect = 0x004, kRight = 0x010, kLeft = 0x020, kUp = 0x040, kDown = 0x080,
                    kY = 0x800, kDirs = 0x0F0;
 
@@ -196,14 +197,15 @@ extern "C" int st_pad_roll(NtrCpu* c) {
 }
 
 // Overlay 102 0x0218321C (UnkStruct_027e0ce0_40_Base_74::func_ov102_0218323c), `instead`: called from
-// func_ov017_020bcde8, after which B + Y held sets its object's + 0x58 to 5 (the patch's 0x02044CE0).
+// func_ov017_020bcde8, after which B + Y held sets its object's + 0x58 to 5 (the patch's 0x02044CE0): the spin attack.
+// X held does it too, as in Phantom Hourglass.
 extern "C" int st_pad_by(NtrCpu* c) {
     if (inside || c->r[14] != st::addresses().pad_by_ret || !g_active) return 0;
     const uint32_t obj = c->r[0];
     inside = true;
     ntr_call(c, st::addresses().pad_by_fn);
     inside = false;
-    if ((g_held & (kB | kY)) == (kB | kY)) ntr_wr32(c, obj + 0x58, 5);
+    if ((g_held & (kB | kY)) == (kB | kY) || (g_held & kX)) ntr_wr32(c, obj + 0x58, 5);
     return 1;
 }
 

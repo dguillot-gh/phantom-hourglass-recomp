@@ -603,7 +603,7 @@ public:
         if (pointing != pointer_.shown() && st::pad_debug())
             std::fprintf(stderr, "pad: pointer %s (frame %llu)\n", pointing ? "on" : "off", (unsigned long long)f);
         // The screen (st_actions.hpp, screen_of): on the train B touches nothing (the corner is "Route" there); on
-        // the Spirit Flute Left / Right (or the stick) slide the flute, and L, R or X blows. X blows anywhere.
+        // the Spirit Flute Left / Right (or the stick) slide the flute, and L, R or X blows (X: else the spin attack).
         const st::actions::Screen screen = pad_play ? screen_now() : st::actions::Screen::Other;
         if (screen != last_screen_ && st::pad_debug())
             std::fprintf(stderr, "pad: screen %d (frame %llu)\n", int(screen), (unsigned long long)f);
@@ -617,7 +617,7 @@ public:
             screen == st::actions::Screen::Train);
         const st::actions::Pointer::Touch ft = flute ? flute_.step(held, pointer_sx) : st::actions::Pointer::Touch{};
         if (!flute) flute_.reset();
-        if (pad_play && ((held & ntr::KeyX) || (flute && (held & (ntr::KeyL | ntr::KeyR))))) blow = true;
+        if (flute && (held & (ntr::KeyL | ntr::KeyR | ntr::KeyX))) blow = true;  // (R3 blows anywhere: the main loop)
         st::set_pad_active(pad_play && !pointing);
         st::set_pad_play(pad_play);
         s_.pointer_shown = pointer_.visible(s_.pad_connected.load());
