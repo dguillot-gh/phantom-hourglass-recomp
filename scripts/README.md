@@ -128,3 +128,7 @@ The Windows jobs do not require a maintainer-owned Windows machine, but they do 
 replace a full local Windows game-build and gameplay test. Actual ROMs, generated game
 code, compiled game modules and game-containing APKs must remain out of public artifacts.
 Real-ROM validation is performed locally and reported separately from the synthetic tests.
+
+## Build-time baseline
+
+See [methodology and reference results](../docs/BUILD_BASELINE.md). This migration does not claim faster first builds.
