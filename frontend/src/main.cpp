@@ -575,6 +575,22 @@ public:
         int tx = s_.touch_x.load(), ty = s_.touch_y.load();
         bool blow = live && s_.blow.load();
         bool blow_sample = live && s_.blow_sample.load();
+        // (a script's steps first, as in Phantom Hourglass: its buttons drive Button actions as a player's would)
+        bool quit = false;
+        for (const ScriptStep& st : script_) {
+            if (st.frame == f) {
+                if (st.quit) quit = true;
+                if (!st.shot.empty()) shot(st.shot);
+                if (st.save_slot) s_.state_save = st.save_slot;
+                if (st.load_slot) s_.state_load = st.load_slot;
+            }
+            if (f >= st.frame && f < st.frame + st.frames) {
+                held |= st.buttons;
+                if (f == st.frame) pressed |= st.buttons;
+                if (st.tx >= 0) touching = true, tx = st.tx, ty = st.ty;
+                if (st.blow) blow = true;
+            }
+        }
         // Button actions (st_actions.hpp): where Link cannot move (the game's screens, a conversation, the train), the
         // pointer on the touch screen; the game does not see the D-pad, A or B meanwhile. (In scripted runs too, as in
         // Phantom Hourglass: a script's buttons drive it; the stick only when live.)
@@ -618,21 +634,6 @@ public:
             held |= st::stick_dpad(sx, sy);
         } else {
             st::set_stick(0.0f, 0.0f);
-        }
-        bool quit = false;
-        for (const ScriptStep& st : script_) {
-            if (st.frame == f) {
-                if (st.quit) quit = true;
-                if (!st.shot.empty()) shot(st.shot);
-                if (st.save_slot) s_.state_save = st.save_slot;
-                if (st.load_slot) s_.state_load = st.load_slot;
-            }
-            if (f >= st.frame && f < st.frame + st.frames) {
-                held |= st.buttons;
-                if (f == st.frame) pressed |= st.buttons;
-                if (st.tx >= 0) touching = true, tx = st.tx, ty = st.ty;
-                if (st.blow) blow = true;
-            }
         }
         if (s_.shot_request.exchange(false)) {
             std::error_code ec;
