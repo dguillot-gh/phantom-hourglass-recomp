@@ -42,8 +42,10 @@ def smoke_test(args, runner):
                    '--no-settings', '--input-script', target / 'input.txt']
         if save.is_file():
             command += ['--save-file', target / 'save.sav']
+        # --no-settings alone does not override the runtime's default renderer.
+        command += ['--renderer', 'gpu' if gpu else 'software']
         if gpu:
-            command += ['--renderer', 'gpu', '--scale', '4']
+            command += ['--scale', '4']
         result = runner.run(command, cwd=target, timeout=timeout, check=False)
         if runner.dry_run:
             return
@@ -56,6 +58,8 @@ def smoke_test(args, runner):
             raise BuildError(f'{name}: not all {len(shots)} screenshots exist; see {target}')
         log = result.stdout + result.stderr
         if not gpu:
+            if 'video: software renderer' not in log:
+                raise BuildError(f'{name}: software renderer did not start; see {target}')
             if not (target / 'data/states/slot-01.state').is_file() or 'state: Saved to slot 1' not in log or 'state: Loaded slot 1' not in log:
                 raise BuildError(f'Save-state round trip failed; see {target}')
         elif 'video: OpenGL renderer' not in log:
