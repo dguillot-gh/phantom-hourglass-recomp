@@ -608,7 +608,10 @@ public:
         const bool item = pad_play && link_free && (held & (ntr::KeyL | ntr::KeyR));
         // (the Controls setting: Touch never uses the pointer; Controller always shows it)
         const int mode = s_.pad_mode.load();
-        const bool pointing = pad_play && mode != 2 && (!link_free || item);
+        // (Auto: only while a controller is connected - with none, the on-screen buttons and touch alone, as in Touch;
+        // the pointer, hidden, would otherwise still take the on-screen A and D-pad)
+        const bool pointer_on = mode == 1 || (mode == 0 && s_.pad_connected.load());
+        const bool pointing = pad_play && pointer_on && (!link_free || item);
         if (item && !pointer_.shown())
             if (int lx = 0, ly = 0; st::link_on_screen(lx, ly)) pointer_.place(float(lx), float(ly));
         if (pointing != pointer_.shown() && st::pad_debug())
@@ -631,7 +634,7 @@ public:
         if (flute && (held & (ntr::KeyL | ntr::KeyR | ntr::KeyX))) blow = true;  // (R3 blows anywhere: the main loop)
         st::set_pad_active(pad_play && !pointing);
         st::set_pad_play(pad_play);
-        s_.pointer_shown = pointer_.visible(mode == 1 || s_.pad_connected.load());
+        s_.pointer_shown = pointer_.visible(pointer_on);
         if (ft.on && !touching) touching = true, tx = ft.x, ty = ft.y;
         if (pt.on && !touching) touching = true, tx = pt.x, ty = pt.y;
         // The analog stick (st_stick.hpp: the game's code reads it this frame); a finger on the touch screen comes first.
