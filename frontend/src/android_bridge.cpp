@@ -56,6 +56,10 @@ extern "C" JNIEXPORT void JNICALL Java_com_strecomp_st_StInput_nativeSetSubtitle
     st::pad::subtitles.store(on != JNI_FALSE ? 1 : 0);
 }
 
+extern "C" JNIEXPORT void JNICALL Java_com_strecomp_st_StInput_nativeSetPadMode(JNIEnv*, jclass, jint mode) {
+    st::pad::pad_mode.store(mode >= 0 && mode <= 2 ? mode : 0);
+}
+
 extern "C" JNIEXPORT void JNICALL Java_com_strecomp_st_StInput_nativeSetPadPlay(JNIEnv*, jclass, jboolean on) {
     st::pad::pad_play.store(on != JNI_FALSE ? 1 : 0);
 }

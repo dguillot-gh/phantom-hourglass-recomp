@@ -119,6 +119,7 @@ std::atomic<int> wide_mode{-1};
 std::atomic<int> hd_text{-1};
 std::atomic<int> subtitles{-1};
 std::atomic<int> pad_play{-1};
+std::atomic<int> pad_mode{-1};
 std::mutex pad_map_mutex;
 std::string pad_map_text;
 std::atomic<bool> pad_map_new{false};
@@ -275,6 +276,7 @@ struct Settings {
     int fixes = 0;        // 3D fixes, bits: 1 fewer seams (GPU renderer's better polygons), 2 stable textures (no warp)
     bool hd_text = false; // render OBJ dialogue text with an embedded vector TrueType font
     bool subtitles = false; // replicate top-screen dialogue as subtitles on touch screen
+    int pad_mode = 0;      // the Controls: 0 Auto, 1 Controller, 2 Touch (menu.hpp)
     bool pad_play = true;  // Button actions: the D-pad controls on the field, the pointer elsewhere (st_actions.hpp)
     st::ButtonMap buttons = st::default_button_map();  // the pad editor's map (button_map.hpp)
     int language = kLangAuto;  // DS firmware language: -1 auto (system locale), 0-5 explicit DS code
@@ -307,6 +309,7 @@ Settings load_settings(const fs::path& p) {
         else if (k == "interpolate") s.interp = v == "1";
         else if (k == "subtitles") s.subtitles = v == "1";
         else if (k == "pad_play") s.pad_play = v == "1";
+        else if (k == "pad_mode") s.pad_mode = std::clamp(std::atoi(v.c_str()), 0, 2);
         else if (k == "pad_map") st::parse_pad_map(v, s.buttons);
         else if (k == "key_map") st::parse_key_map(v, s.buttons);
         else if (k == "language") {
@@ -341,6 +344,7 @@ void save_settings(const fs::path& p, const Settings& s) {
     f << "interpolate=" << (s.interp ? 1 : 0) << "\n";
     f << "subtitles=" << (s.subtitles ? 1 : 0) << "\n";
     f << "pad_play=" << (s.pad_play ? 1 : 0) << "\n";
+    f << "pad_mode=" << s.pad_mode << "\n";
     f << "pad_map=" << st::pad_map_string(s.buttons) << "\n";
     f << "key_map=" << st::key_map_string(s.buttons) << "\n";
     f << "language=" << language_name(s.language) << "\n";
@@ -457,7 +461,8 @@ struct Shared {
     // Button actions' pointer is up (st_actions.hpp): with the top screen alone shown, the touch screen is shown
     // instead meanwhile (the pointer is there), and the top one again after - one screen, a controller, the whole game.
     std::atomic<bool> pointer_shown{false};
-    std::atomic<bool> pad_connected{false};  // a controller is connected (the pointer is drawn only then, or once used)
+    std::atomic<bool> pad_connected{false};
+    std::atomic<int> pad_mode{0};  // the Controls setting: 0 Auto, 1 Controller (always the pointer), 2 Touch (never)  // a controller is connected (the pointer is drawn only then, or once used)
     // Widescreen as drawn: the extra pixels each side of the wide screen (0: none), and its layer (0 top, 1 bottom).
     std::atomic<int> wide_extra{0}, wide_layer{1};
     std::mutex hud_mutex;  // the HUD clusters moved to the edges in the frame shown (st::to_ds)
@@ -601,7 +606,9 @@ public:
         const bool pad_play = s_.pad_play.load();
         // (L or R held: an item held ready - its pointer starts on Link; B is the item's then, not the back arrow)
         const bool item = pad_play && link_free && (held & (ntr::KeyL | ntr::KeyR));
-        const bool pointing = pad_play && (!link_free || item);
+        // (the Controls setting: Touch never uses the pointer; Controller always shows it)
+        const int mode = s_.pad_mode.load();
+        const bool pointing = pad_play && mode != 2 && (!link_free || item);
         if (item && !pointer_.shown())
             if (int lx = 0, ly = 0; st::link_on_screen(lx, ly)) pointer_.place(float(lx), float(ly));
         if (pointing != pointer_.shown() && st::pad_debug())
@@ -624,7 +631,7 @@ public:
         if (flute && (held & (ntr::KeyL | ntr::KeyR | ntr::KeyX))) blow = true;  // (R3 blows anywhere: the main loop)
         st::set_pad_active(pad_play && !pointing);
         st::set_pad_play(pad_play);
-        s_.pointer_shown = pointer_.visible(s_.pad_connected.load());
+        s_.pointer_shown = pointer_.visible(mode == 1 || s_.pad_connected.load());
         if (ft.on && !touching) touching = true, tx = ft.x, ty = ft.y;
         if (pt.on && !touching) touching = true, tx = pt.x, ty = pt.y;
         // The analog stick (st_stick.hpp: the game's code reads it this frame); a finger on the touch screen comes first.
@@ -1060,6 +1067,7 @@ private:
             ms.subtitles = view.subtitles;
             ms.buttons = view.buttons;
             ms.pad_play = view.pad_play;
+            ms.pad_mode = view.pad_mode;
             ms.rom_patched = s_.rom_patched;
             ms.unpaced = st::pad::unpaced.load();
             ms.language = view.language;
@@ -1898,6 +1906,7 @@ int main(int argc, char** argv) {
         ms.subtitles = settings.subtitles;
         ms.buttons = settings.buttons;
         ms.pad_play = settings.pad_play;
+        ms.pad_mode = settings.pad_mode;
         ms.rom_patched = rom_patched;
         ms.unpaced = st::pad::unpaced.load();
         ms.language = settings.language;
@@ -1917,6 +1926,7 @@ int main(int argc, char** argv) {
         settings.stick = ms.stick;
         settings.buttons = ms.buttons;
         settings.pad_play = ms.pad_play;
+        settings.pad_mode = ms.pad_mode;
         settings.wide = ms.wide;
         if (ms.wide) settings.wide_mode = ms.wide_mode;
         settings.textures = ms.textures;
@@ -2136,6 +2146,7 @@ int main(int argc, char** argv) {
         // Buttons held (the keyboard's only while the menu is closed), fast-forward on the ` key.
         const bool* keys = SDL_GetKeyboardState(nullptr);
         shared.pad_connected = pad != nullptr;
+        shared.pad_mode = settings.pad_mode;
         shared.held = (menu_open ? 0u : keyboard_buttons(settings.buttons) | gamepad_buttons(pad, settings.stick, settings.buttons)) | st::pad::held.load();
         if (const uint32_t p = st::pad::pressed.exchange(0); p && !menu_open) shared.pressed |= p;  // (on-screen presses)
         // The analog stick: the gamepad's left stick or the phone's on-screen one, whichever is pushed farther.
@@ -2183,6 +2194,7 @@ int main(int argc, char** argv) {
             changed = true;
         }
         if (const int want = st::pad::pad_play.exchange(-1); want >= 0) settings.pad_play = want != 0, changed = true;
+        if (const int want = st::pad::pad_mode.exchange(-1); want >= 0) settings.pad_mode = want, changed = true;
         if (st::pad::pad_map_new.exchange(false)) {
             std::lock_guard<std::mutex> lock(st::pad::pad_map_mutex);
             st::parse_pad_map(st::pad::pad_map_text, settings.buttons);

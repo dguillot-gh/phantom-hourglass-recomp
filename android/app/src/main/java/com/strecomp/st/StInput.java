@@ -45,6 +45,8 @@ public final class StInput {
 
     /** Button actions: the D-pad controls on the field, a pointer on the game's screens. */
     public static native void nativeSetPadPlay(boolean on);
+    /** The Controls setting: 0 Auto, 1 Controller, 2 Touch (DsPad.setMode). */
+    public static native void nativeSetPadMode(int mode);
 
     /** The pad editor's controller map (PadMap's text: the gamepad button each DS button is). */
     public static native void nativeSetPadMap(String map);

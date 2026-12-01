@@ -6,6 +6,7 @@ import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
 import android.os.Build;
 import android.os.Bundle;
+import android.hardware.input.InputManager;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -159,6 +160,17 @@ public class GameActivity extends SDLActivity {
         StInput.nativeSetHdText(prefs.getBoolean("hd_text", false));
         StInput.nativeSetSubtitles(prefs.getBoolean("subtitles", false));
         StInput.nativeSetPadPlay(prefs.getBoolean("pad_play", true));
+        // The Controls setting, and the touch controls back when the last controller goes away (Auto).
+        StInput.nativeSetPadMode(prefs.getInt("pad_mode", 0));
+        pad.setMode(prefs.getInt("pad_mode", 0));
+        final InputManager inputs = (InputManager) getSystemService(INPUT_SERVICE);
+        if (inputs != null) inputs.registerInputDeviceListener(new InputManager.InputDeviceListener() {
+            @Override public void onInputDeviceAdded(int id) { }
+            @Override public void onInputDeviceChanged(int id) { }
+            @Override public void onInputDeviceRemoved(int id) {
+                if (pad != null && !controllerConnected()) pad.controllerGone();
+            }
+        }, null);
         StInput.nativeSetPadMap(PadMap.parse(prefs.getString(PadMap.PREF, null)).toString());
         StInput.nativeSetFps(false);  // (the phone's counter is the FpsBadge, not drawn in the picture)
         setFpsShown(prefs.getBoolean("fps", false));
@@ -332,6 +344,18 @@ public class GameActivity extends SDLActivity {
             return true;
         }
         return super.dispatchGenericMotionEvent(event);
+    }
+
+    /** A gamepad or joystick is connected (a handheld's own controls count). */
+    private static boolean controllerConnected() {
+        for (int id : InputDevice.getDeviceIds()) {
+            final InputDevice d = InputDevice.getDevice(id);
+            if (d == null || d.isVirtual()) continue;
+            final int s = d.getSources();
+            if ((s & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
+                    || (s & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK) return true;
+        }
+        return false;
     }
 
     private static boolean fromController(KeyEvent event) {

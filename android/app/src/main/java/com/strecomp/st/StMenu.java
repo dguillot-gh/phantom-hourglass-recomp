@@ -447,6 +447,14 @@ final class StMenu {
                     prefs.edit().putBoolean("pad_play", on).apply();
                     StInput.nativeSetPadPlay(on);
                 });
+        list.addView(label("Controls", "Auto: a controller in use brings the pointer for menus and hides the on-screen "
+                + "buttons; a touch brings them back. Controller: always (Select + Start opens this menu). Touch: never."));
+        chips(list, new String[] {"Auto", "Controller", "Touch"}, prefs.getInt("pad_mode", 0), i -> {
+            prefs.edit().putInt("pad_mode", i).apply();
+            StInput.nativeSetPadMode(i);
+            pad.setMode(i);
+            refresh();
+        }, null);
         list.addView(label("Layout", "Nintendo: the right face button is the DS's A (by position). Xbox: the button "
                 + "labeled A is the DS's A. Or tap a button below to change it."));
         chips(list, new String[] {"Nintendo", "Xbox", "Custom"}, map.layout(), i -> {
