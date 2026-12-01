@@ -172,7 +172,8 @@ public:
     // Host::on_frame. A state is taken at the next moment every guest thread but the running one is parked, which
     // comes within a frame or two (Host::on_state_saved gets it); after about five seconds without one the request
     // ends with an empty state. A state loads at the end of the frame (Host::on_state_loaded). The cartridge's save
-    // memory is never part of loading: the player's own save stays as it is.
+    // memory comes back with the state (the game's RAM and its save must match); the player's save file changes
+    // only when the game next saves (Host::on_save).
     virtual void request_save_state() = 0;
     virtual void request_load_state(std::vector<uint8_t> state) = 0;
 
