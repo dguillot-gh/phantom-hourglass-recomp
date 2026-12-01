@@ -101,6 +101,10 @@ Everything lives in the data folder (the launcher's Settings, **Game files**, **
 To start over with a different ROM by hand: close the game, delete `game\` and `rom\`, start `PhantomHourglass.exe` and select
 the new dump. Your saves stay.
 
+Save states and the in-game save: a save state holds the game's save as it was when the state was made, so loading a state (or Continue) brings that save back with it. Your save file changes only when you save in the game after loading, and the file from before is kept as `saves\azee.sav.bak-before-state`.
+
+**Replacing the save file by hand** (copying another `azee.sav` into `saves\`): close the game first, then also move the Continue state out of `states\` (`resume.state` and the files next to it), or Continue will bring the old save back. Start the game with **START GAME** and load your file from the title screen. (On Android, the launcher's Save file import does this for you.)
+
 ## What you need
 
 - Your own dump. Supported (checked by SHA-1):
