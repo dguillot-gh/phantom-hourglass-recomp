@@ -1,14 +1,5 @@
 # Phantom Hourglass: the recompiled game (ph_game, from the player's ROM) and the program (PhantomHourglass).
-# Pick the per-region recompiler config from the ROM's 4-byte game code at offset 0x0C (AZEE = USA, AZEP = Europe).
-set(PH_CONFIG_CODE "azee")
-if(PH_ROM AND EXISTS "${PH_ROM}")
-  file(READ "${PH_ROM}" PH_ROM_CODE_HEX OFFSET 12 LIMIT 4 HEX)
-  if(PH_ROM_CODE_HEX STREQUAL "415a4550")      # AZEP (Europe)
-    set(PH_CONFIG_CODE "azep")
-  elseif(PH_ROM_CODE_HEX STREQUAL "415a4545")  # AZEE (USA)
-    set(PH_CONFIG_CODE "azee")
-  endif()
-endif()
+# PH_CONFIG_CODE is selected and validated from scripts/game.json by the root project.
 set(PH_CONFIG ${CMAKE_CURRENT_SOURCE_DIR}/config/${PH_CONFIG_CODE})
 if(PH_ROM)
   message(STATUS "Phantom Hourglass config: ${PH_CONFIG_CODE} (${PH_CONFIG})")
@@ -42,7 +33,7 @@ add_custom_command(
 
 # ---- Android: the game's C comes from a PC build (recomp_generated), compiled here for the phone ----
 if(ANDROID)
-  set(PH_GENERATED_DIR "" CACHE PATH "The recomp_generated folder of a PC build (2-BUILD.ps1)")
+  set(PH_GENERATED_DIR "" CACHE PATH "The recomp_generated folder of a PC build (scripts/ph.py build --generate-only)")
   if(PH_SHELL)
     # The shell APK: no game inside. libphbuild = the recompiler + TinyCC (LGPL, kept in its own library), which build
     # files/game/libph_game.so on the phone from the player's ROM (android_build.cpp).
@@ -53,7 +44,7 @@ if(ANDROID)
     target_compile_options(phbuild PRIVATE -O2)
     target_link_libraries(phbuild PRIVATE ntr_recomp ntr_common log)
   elseif(NOT EXISTS "${PH_GENERATED_DIR}/func_table.c")
-    message(FATAL_ERROR "PH_GENERATED_DIR must be a PC build's recomp_generated folder (run 2-BUILD.ps1 first)")
+    message(FATAL_ERROR "PH_GENERATED_DIR must be a PC build's recomp_generated folder (run scripts/ph.py build --generate-only first)")
   endif()
   if(NOT PH_SHELL)
     file(GLOB PH_GEN_SHARDS CONFIGURE_DEPENDS "${PH_GENERATED_DIR}/funcs_*.c")
@@ -105,6 +96,9 @@ if(PH_ROM)
 
   # A freestanding shared library: the runtime's services reach it through a table when it is loaded (ntr/recomp.h).
   add_library(ph_game MODULE ${PH_GEN_SOURCES})
+  if(APPLE)
+    set_target_properties(ph_game PROPERTIES SUFFIX ".dylib")
+  endif()
   target_include_directories(ph_game PRIVATE ${PH_GEN_DIR} ${CMAKE_SOURCE_DIR}/runtime/include)
   target_compile_definitions(ph_game PRIVATE NTR_GAME_MODULE=1)
   set_target_properties(ph_game PROPERTIES
@@ -220,3 +214,5 @@ if(WIN32)
     target_link_options(PhantomHourglass PRIVATE -mwindows)
   endif()
 endif()
+
+include(${PROJECT_SOURCE_DIR}/cmake/InstallGame.cmake)
