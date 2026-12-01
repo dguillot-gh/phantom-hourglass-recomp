@@ -61,6 +61,7 @@ uint32_t camera_yaw(NtrCpu* c, uint32_t camera) {
 thread_local bool inside = false;
 
 std::atomic<bool> g_active{true};  // Button actions on (st::set_pad_active)
+std::atomic<bool> g_play{true};    // the Button actions setting itself (st::set_pad_play; the pointer aside)
 std::atomic<int> g_free{0};        // field updates left that count as "Link can move" (st_pad_field)
 bool g_debug = std::getenv("ST_PAD_DEBUG") != nullptr;  // (the pad's debug log)
 
@@ -68,6 +69,7 @@ bool g_debug = std::getenv("ST_PAD_DEBUG") != nullptr;  // (the pad's debug log)
 
 namespace st {
 void set_pad_active(bool on) { g_active = on; }
+void set_pad_play(bool on) { g_play = on; }
 void set_pad_debug(bool on) { g_debug = on; }
 bool pad_debug() { return g_debug; }
 bool link_free_frame() {
@@ -211,4 +213,51 @@ extern "C" int st_pad_keys_left(NtrCpu* c) {
     const uint32_t keys = ntr_rd32(c, ntr_rd32(c, c->r[10] + 8));
     c->r[0] = (keys & 0x200004u) == 0x200004u ? kLeft : 0;
     return 0;
+}
+
+// Overlay 26 func_ov026_02102924 (r0 = a TrainSpeedPreset index; returns the preset: zeldaret/st
+// src/026_Train/code_02102924.cpp), `instead`. d0k3's QoL patch's train overdrive, done here: the Default preset's
+// speeds (each a target speed and its acceleration) as the buttons have them when the game asks for it - 2nd gear and
+// reverse 1.5 times the game's, L or R held a boost (1st and 2nd gear 4 times the game's 2nd, reverse 4 times its
+// reverse), and L + R together while boosting 8 times, until both are let go. After a boost the train coasts back
+// to its speed (the patch brakes it hard). With Button actions off the game's own values are put back.
+namespace {
+constexpr uint32_t kL = 0x200, kR = 0x100;
+struct TrainSpeeds {
+    int32_t reverse, reverse_acc, slow, slow_acc, fast, fast_acc, decel;  // (+0x00 +0x04 +0x10 +0x14 +0x18 +0x1C +0x24)
+};
+constexpr TrainSpeeds kGame = {-143, 50, 115, 50, 193, 20, 12};     // the game's Default preset
+constexpr TrainSpeeds kTuned = {-215, 72, 115, 50, 289, 30, 18};    // without a boost
+constexpr TrainSpeeds kBoost = {-572, 100, 772, 80, 772, 80, 18};   // L or R held
+constexpr TrainSpeeds kBoost8 = {-572, 100, 772, 80, 1544, 160, 18};  // L + R, then either held
+bool g_train_set = false;   // the preset holds our values
+bool g_train_8 = false;     // the 8x boost is on
+}  // namespace
+
+extern "C" int st_train_speed(NtrCpu* c) {
+    if (inside) return 0;
+    const uint32_t index = c->r[0];
+    inside = true;
+    ntr_call(c, st::addresses().train_speed_preset);  // (the game's own: r0 = the preset)
+    inside = false;
+    const uint32_t p = c->r[0];
+    if (index != 0 || p - 0x02000000u >= 0x400000u) return 1;  // (the Default preset only, as the patch)
+    if (!g_play) {
+        if (!g_train_set) return 1;
+        g_train_set = false, g_train_8 = false;
+    }
+    const uint32_t h = g_play ? held(c) : 0;
+    const bool boost = (h & (kL | kR)) != 0;
+    if ((h & (kL | kR)) == (kL | kR)) g_train_8 = true;
+    if (!boost) g_train_8 = false;
+    const TrainSpeeds& v = !g_play ? kGame : !boost ? kTuned : g_train_8 ? kBoost8 : kBoost;
+    ntr_wr32(c, p + 0x00, uint32_t(v.reverse));
+    ntr_wr32(c, p + 0x04, uint32_t(v.reverse_acc));
+    ntr_wr32(c, p + 0x10, uint32_t(v.slow));
+    ntr_wr32(c, p + 0x14, uint32_t(v.slow_acc));
+    ntr_wr32(c, p + 0x18, uint32_t(v.fast));
+    ntr_wr32(c, p + 0x1C, uint32_t(v.fast_acc));
+    ntr_wr32(c, p + 0x24, uint32_t(v.decel));
+    if (g_play) g_train_set = true;
+    return 1;
 }

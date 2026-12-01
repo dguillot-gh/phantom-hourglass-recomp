@@ -49,7 +49,8 @@ For anyone who wants to join.
   and its choices, the map, the train), the D-pad or stick moves a pointer on the touch screen, A touches there (hold
   to drag) and B taps the back arrow, so the whole game plays on a controller. On the train B leaves the corner
   alone (it is Route there); on the Spirit Flute Left / Right (or the stick) slide the flute and L, R or X blows; X
-  blows anywhere (as R3 / N)
+  blows anywhere (as R3 / N). On the train, d0k3's QoL overdrive natively: 2nd gear and reverse 1.5 times faster, L
+  or R held a boost (4 times), L + R in 2nd gear then either held 8 times
 - Plays the USA 1.0 release, not 1.1 (see [Which versions work](#which-versions-work)). Your clean dump, the
   D-pad patch or the D-pad + QoL patch: one build plays all three (built from the D-pad + QoL
   ROM by default; the QoL changes come only with the QoL ROM)

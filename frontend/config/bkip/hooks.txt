@@ -65,3 +65,7 @@ ov024 020c59a4 at      st_pad_keys_right    =e3100010  # AdventureModeManager::v
 ov024 020c5a28 at      st_pad_keys_down     =e3100080  # ... Down
 ov024 020c5b3c at      st_pad_keys_select   =e3100004  # ... Select
 ov093 02176030 at      st_pad_keys_left     =e3100021  # overlay 93: A or Left
+
+# d0k3's QoL patch's train overdrive (frontend/src/st_pad.cpp, st_train_speed): the Default speed preset from the
+# buttons (L or R: a boost). Neither patch changes this function, so it has no expected word.
+ov026 02102924 instead st_train_speed                # func_ov026_02102924: a TrainSpeedPreset by index

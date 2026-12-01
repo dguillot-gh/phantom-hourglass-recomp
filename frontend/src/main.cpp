@@ -600,6 +600,7 @@ public:
         if (!flute) flute_.reset();
         if (pad_play && ((held & ntr::KeyX) || (flute && (held & (ntr::KeyL | ntr::KeyR))))) blow = true;
         st::set_pad_active(pad_play && !pointing);
+        st::set_pad_play(pad_play);
         s_.pointer_shown = pointer_.shown();
         if (pointing) {
             constexpr uint32_t kPointerKeys =

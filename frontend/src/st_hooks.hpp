@@ -23,6 +23,7 @@ struct Addresses {
     uint32_t pad_world_to_screen;           // UnkStruct_027e09bc_0C::func_01ffd43c (ITCM)
     uint32_t pad_touch_update;              // TouchControl::UpdateFlags
     uint32_t overlay_manager;               // gOverlayManager: the overlays loaded (st_actions.hpp, screen_of)
+    uint32_t train_speed_preset;            // func_ov026_02102924: a TrainSpeedPreset by index (st_train_speed)
 };
 const Addresses& addresses();
 
@@ -39,6 +40,8 @@ void set_wide_extra(int extra);
 
 // The native D-pad controls (st_pad.cpp): on (Button actions, and the pointer not shown) or off (the game's own code).
 void set_pad_active(bool on);
+// The Button actions setting (the train's overdrive, st_train_speed: on also while the pointer is shown).
+void set_pad_play(bool on);
 // Whether the player could move Link in the frame just run (st_pad_field); call once a frame, before the next runs.
 bool link_free_frame();
 // The pad's debug log (the pointer on / off, the blow): ST_PAD_DEBUG, or pad-debug.txt in the data folder.
