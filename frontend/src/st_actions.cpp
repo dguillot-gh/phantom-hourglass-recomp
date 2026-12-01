@@ -17,7 +17,8 @@ Pointer::Touch Pointer::step(bool active, uint32_t held, uint32_t pressed, float
         return t;
     }
     shown_ = true;
-    if ((held & (kDpad | ntr::KeyA)) || (pressed & ntr::KeyB) || std::hypot(stick_x, stick_y) > 0.2f) used_ = true;
+    // (a press counts too: a quick tap is down and up within one frame)
+    if (((held | pressed) & (kDpad | ntr::KeyA)) || (pressed & ntr::KeyB) || std::hypot(stick_x, stick_y) > 0.2f) used_ = true;
     // The D-pad: 1.5 pixels a frame, up to 4 when held a while; the stick: as far as it is pushed, up to 5.
     float dx = 0, dy = 0;
     const bool stick = std::hypot(stick_x, stick_y) > 0.2f;
