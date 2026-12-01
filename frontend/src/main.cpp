@@ -1864,6 +1864,9 @@ int main(int argc, char** argv) {
     // ROM on the first start (or with --setup); the ROM is kept there too.
     if (module_path == st::default_module_path() && !fs::exists(module_path, ec)) {
         module_path = data_dir / "game" / "st_game.dll";
+        // (a migration's build of another ROM, left by the last run: Windows keeps the module it loaded until the
+        // program ends, so it is removed here, the next time)
+        if (!migrate_arg) fs::remove_all(data_dir / "migrate", ec);
         if (rom_path.empty() && !fs::exists(base / "rom" / "bkie.nds", ec) && fs::exists(data_dir / "rom" / "bkie.nds", ec))
             rom_path = data_dir / "rom" / "bkie.nds";
         // The built game belongs to the exe that built it (its runtime, recompiler and hook lists): a new exe (an
