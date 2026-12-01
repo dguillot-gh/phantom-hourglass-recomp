@@ -44,10 +44,11 @@ void Layout::reset() { select_down_ = false, select_used_ = false, select_tap_ =
 Pointer::Touch Pointer::step(bool active, uint32_t held, uint32_t pressed, float stick_x, float stick_y, bool item) {
     Touch t;
     if (!active) {
-        shown_ = false, dpad_frames_ = 0, back_frames_ = 0;
+        shown_ = false, used_ = false, dpad_frames_ = 0, back_frames_ = 0;
         return t;
     }
     shown_ = true;
+    if ((held & (kDpad | ntr::KeyA)) || (pressed & ntr::KeyB) || std::hypot(stick_x, stick_y) > 0.2f) used_ = true;
     // The D-pad: 1.5 pixels a frame, up to 4 when held a while; the stick: as far as it is pushed, up to 5.
     float dx = 0, dy = 0;
     const bool stick = std::hypot(stick_x, stick_y) > 0.2f;

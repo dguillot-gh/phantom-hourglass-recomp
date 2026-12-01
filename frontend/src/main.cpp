@@ -452,6 +452,7 @@ struct Shared {
     // Button actions' pointer is up (ph_actions.hpp): with the top screen alone shown, the touch screen is shown
     // instead meanwhile (the pointer is there), and the top one again after - one screen, a controller, the whole game.
     std::atomic<bool> pointer_shown{false};
+    std::atomic<bool> pad_connected{false};  // a controller is connected (the pointer is drawn only then, or once used)
     // Widescreen as drawn: the extra pixels each side of the wide screen (0: none), and its layer (0 top, 1 bottom).
     std::atomic<int> wide_extra{0}, wide_layer{1};
     std::mutex hud_mutex;  // the HUD clusters moved to the edges in the frame shown (ph::to_ds)
@@ -614,7 +615,7 @@ public:
         ph::padhooks::set_buttons(held, pressed);
         if (pad_play) play_.step(held, pressed);
         else play_.reset();
-        s_.pointer_shown = pointer_.shown();
+        s_.pointer_shown = pointer_.visible(s_.pad_connected.load());
         if (pt.on && !touching) touching = true, tx = pt.x, ty = pt.y;
         if (int x = 0, y = 0; ph::padhooks::tap(x, y) && !touching) touching = true, tx = x, ty = y;  // (A: a tap)
         if (live && s_.stick_on.load() && !pad_play) {  // (a finger on the touch screen comes first; with Button
@@ -865,7 +866,7 @@ private:
                               wide_here ? frame_hud_count : 0);
             ph::second::end();
         } else {
-            const Layout shown = view.layout == Layout::Top && pointer_.shown() ? Layout::Bottom : view.layout;
+            const Layout shown = view.layout == Layout::Top && s_.pointer_shown.load() ? Layout::Bottom : view.layout;
             v = ph::compute_views(float(w), float(h), shown, view.stretch, extra, frame.wide_layer);
         }
         gl_->begin(w, h);
@@ -883,7 +884,7 @@ private:
             if (!v.top_shown && view.subtitles) {
                 gl_->draw_top_subtitles_on_bottom(v.bottom, wide_bot ? extra : 0, ui);
             }
-            if (pointer_.shown()) {  // Button actions' pointer: a ring with a dot, dark edged
+            if (s_.pointer_shown.load()) {  // Button actions' pointer: a ring with a dot, dark edged
                 const float sx = v.bottom.w / (256.0f + 2.0f * float(wide_bot ? extra : 0)), sy = v.bottom.h / 192.0f;
                 const float cx = v.bottom.x + (pointer_.x() + float(wide_bot ? extra : 0)) * sx;
                 const float cy = v.bottom.y + pointer_.y() * sy;
@@ -2097,6 +2098,7 @@ int main(int argc, char** argv) {
 
         // Buttons held (the keyboard's only while the menu is closed), fast-forward on the ` key.
         const bool* keys = SDL_GetKeyboardState(nullptr);
+        shared.pad_connected = pad != nullptr;
         shared.held = (menu_open ? 0u : keyboard_buttons(settings.buttons) | gamepad_buttons(pad, settings.stick, settings.buttons)) | ph::pad::held.load();
         if (const uint32_t p = ph::pad::pressed.exchange(0); p && !menu_open) shared.pressed |= p;  // (on-screen presses)
         // The analog stick: the gamepad's left stick or the phone's on-screen one, whichever is pushed farther.

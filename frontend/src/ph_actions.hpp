@@ -52,6 +52,9 @@ public:
     Touch step(bool active, uint32_t held, uint32_t pressed, float stick_x, float stick_y, bool item = false);
     void place(float x, float y) { x_ = std::clamp(x, 0.0f, 255.0f), y_ = std::clamp(y, 0.0f, 191.0f); }
     bool shown() const { return shown_; }
+    // Drawn (and the touch screen brought up for it): a controller is connected, or the pointer's keys were used since
+    // it came up (the keyboard, the phone's on-screen buttons). Touch and mouse players never see it otherwise.
+    bool visible(bool controller) const { return shown_ && (controller || used_); }
     float x() const { return x_; }
     float y() const { return y_; }
 
@@ -59,6 +62,7 @@ public:
 
 private:
     bool shown_ = false;
+    bool used_ = false;  // moved, touched or B since it came up
     float x_ = 128.0f, y_ = 96.0f;
     int dpad_frames_ = 0;  // frames the D-pad has been held (the pointer speeds up)
     int back_frames_ = 0;  // frames left of B's touch on the back arrow
