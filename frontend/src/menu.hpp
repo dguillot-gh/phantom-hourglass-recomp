@@ -46,6 +46,7 @@ struct MenuState {
     bool unpaced = false;      // developer option (testing only): no frame limit; not saved
     bool subtitles = false;    // Top screen dialogue replicated as balloon on touch screen
     ButtonMap buttons = default_button_map();  // the pad editor's map (Buttons category)
+    int pad_mode = 0;          // the controls: 0 Auto (a controller in use: the pointer, no on-screen buttons), 1 Controller, 2 Touch
     bool pad_play = true;      // Button actions: Link's sword, roll and talk on the buttons (ph_actions.hpp)
     bool rom_patched = false;  // a D-pad / button patched ROM: its own code does that (Button actions off)
     AchievementsSnapshot achievements{};

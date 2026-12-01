@@ -28,7 +28,7 @@ std::vector<const AchievementView*> filtered_achievements(const AchievementsSnap
 // The Settings page shows one category at a time (kCategory, the line of chips at its top); the buttons at the end
 // (Continue, Report a bug, Quit) are on every one.
 enum RowId { kCategory, kScreen, kRenderer, kResolution, kTextures, kFixes, kFrameRate, kPicture, kHdText, kSubtitles, kSize, kWide, kFps, kFullscreen, kStick, kLanguage,
-             kPadPlay, kPadLayout, kBindFace, kBindMove, kBindReset, kDev, kContinue, kReport, kQuit, kRowCount };
+             kPadPlay, kPadMode, kPadLayout, kBindFace, kBindMove, kBindReset, kDev, kContinue, kReport, kQuit, kRowCount };
 constexpr int kScales[] = {2, 4, 6, 8};
 constexpr int kUsaLanguages[] = {-1, 1, 2, 5};        // Auto, English, French, Spanish (AZEE)
 constexpr int kEurLanguages[] = {-1, 1, 2, 3, 4, 5};  // Auto, English, French, German, Italian, Spanish (AZEP)
@@ -44,7 +44,7 @@ int row_category(int row) {
         case kScreen: case kPicture: case kHdText: case kSubtitles: case kSize: case kFps: case kFullscreen: return 0;
         case kRenderer: case kResolution: case kTextures: case kFixes: case kFrameRate: case kWide: return 1;
         case kStick: case kLanguage: return 2;
-        case kPadPlay: case kPadLayout: case kBindFace: case kBindMove: case kBindReset: return kButtonsCategory;
+        case kPadPlay: case kPadMode: case kPadLayout: case kBindFace: case kBindMove: case kBindReset: return kButtonsCategory;
         case kDev: return kDevCategory;
         default: return -1;
     }
@@ -132,6 +132,7 @@ Menu::Geometry Menu::geometry(const MenuState& s, float win_w, float win_h, floa
     // Button actions: Link's sword, roll and talk on the buttons (ph_actions.hpp); a patched ROM has its own.
     r[kPadPlay] = {"Button actions (sword, roll, talk)", {"Off", "On"}, s.pad_play && !s.rom_patched ? 1 : 0,
                    {true, !s.rom_patched}, {}, {}};
+    r[kPadMode] = {"Controls", {"Auto", "Controller", "Touch"}, s.pad_mode, {true, true, true}, {}, {}};
     r[kPadLayout] = {"Gamepad layout", {"Nintendo", "Xbox", "Custom"}, int(pad_layout(s.buttons)), {true, true, false}, {}, {}};
     {
         const int lit = capture >= 0 ? capture : focus;  // (the chip waiting for its button, else the chosen one)
@@ -256,6 +257,7 @@ MenuResult Menu::choose(int row, int choice, MenuState& s) {
             if (choice == 1 && s.rom_patched) return MenuResult::None;
             s.pad_play = choice == 1;
             break;
+        case kPadMode: s.pad_mode = choice; break;
         case kPadLayout:
             if (choice == 0) s.buttons.pad = nintendo_button_map().pad;
             else if (choice == 1) s.buttons.pad = xbox_button_map().pad;

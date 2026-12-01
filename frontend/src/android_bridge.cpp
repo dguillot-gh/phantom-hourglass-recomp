@@ -57,6 +57,10 @@ extern "C" JNIEXPORT void JNICALL Java_com_phrecomp_ph_PhInput_nativeSetSubtitle
     ph::pad::subtitles.store(on != JNI_FALSE ? 1 : 0);
 }
 
+extern "C" JNIEXPORT void JNICALL Java_com_phrecomp_ph_PhInput_nativeSetPadMode(JNIEnv*, jclass, jint mode) {
+    ph::pad::pad_mode.store(mode >= 0 && mode <= 2 ? mode : 0);
+}
+
 extern "C" JNIEXPORT void JNICALL Java_com_phrecomp_ph_PhInput_nativeSetPadPlay(JNIEnv*, jclass, jboolean on) {
     ph::pad::pad_play.store(on != JNI_FALSE ? 1 : 0);
 }

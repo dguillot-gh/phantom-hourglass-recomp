@@ -665,7 +665,7 @@ public final class DsPad extends View {
             case MotionEvent.ACTION_DOWN:
             case MotionEvent.ACTION_POINTER_DOWN: {
                 final int i = e.getActionIndex();
-                if (hiddenForController) {  // a touch: the touch controls are back (and this touch goes on as usual)
+                if (hiddenForController && mode == 0) {  // a touch: the touch controls are back (Auto; the touch goes on)
                     hiddenForController = false;
                     invalidate();
                 }
@@ -1017,10 +1017,28 @@ public final class DsPad extends View {
         if (!portrait()) setScreen(topShown ? PhInput.SCREEN_TOUCH : PhInput.SCREEN_TOP);
     }
 
+    /** The Controls setting: 0 Auto (the touch controls step aside while a controller is used), 1 Controller (always
+     *  hidden: the menu is Select + Start), 2 Touch (always shown). */
+    private int mode;
+
+    public void setMode(int m) {
+        mode = m;
+        hiddenForController = m == 1;
+        if (m == 1) releaseAll();
+        invalidate();
+    }
+
+    /** The last controller went away (Auto): the touch controls come back. */
+    public void controllerGone() {
+        if (mode != 0 || !hiddenForController) return;
+        hiddenForController = false;
+        invalidate();
+    }
+
     /** A controller is in use: the touch controls step aside, all of them (the menu is Select + Start then), until
-     *  the screen is touched. */
+     *  the screen is touched or the controller goes away (Auto only). */
     public void hideForController() {
-        if (hiddenForController) return;
+        if (hiddenForController || mode == 2) return;
         hiddenForController = true;
         releaseAll();
         invalidate();
