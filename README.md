@@ -52,6 +52,13 @@ For anyone who wants to join.
   alone (it is Route there); on the Spirit Flute Left / Right (or the stick) slide the flute and L, R or X blows (R3 /
   N blow anywhere; X elsewhere is the spin attack, as Y + B). On the train, d0k3's QoL overdrive natively: 2nd gear and reverse 1.5 times faster, L
   or R held a boost (4 times), L + R in 2nd gear then either held 8 times
+- **Controls** setting (Buttons): *Auto* (a controller in use brings the pointer and hides the phone's on-screen
+  buttons; a touch brings them back), *Controller* (always: handhelds with built-in controls such as the AYN Thor or
+  Odin), *Touch* (never). Xbox button layout by default (the button labelled A is the DS's A); Nintendo is a choice.
+  Select + Start (either first) opens or closes the menu on PC and Android; L3 swaps the screen shown. With one screen
+  shown, the touch screen comes up while the pointer is in use.
+- Coming next: the train's gears on the triggers and a whistle button (the pointer works the lever and cord now),
+  and A turning a message's page (the pointer's A does now)
 - Plays the USA 1.0 release, not 1.1 (see [Which versions work](#which-versions-work)). Your clean dump, the
   D-pad patch or the D-pad + QoL patch: one build plays all three (built from the D-pad + QoL
   ROM by default; the QoL changes come only with the QoL ROM)
