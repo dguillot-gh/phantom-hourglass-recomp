@@ -8,6 +8,7 @@
 
 #include <SDL3/SDL.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -16,7 +17,7 @@
 
 namespace st::launcher {
 
-enum class Action { None, Play, Continue, ChangeRom, Rebuild, OpenFolder, ReportBug, Quit, Changed };
+enum class Action { None, Play, Continue, ChangeRom, Rebuild, OpenFolder, ReportBug, Migrate, Quit, Changed };
 
 // A setting: its label and a line of choices (a disabled choice is greyed out and cannot be chosen).
 struct Option {
@@ -39,6 +40,8 @@ struct View {
     std::string data_dir;
     std::string resume_time;  // when the resume state was written ("" = none: no Continue)
     bool can_play = false;    // the game is built (else the big button builds it)
+    std::string migrate_line; // save states made with another ROM of this game ("" = none)
+    bool can_migrate = false; // there are some: Migrate opens one with its ROM
     std::vector<Option> options;
 };
 
@@ -69,6 +72,8 @@ private:
         std::vector<SDL_FRect> chips;
     };
     std::vector<Stop> layout(const View& view) const;
+    // The Game files rows' spacing: five rows between the tabs and the panel's note line.
+    float files_pitch() const { return std::min(92.0f, (h_ - 48 - 48 - 44 - 76) / 5.0f); }
     void draw(const View& view, const std::vector<Stop>& stops);
     void draw_background(const View& view);
     void round_rect(const SDL_FRect& r, float radius, uint32_t rgb, int alpha = 255);
