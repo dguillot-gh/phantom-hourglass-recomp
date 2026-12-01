@@ -1,9 +1,10 @@
 # Recompiler hooks for BKIP (Spirit Tracks, Europe).
-# Format: <module> <address> replace|before|instead <c_function>
+# Format: <module> <address> replace|before|instead|at <c_function>
 #   replace: the recompiled body is replaced by a call to the C function.
 #   before:  the C function is called on entry, then the recompiled body runs.
 #   instead: the C function (returning int) is called on entry; the recompiled body runs if it returns 0.
-#   at:      the C function is called just before the instruction at <address> (anywhere in a function).
+#   at:      the C function (returning int) is called before the instruction at <address> (anywhere in a
+#            function); the instruction is skipped if it returns nonzero (the hook did its work instead).
 # An optional "=<word>" after the function: the hook applies only where that instruction word is (else left out).
 # Addresses mapped from BKIE's through the zeldaret/st symbol names (config/usa vs config/eur); every function has the USA one's size.
 # These NitroSDK functions were first matched to Phantom Hourglass's by size, order and literals (ST-PORT.md), when the
@@ -47,6 +48,10 @@ ov001 020c0f9c replace st_dsprot_detect_not    # DSProt_DetectNotEmulator
 ov001 020c1014 replace st_dsprot_detect        # DSProt_DetectDummy
 ov001 020c108c replace st_dsprot_detect_not    # DSProt_DetectNotDummy
 
+# Button actions' pointer (frontend/src/st_actions.hpp): whether the player controls Link, told to the touch movement
+# each field update (r2). On every ROM, patched or not (it only reads).
+ov017 020be44c before st_pad_field             # func_ov017_020be44c: the touch movement
+
 # The D-pad controls without the D-pad patch (frontend/src/st_pad.cpp): at each place the patch changes, a hook does
 # what its routine does. Each names the clean code it expects there (=word), so a build from the patched ROM leaves it
 # out and keeps the patch's own code. Mapped from the US addresses by the decomp's function names; not tested yet.
@@ -56,7 +61,7 @@ ov000 02070148 instead st_pad_a_hold        =e5d00005  # stylus held, for an obj
 ov017 020be504 at      st_pad_a_tap         =e1a08000  # func_ov017_020be44c: A taps
 ov017 020bd344 at      st_pad_roll          =e1c7c4bc  # func_ov017_020bd300: A + direction rolls
 ov102 0218323c instead st_pad_by            =e92d4ff8  # func_ov102_0218323c: then B + Y
-ov024 020c59a4 at      st_pad_keys_right    =e3100010  # AdventureModeManager::vfunc_24: Right
-ov024 020c5a28 at      st_pad_keys_down     =e3100080  # ... Down
-ov024 020c5b3c at      st_pad_keys_select   =e3100004  # ... Select
-ov093 02176030 at      st_pad_keys_left     =e3100021  # overlay 93: A or Left
+
+# d0k3's QoL patch's train overdrive (frontend/src/st_pad.cpp, st_train_speed): the Default speed preset from the
+# buttons (L or R: a boost). Neither patch changes this function, so it has no expected word.
+ov026 02102924 instead st_train_speed                # func_ov026_02102924: a TrainSpeedPreset by index

@@ -11,3 +11,13 @@ add_test(NAME gx COMMAND test_gx)
 add_executable(test_input test_input.cpp)
 target_include_directories(test_input PRIVATE ${PROJECT_SOURCE_DIR}/runtime/src)
 add_test(NAME input COMMAND test_input)
+
+# The pad editor's button map: defaults, presets, rebinding with swaps, the settings file (no SDL needed).
+add_executable(test_button_map test_button_map.cpp ${PROJECT_SOURCE_DIR}/frontend/src/button_map.cpp)
+target_include_directories(test_button_map PRIVATE ${PROJECT_SOURCE_DIR}/frontend/src ${PROJECT_SOURCE_DIR}/runtime/include)
+add_test(NAME button_map COMMAND test_button_map)
+
+# Button actions: the pointer on the game's screens (no game needed).
+add_executable(test_actions test_actions.cpp ${PROJECT_SOURCE_DIR}/frontend/src/st_actions.cpp)
+target_include_directories(test_actions PRIVATE ${PROJECT_SOURCE_DIR}/frontend/src ${PROJECT_SOURCE_DIR}/runtime/include)
+add_test(NAME actions COMMAND test_actions)

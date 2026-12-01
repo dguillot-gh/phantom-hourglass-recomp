@@ -6,6 +6,7 @@ import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
 import android.os.Build;
 import android.os.Bundle;
+import android.hardware.input.InputManager;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -158,6 +159,19 @@ public class GameActivity extends SDLActivity {
         StInput.nativeSetSmooth(prefs.getBoolean("smooth", false));
         StInput.nativeSetHdText(prefs.getBoolean("hd_text", false));
         StInput.nativeSetSubtitles(prefs.getBoolean("subtitles", false));
+        StInput.nativeSetPadPlay(prefs.getBoolean("pad_play", true));
+        // The Controls setting, and the touch controls back when the last controller goes away (Auto).
+        StInput.nativeSetPadMode(prefs.getInt("pad_mode", 0));
+        pad.setMode(prefs.getInt("pad_mode", 0));
+        final InputManager inputs = (InputManager) getSystemService(INPUT_SERVICE);
+        if (inputs != null) inputs.registerInputDeviceListener(new InputManager.InputDeviceListener() {
+            @Override public void onInputDeviceAdded(int id) { }
+            @Override public void onInputDeviceChanged(int id) { }
+            @Override public void onInputDeviceRemoved(int id) {
+                if (pad != null && !controllerConnected()) pad.controllerGone();
+            }
+        }, null);
+        StInput.nativeSetPadMap(PadMap.parse(prefs.getString(PadMap.PREF, null)).toString());
         StInput.nativeSetFps(false);  // (the phone's counter is the FpsBadge, not drawn in the picture)
         setFpsShown(prefs.getBoolean("fps", false));
         StInput.nativeSetStretch(prefs.getBoolean("stretch", false));
@@ -280,17 +294,68 @@ public class GameActivity extends SDLActivity {
                 View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
     }
 
-    /* A gamepad or keyboard drives the game through SDL; the touch controls step aside until the screen is touched. */
+    /* A gamepad or keyboard drives the game through SDL; the touch controls step aside until the screen is touched.
+     * Select + Start (either first) opens or closes the menu, as on PC; while it is open the controller drives it. */
+    private boolean startDown, selectDown;
+    private int menuStickDirection;  // the stick's or hat's last direction in the menu (-1, 0, +1)
+
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
-        if (pad != null && event.getKeyCode() != KeyEvent.KEYCODE_BACK && fromController(event)) pad.hideForController();
+        final boolean controller = fromController(event);
+        if (pad != null && event.getKeyCode() != KeyEvent.KEYCODE_BACK && controller) pad.hideForController();
+        if (controller && menu != null) {
+            final int key = event.getKeyCode();
+            final boolean down = event.getAction() == KeyEvent.ACTION_DOWN;
+            final boolean start = key == KeyEvent.KEYCODE_BUTTON_START, select = key == KeyEvent.KEYCODE_BUTTON_SELECT;
+            if (start) startDown = down;
+            if (select) selectDown = down;
+            if (down && event.getRepeatCount() == 0 && ((start && selectDown) || (select && startDown))) {
+                if (menu.isOpen()) menu.close();
+                else menu.open();
+                // (the game gets it too: the second key of the two, as on PC)
+                return super.dispatchKeyEvent(event);
+            }
+            if (key == KeyEvent.KEYCODE_BUTTON_THUMBL && down && event.getRepeatCount() == 0 && !menu.isOpen() && pad != null)
+                pad.swapScreens();  // L3: the other screen, as on PC
+            if (menu.isOpen()) {
+                // (key ups still reach the game too, so a button held when the menu opened is let go there)
+                if (!down) super.dispatchKeyEvent(event);
+                if (start || select) return true;
+                return menu.onControllerKey(event);
+            }
+        }
         return super.dispatchKeyEvent(event);
     }
 
     @Override
     public boolean dispatchGenericMotionEvent(MotionEvent event) {
         if (pad != null && event.isFromSource(InputDevice.SOURCE_JOYSTICK)) pad.hideForController();
+        if (menu != null && menu.isOpen() && event.isFromSource(InputDevice.SOURCE_JOYSTICK)) {
+            final float y = Math.abs(event.getAxisValue(MotionEvent.AXIS_HAT_Y)) > 0.5f
+                    ? event.getAxisValue(MotionEvent.AXIS_HAT_Y) : event.getAxisValue(MotionEvent.AXIS_Y);
+            final float x = Math.abs(event.getAxisValue(MotionEvent.AXIS_HAT_X)) > 0.5f
+                    ? event.getAxisValue(MotionEvent.AXIS_HAT_X) : event.getAxisValue(MotionEvent.AXIS_X);
+            final float v = Math.abs(y) >= Math.abs(x) ? y : x;
+            final int direction = v > 0.5f ? 1 : v < -0.5f ? -1 : 0;
+            if (direction != menuStickDirection) {
+                menuStickDirection = direction;
+                menu.onControllerMove(direction);
+            }
+            return true;
+        }
         return super.dispatchGenericMotionEvent(event);
+    }
+
+    /** A gamepad or joystick is connected (a handheld's own controls count). */
+    private static boolean controllerConnected() {
+        for (int id : InputDevice.getDeviceIds()) {
+            final InputDevice d = InputDevice.getDevice(id);
+            if (d == null || d.isVirtual()) continue;
+            final int s = d.getSources();
+            if ((s & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
+                    || (s & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK) return true;
+        }
+        return false;
     }
 
     private static boolean fromController(KeyEvent event) {

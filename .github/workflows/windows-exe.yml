@@ -48,6 +48,13 @@ jobs:
             -DFFCC_BUILD_TESTS=OFF "-DST_PC_CLANG_DIR=$ST_PC_CLANG_DIR"
       - name: Build
         run: cmake --build build/ci --target SpiritTracks -j 4
+      - name: Unit tests (tests/CMakeLists.txt; a separate build so the exe's is unchanged)
+        run: |
+          cmake -S . -B build/tests -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_RC_COMPILER=windres \
+            "-DCMAKE_CXX_FLAGS=-include algorithm" "-DCMAKE_EXE_LINKER_FLAGS=-static" -DFFCC_BUILD_TESTS=ON
+          cmake --build build/tests -j 4 --target test_common test_gx test_input test_button_map test_actions
+          ctest --test-dir build/tests/tests --output-on-failure
       - name: Package
         run: |
           mkdir -p out/SpiritTracks

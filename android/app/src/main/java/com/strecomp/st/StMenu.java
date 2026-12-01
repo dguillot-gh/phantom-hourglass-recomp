@@ -1,6 +1,8 @@
 package com.strecomp.st;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.view.KeyEvent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -9,6 +11,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -53,6 +56,7 @@ final class StMenu {
 
     void close() {
         if (root == null) return;
+        select(null);
         ((ViewGroup) root.getParent()).removeView(root);
         root = null;
     }
@@ -294,6 +298,7 @@ final class StMenu {
                 pad.cycleSize();
                 refresh();
             });
+            padEditor(list);
         } else if (tab == 3) {
             states(list);
         } else {
@@ -427,6 +432,69 @@ final class StMenu {
         return bg;
     }
 
+    /**
+     * The pad editor: a controller's buttons, as a preset (Nintendo: by position; Xbox: by label) or one DS button at
+     * a time (tap it, then press the controller button it becomes). The same map as the PC's Buttons menu.
+     */
+    private void padEditor(LinearLayout list) {
+        final PadMap map = PadMap.parse(prefs.getString(PadMap.PREF, null));
+        section(list, "Controller buttons");
+        toggle(list, "Button actions", "On the field the D-pad runs (Y + D-pad walks), A talks and picks up, A + a "
+                + "direction rolls, B swings the sword. On the game's screens, in a conversation and on the train, the "
+                + "D-pad or stick moves a pointer: A touches there (hold to drag), B taps the back arrow. Works with a "
+                + "controller and the on-screen buttons. (A ROM with a D-pad patch keeps its own.)",
+                prefs.getBoolean("pad_play", true), on -> {
+                    prefs.edit().putBoolean("pad_play", on).apply();
+                    StInput.nativeSetPadPlay(on);
+                });
+        list.addView(label("Controls", "Auto: a controller in use brings the pointer for menus and hides the on-screen "
+                + "buttons; a touch brings them back. Controller: always (Select + Start opens this menu). Touch: never."));
+        chips(list, new String[] {"Auto", "Controller", "Touch"}, prefs.getInt("pad_mode", 0), i -> {
+            prefs.edit().putInt("pad_mode", i).apply();
+            StInput.nativeSetPadMode(i);
+            pad.setMode(i);
+            refresh();
+        }, null);
+        list.addView(label("Layout", "Nintendo: the right face button is the DS's A (by position). Xbox: the button "
+                + "labeled A is the DS's A. Or tap a button below to change it."));
+        chips(list, new String[] {"Nintendo", "Xbox", "Custom"}, map.layout(), i -> {
+            if (i == 2) return;
+            System.arraycopy(i == 0 ? PadMap.NINTENDO : PadMap.XBOX, 0, map.pad, 0, map.pad.length);
+            savePadMap(map);
+        }, new boolean[] {true, true, false});
+        for (int i = 0; i < PadMap.DS_NAMES.length; i++) {
+            final int ds = i;
+            row(list, PadMap.DS_NAMES[i] + ":  " + PadMap.label(map.pad[i]), () -> capturePad(map, ds));
+        }
+    }
+
+    private void savePadMap(PadMap map) {
+        prefs.edit().putString(PadMap.PREF, map.toString()).apply();
+        StInput.nativeSetPadMap(map.toString());
+        refresh();
+    }
+
+    /** Waits for the controller button the DS button becomes; Cancel (or the screen's Back) leaves it as it was. */
+    private void capturePad(PadMap map, int ds) {
+        final AlertDialog dialog = new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("DS " + PadMap.DS_NAMES[ds])
+                .setMessage("Press the controller button for the DS's " + PadMap.DS_NAMES[ds] + ".\n\n"
+                        + "A button another DS button had swaps places with this one. L3, R3 and Home keep their own uses.")
+                .setNegativeButton("Cancel", null)
+                .create();
+        dialog.setOnKeyListener((d, keyCode, event) -> {
+            if (keyCode == KeyEvent.KEYCODE_BACK && !event.isFromSource(android.view.InputDevice.SOURCE_GAMEPAD)) return false;
+            if (event.getAction() != KeyEvent.ACTION_DOWN || event.getRepeatCount() > 0) return true;
+            final String id = PadMap.fromKeyCode(keyCode);
+            if (id == null) return true;  // (not one that can be bound: keep waiting)
+            map.bind(ds, id);
+            d.dismiss();
+            savePadMap(map);
+            return true;
+        });
+        dialog.show();
+    }
+
     private void section(LinearLayout list, String name) {
         final TextView t = text(name.toUpperCase(java.util.Locale.US), 13, ACCENT);
         t.setTypeface(Typeface.DEFAULT_BOLD);
@@ -480,6 +548,82 @@ final class StMenu {
         row.addView(sw);
         row.setOnClickListener(v -> sw.toggle());
         list.addView(row);
+    }
+
+    // ---- a controller (as on PC: the D-pad or stick moves between the choices, A chooses, B closes) ----
+
+    private View selected;  // the choice the controller is on (a light frame), null: none yet
+
+    /** A controller's key while the menu is open: always the menu's (true). */
+    boolean onControllerKey(KeyEvent e) {
+        if (root == null) return false;
+        final boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
+        switch (e.getKeyCode()) {
+            case KeyEvent.KEYCODE_DPAD_UP: case KeyEvent.KEYCODE_DPAD_LEFT:
+                if (down) step(-1);
+                return true;
+            case KeyEvent.KEYCODE_DPAD_DOWN: case KeyEvent.KEYCODE_DPAD_RIGHT:
+                if (down) step(+1);
+                return true;
+            case KeyEvent.KEYCODE_BUTTON_A: case KeyEvent.KEYCODE_DPAD_CENTER: case KeyEvent.KEYCODE_ENTER:
+                if (!down && e.getRepeatCount() == 0) choose();
+                return true;
+            case KeyEvent.KEYCODE_BUTTON_B: case KeyEvent.KEYCODE_BACK:
+                if (!down) close();
+                return true;
+            default:
+                return true;
+        }
+    }
+
+    /** The stick or the D-pad's hat while the menu is open (-1 up / previous, +1 down / next). */
+    void onControllerMove(int direction) {
+        if (root != null && direction != 0) step(direction);
+    }
+
+    private void choose() {
+        if (selected != null && selected.isAttachedToWindow()) selected.performClick();
+        else step(+1);
+    }
+
+    /** The choices in the panel, top to bottom (a clickable row counts once, not the switch inside it). */
+    private void choices(View v, java.util.List<View> out) {
+        if (v.getVisibility() != View.VISIBLE) return;
+        if (v != list && v.isClickable() && v.isEnabled()) {
+            out.add(v);
+            return;
+        }
+        if (v instanceof ViewGroup) {
+            final ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) choices(g.getChildAt(i), out);
+        }
+    }
+
+    private void step(int by) {
+        if (list == null) return;
+        final java.util.List<View> all = new java.util.ArrayList<>();
+        choices(list, all);
+        if (all.isEmpty()) return;
+        int i = selected == null ? -1 : all.indexOf(selected);
+        i = i < 0 ? (by > 0 ? 0 : all.size() - 1) : Math.max(0, Math.min(all.size() - 1, i + by));
+        select(all.get(i));
+    }
+
+    private void select(View v) {
+        if (selected != null) selected.setForeground(null);
+        selected = v;
+        if (v == null) return;
+        final GradientDrawable frame = new GradientDrawable();
+        frame.setCornerRadius(px(8));
+        frame.setStroke(px(3), Color.WHITE);  // (white: it shows on a chosen, accent-coloured choice too)
+        v.setForeground(frame);
+        // (into view: the panel scrolls)
+        final android.graphics.Rect r = new android.graphics.Rect();
+        v.getDrawingRect(r);
+        scroll.offsetDescendantRectToMyCoords(v, r);
+        final int top = scroll.getScrollY(), h = scroll.getHeight(), margin = px(24);
+        if (r.top - margin < top) scroll.smoothScrollTo(0, Math.max(0, r.top - margin));
+        else if (r.bottom + margin > top + h) scroll.smoothScrollTo(0, r.bottom + margin - h);
     }
 
     /** A row of choices; `enabled` (may be null: all) greys out the ones not available. */

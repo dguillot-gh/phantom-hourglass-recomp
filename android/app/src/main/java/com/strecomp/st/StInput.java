@@ -43,6 +43,14 @@ public final class StInput {
     /** Top text on touch: with only the touch screen shown, the top screen's dialogue as subtitles on it. */
     public static native void nativeSetSubtitles(boolean on);
 
+    /** Button actions: the D-pad controls on the field, a pointer on the game's screens. */
+    public static native void nativeSetPadPlay(boolean on);
+    /** The Controls setting: 0 Auto, 1 Controller, 2 Touch (DsPad.setMode). */
+    public static native void nativeSetPadMode(int mode);
+
+    /** The pad editor's controller map (PadMap's text: the gamepad button each DS button is). */
+    public static native void nativeSetPadMap(String map);
+
     /** The FPS counter in the corner of the picture. */
     public static native void nativeSetFps(boolean on);
 
