@@ -49,6 +49,20 @@ static void test_pointer_item() {
     CHECK(p.x() == 255.0f && p.y() == 0.0f);
 }
 
+// The pointer is drawn with a controller connected, else only once its keys are used.
+static void test_pointer_visible() {
+    Pointer p;
+    p.step(true, 0, 0, 0, 0);
+    CHECK(p.shown() && p.visible(true) && !p.visible(false));
+    p.step(true, ntr::KeyRight, 0, 0, 0);
+    CHECK(p.visible(false));
+    p.step(false, 0, 0, 0, 0);
+    p.step(true, 0, 0, 0, 0);
+    CHECK(!p.visible(false));  // (a new screen: hidden again)
+    p.step(true, 0, ntr::KeyB, 0, 0);
+    CHECK(p.visible(false));
+}
+
 // Spirit Tracks: the screen from the overlays loaded, and the flute's drag.
 static void test_screen() {
     uint32_t loaded[kOverlaySlots];
@@ -92,6 +106,7 @@ static void test_flute() {
 int main() {
     test_pointer();
     test_pointer_item();
+    test_pointer_visible();
     test_screen();
     test_flute();
     if (failures) {
