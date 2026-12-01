@@ -1,5 +1,12 @@
 # Phantom Hourglass Recomp
 
+[![Build](https://github.com/dguillot-gh/phantom-hourglass-recomp/actions/workflows/windows-exe.yml/badge.svg?branch=main)](https://github.com/dguillot-gh/phantom-hourglass-recomp/actions/workflows/windows-exe.yml)
+[![Latest release](https://img.shields.io/github/v/release/dguillot-gh/phantom-hourglass-recomp?include_prereleases&label=release)](https://github.com/dguillot-gh/phantom-hourglass-recomp/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/dguillot-gh/phantom-hourglass-recomp/total)](https://github.com/dguillot-gh/phantom-hourglass-recomp/releases)
+[![Open issues](https://img.shields.io/github/issues/dguillot-gh/phantom-hourglass-recomp)](https://github.com/dguillot-gh/phantom-hourglass-recomp/issues)
+[![License](https://img.shields.io/github/license/dguillot-gh/phantom-hourglass-recomp)](LICENSE)
+[![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/P3nqgTarW)
+
 A native port of **The Legend of Zelda: Phantom Hourglass** (Nintendo DS) to Windows, Linux and Android. The game's
 ARM9 code is statically recompiled to C and compiled ahead of time instead of emulated; the rest of the DS comes from
 [melonDS](https://github.com/melonDS-emu/melonDS).
