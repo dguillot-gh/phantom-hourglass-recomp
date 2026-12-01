@@ -150,6 +150,11 @@ constexpr int kUltraWideExtra = 96;  // 256 + 2 x 96 = 448 pixels across 192, 21
 // Start taps it, since the game opens its menu only by touch (issue #24).
 constexpr int kMenuButtonX = 20, kMenuButtonY = 182;
 constexpr int kResumeSlot = 99;  // the state written at quit, for Continue (resume.*)
+// Migrate (PC launcher): a save state made with another ROM of this game, opened with that ROM (migrate\).
+struct Migration {
+    int slot = 0;  // 0: none
+    fs::path rom, module;
+};
 constexpr uint64_t kResumeStaleFrames = 1800;  // a cartridge save after this much play makes the resume state old
 
 // ---- save state slots: <dir>/slot-NN.state, .png (both screens, 256 x 384) and .txt (when, "MM-DD HH:MM") ----------
@@ -559,6 +564,7 @@ public:
     // Continue: load the resume state as soon as the game runs. `resume`: write one when the app quits or goes to the
     // background (not in scripted test runs).
     void set_resume(bool continue_at_start, bool resume) { continue_ = continue_at_start, resume_ = resume; }
+    void set_start_slot(int slot) { start_slot_ = slot; }  // (Migrate: that slot as soon as the game runs)
     void set_gl(ph::GlPresenter* gl) { gl_ = gl; }
 
     bool on_frame(const ntr::Frame& frame) override {
@@ -642,6 +648,11 @@ public:
             shot((s_.shot_dir / ("shot-" + std::to_string(SDL_GetTicks()) + ".png")).string());
         }
         if (continue_ && f == 2) continue_ = false, start_load(kResumeSlot);
+        if (start_slot_ && f == 2) {
+            const int slot = start_slot_;
+            start_slot_ = 0;
+            start_load(slot);
+        }
         if (const int slot = s_.state_save.exchange(0)) start_save(slot);
         if (const int slot = s_.state_load.exchange(0)) start_load(slot);
         if (blow != last_blow_ && ph::padhooks::debug()) std::fprintf(stderr, "pad: blow %s\n", blow ? "on" : "off");
@@ -753,8 +764,13 @@ public:
         }
         if (ok) ph::hd_text_reset();
         if (ok) s_.achievements.on_state_loaded();
-        if (slot == kResumeSlot) return s_.say(ok ? "Continued from where you left off" : "Could not continue: " + error);
-        s_.say(ok ? "Loaded slot " + std::to_string(slot) : "Slot " + std::to_string(slot) + " not loaded: " + error);
+        std::string why = error;
+#ifdef PH_PC_SETUP
+        if (!ok && why.rfind("made with another ROM", 0) == 0)
+            why += ". Migrate in the launcher (Settings, Game files) brings its progress over";
+#endif
+        if (slot == kResumeSlot) return s_.say(ok ? "Continued from where you left off" : "Could not continue: " + why);
+        s_.say(ok ? "Loaded slot " + std::to_string(slot) : "Slot " + std::to_string(slot) + " not loaded: " + why);
     }
 
 private:
@@ -1085,6 +1101,7 @@ private:
     bool have_last_ = false;
     int save_slot_ = 0, load_slot_ = 0;  // a save or load under way
     bool continue_ = false, resume_ = false;  // (set_resume)
+    int start_slot_ = 0;                     // (set_start_slot)
     bool resume_cleared_ = false;  // the resume state was deleted as older than a cartridge save
     bool resume_pending_ = false;  // the resume state was asked for while another state was being saved
     std::vector<uint32_t> thumb_;        // the picture of the state being saved
@@ -1255,6 +1272,87 @@ fs::path kept_rom(const fs::path& data_dir) {
     return {};
 }
 
+bool build_module(const fs::path& data_dir, const fs::path& rom_path, const fs::path& module);
+
+// ---- Migrate: save states made with another ROM of this game (a patched or clean dump) ----
+// A state loads only with the ROM it was made with (its cart id: the header's game code, its CRC above;
+// savestate.cpp). The ROM replaced by Change ROM is kept in rom\previous\ (named by SHA-1) for that.
+
+// The cart id the save states of this ROM carry; 0 when it cannot be read.
+uint32_t rom_state_id(const fs::path& rom) {
+    std::ifstream f(rom, std::ios::binary);
+    uint8_t h[0x160] = {};
+    if (!f.read(reinterpret_cast<char*>(h), sizeof h)) return 0;
+    uint32_t code = 0;
+    std::memcpy(&code, h + 0x0C, 4);
+    return code ^ (uint32_t(h[0x15E] | (h[0x15F] << 8)) << 16);
+}
+
+// The ROM's game code ("AZEE"), "" when it cannot be read.
+std::string rom_game_code(const fs::path& rom) {
+    std::ifstream f(rom, std::ios::binary);
+    char h[16] = {};
+    if (!f.read(h, sizeof h)) return {};
+    return std::string(h + 12, 4);
+}
+
+// The cart id in a save state file's header (magic "NTRS", version, id), 0 when it is not a state.
+uint32_t state_file_id(const fs::path& state) {
+    std::ifstream f(state, std::ios::binary);
+    uint8_t h[12] = {};
+    if (!f.read(reinterpret_cast<char*>(h), sizeof h)) return 0;
+    uint32_t magic = 0, id = 0;
+    std::memcpy(&magic, h, 4);
+    std::memcpy(&id, h + 8, 4);
+    return magic == 0x5354524Eu ? id : 0;
+}
+
+struct ForeignState {
+    int slot = 0;
+    uint32_t id = 0;
+    std::string when;
+};
+
+// The save state slots made with another ROM of this game than `current` (the low half of the id: the same game
+// code start), newest first.
+std::vector<ForeignState> foreign_states(const fs::path& data_dir, uint32_t current) {
+    std::vector<std::pair<fs::file_time_type, ForeignState>> found;
+    std::error_code ec;
+    const fs::path dir = data_dir / "states";
+    for (int slot = 1; current && slot <= kSlots; slot++) {
+        const fs::path state = slot_file(dir, slot, "state");
+        const uint32_t id = state_file_id(state);
+        if (!id || id == current || ((id ^ current) & 0xFFFFu) != 0) continue;
+        std::string when;
+        if (std::ifstream t(slot_file(dir, slot, "txt")); t) std::getline(t, when);
+        found.push_back({fs::last_write_time(state, ec), {slot, id, when.empty() ? "saved" : when}});
+    }
+    std::sort(found.begin(), found.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+    std::vector<ForeignState> out;
+    for (const auto& f : found) out.push_back(f.second);
+    return out;
+}
+
+// Keeps a copy of `rom` in rom\previous\ (unless its SHA-1 is `skip_sha1`: the ROM replacing it).
+void keep_previous_rom(const fs::path& data_dir, const fs::path& rom, const std::string& skip_sha1) {
+    std::error_code ec;
+    const std::vector<uint8_t> bytes = read_file(rom);
+    if (bytes.empty()) return;
+    const std::string sha = ntr::to_hex(ntr::sha1(bytes));
+    if (sha == skip_sha1) return;
+    const fs::path dir = data_dir / "rom" / "previous";
+    fs::create_directories(dir, ec);
+    if (!fs::exists(dir / (sha + ".nds"), ec)) fs::copy_file(rom, dir / (sha + ".nds"), ec);
+}
+
+// The kept previous ROM whose save states carry `id`, or none.
+fs::path previous_rom_for(const fs::path& data_dir, uint32_t id) {
+    std::error_code ec;
+    for (const auto& e : fs::directory_iterator(data_dir / "rom" / "previous", ec))
+        if (e.path().extension() == ".nds" && rom_state_id(e.path()) == id) return e.path();
+    return {};
+}
+
 // Asks for the ROM (until a supported one or Quit), keeps a copy in the data folder, builds the game with a progress
 // window. Returns false when the player quits or the build fails (after saying why).
 bool first_run_setup(const fs::path& data_dir, fs::path& rom_path, const fs::path& module) {
@@ -1270,6 +1368,9 @@ bool first_run_setup(const fs::path& data_dir, fs::path& rom_path, const fs::pat
                 const fs::path kept = data_dir / "rom" / (lower_code + ".nds");
                 if (rom_path != kept) {
                     fs::create_directories(kept.parent_path(), ec);
+                    // (the ROM it replaces: kept in rom\previous\, so states made with it can be migrated)
+                    const std::string new_sha1 = ntr::to_hex(ntr::sha1(rom));
+                    if (const fs::path old = kept_rom(data_dir); !old.empty()) keep_previous_rom(data_dir, old, new_sha1);
                     for (const char* name : {"azee.nds", "azep.nds"})  // (one kept ROM: a new region replaces the old)
                         fs::remove(data_dir / "rom" / name, ec);
                     std::ofstream(kept, std::ios::binary).write(reinterpret_cast<const char*>(rom.data()),
@@ -1294,6 +1395,12 @@ bool first_run_setup(const fs::path& data_dir, fs::path& rom_path, const fs::pat
         if (rom_path.empty()) continue;
     }
 
+    return build_module(data_dir, rom_path, module);
+}
+
+// Builds the game from `rom_path` into `module`, with a small progress window; the work files go under `data_dir`
+// (build-tools\, build-work\, opt\: removed afterwards). False after saying why when it fails.
+bool build_module(const fs::path& data_dir, const fs::path& rom_path, const fs::path& module) {
     // ---- build, with a small progress window ----
     SDL_Window* window = SDL_CreateWindow(kTitle, 520, 120, 0);
     SDL_Renderer* renderer = window ? SDL_CreateRenderer(window, nullptr) : nullptr;
@@ -1405,6 +1512,77 @@ void launcher_bug_report(const fs::path& data_dir, const fs::path& rom, const Se
     if (!error.empty()) error_box(error);
 }
 
+void info_box(const std::string& text) {
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, kTitle, text.c_str(), nullptr);
+}
+
+// Migrate: a save state made with another ROM of this game opens with that ROM (kept in rom\previous\, else the player
+// selects it), built beside the game in migrate\. The player saves in the game, and the in-game save (the same for
+// every dump of a release) then plays with the current ROM. `slot` 0: the player picks one (`ask`: the launcher; else
+// --migrate, which only uses a kept ROM). True when `m` is ready to run.
+bool prepare_migration(const fs::path& data_dir, const fs::path& current_rom, int slot, bool ask, Migration& m) {
+    const uint32_t current = rom_state_id(current_rom);
+    const std::string code = rom_game_code(current_rom);
+    const std::vector<ForeignState> states = foreign_states(data_dir, current);
+    if (states.empty()) {
+        const std::string none = "There are no save states here made with another ROM of Phantom Hourglass.";
+        if (ask) info_box(none);
+        else error_box(none);
+        return false;
+    }
+    const ForeignState* pick = nullptr;
+    if (slot) {
+        for (const ForeignState& f : states)
+            if (f.slot == slot) pick = &f;
+        if (!pick) return error_box("Slot " + std::to_string(slot) + " was not made with another ROM of this game."), false;
+    } else {
+        const size_t n = std::min<size_t>(states.size(), 6);
+        std::vector<std::string> labels;
+        for (size_t i = 0; i < n; i++) labels.push_back("Slot " + std::to_string(states[i].slot) + " (" + states[i].when + ")");
+        std::vector<SDL_MessageBoxButtonData> buttons;
+        for (size_t i = 0; i < n; i++)
+            buttons.push_back({i == 0 ? SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT : 0u, int(i) + 1, labels[i].c_str()});
+        buttons.push_back({SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, "Cancel"});
+        const std::string text = std::to_string(states.size()) +
+            " save state(s) here were made with another ROM of Phantom Hourglass (a patched or clean dump), so they "
+            "don't load with yours.\n\nPick one: the game opens there with that ROM. Save in the game (Menu, Save), "
+            "then close the game. Your progress is then in your save file, and it plays with your current ROM.";
+        const SDL_MessageBoxData box = {SDL_MESSAGEBOX_INFORMATION, nullptr, kTitle, text.c_str(), int(buttons.size()),
+                                        buttons.data(), nullptr};
+        int choice = 0;
+        if (!SDL_ShowMessageBox(&box, &choice) || choice <= 0) return false;
+        pick = &states[size_t(choice - 1)];
+    }
+    const std::string slot_name = "slot " + std::to_string(pick->slot);
+    fs::path rom = previous_rom_for(data_dir, pick->id);
+    if (rom.empty()) {
+        if (!ask) return error_box("No kept ROM (rom\\previous\\) matches " + slot_name + "."), false;
+        info_box("Select the ROM " + slot_name + " was made with (for example your D-pad patched dump). A copy is kept for next time.");
+        const fs::path picked = pick_rom_file();
+        if (picked.empty()) return false;
+        std::string why;
+        if (!supported_rom(picked, why)) return error_box(why), false;
+        if (rom_state_id(picked) != pick->id)
+            return error_box(picked.string() + " is not the ROM " + slot_name + " was made with."), false;
+        keep_previous_rom(data_dir, picked, "");
+        rom = previous_rom_for(data_dir, pick->id);
+        if (rom.empty()) rom = picked;
+    }
+    if (rom_game_code(rom) != code)
+        return error_box(slot_name + " is from another region (" + rom_game_code(rom) + ", your ROM is " + code +
+                         "): its save would not be yours."), false;
+    const fs::path dir = data_dir / "migrate", module = dir / "game" / "ph_game.dll";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(module.parent_path(), ec);
+    if (!build_module(dir, rom, module)) return false;
+    m.slot = pick->slot, m.rom = rom, m.module = module;
+    if (ask)
+        info_box("The game now opens at " + slot_name + " with that ROM. Save in the game (Menu, Save), then close "
+                 "the game: your save file then has that progress, for your current ROM.");
+    return true;
+}
+
 std::string mib(uintmax_t bytes) { return std::to_string((bytes + (1u << 19)) >> 20) + " MB"; }
 
 std::string u8_string(const fs::path& p) {
@@ -1412,11 +1590,11 @@ std::string u8_string(const fs::path& p) {
     return std::string(s.begin(), s.end());
 }
 
-// 0: quit, 1: start the game, 2: continue from the resume state. `rom_path` becomes the ROM the game was built from
+// 0: quit, 1: start the game, 2: continue from the resume state, 3: Migrate (`migration`). `rom_path` becomes the ROM the game was built from
 // when the player builds again here; game/ph_game.id is written after each build (removed when one fails, so the
 // next start builds again). Saves, save states and settings stay.
 int run_launcher(const fs::path& data_dir, fs::path& rom_path, const fs::path& module, const fs::path& id_path,
-                 const std::string& exe_id) {
+                 const std::string& exe_id, Migration& migration) {
     const fs::path settings_path = data_dir / "settings.ini";
     Settings s = load_settings(settings_path);
     ph::launcher::Window win(kTitle, ph::kHdFontData, ph::kHdFontSize);
@@ -1456,6 +1634,11 @@ int run_launcher(const fs::path& data_dir, fs::path& rom_path, const fs::path& m
                                  : "Not built for this version yet: Rebuild game";
         v.data_dir = u8_string(data_dir);
         v.resume_time = resume_time(data_dir / "states");
+        if (const size_t n = rom.empty() ? 0 : foreign_states(data_dir, rom_state_id(rom)).size(); n) {
+            v.can_migrate = true;
+            v.migrate_line = std::to_string(n) + (n == 1 ? " state" : " states") +
+                             " made with another ROM (for example a patched one): open one with it, save in the game";
+        }
         const bool gl = s.gpu && !s.compute;  // (texture filtering: the OpenGL renderer only)
         int res = 1;
         for (int i = 0; i < 4; i++)
@@ -1501,6 +1684,11 @@ int run_launcher(const fs::path& data_dir, fs::path& rom_path, const fs::path& m
                 break;
             }
             case ph::launcher::Action::ReportBug: launcher_bug_report(data_dir, rom, s); break;
+            case ph::launcher::Action::Migrate:
+                win.hide();
+                if (prepare_migration(data_dir, rom, 0, true, migration)) return 3;
+                win.show();
+                break;
             case ph::launcher::Action::Changed: {
                 const int c = v.options[size_t(win.changed_option)].chosen;
                 switch (win.changed_option) {
@@ -1535,6 +1723,8 @@ int main(int argc, char** argv) {
     uint64_t exit_after = 0;
     bool fullscreen_arg = false, unpaced = false, read_only_save = false, continue_arg = false, wide_arg = false, wide21_arg = false;
     bool fps_probe_arg = false, hd_text_arg = false, setup_arg = false, no_launcher_arg = false;
+    int migrate_arg = 0;
+    Migration migration;
     bool interpolate_arg = false, gx_probe_arg = false, gx_check_arg = false;
     uint64_t gx_dump_arg = 0;
     std::string renderer_arg, textures_arg;
@@ -1553,6 +1743,7 @@ int main(int argc, char** argv) {
         else if (a == "--unpaced") unpaced = true;
         else if (a == "--read-only-save") read_only_save = true;
         else if (a == "--continue") continue_arg = true;
+        else if (a == "--migrate" && has) migrate_arg = std::atoi(argv[++i]);  // (PC: Migrate that slot, no launcher)
         else if (a == "--wide") wide_arg = true;
         else if (a == "--wide21") wide_arg = wide21_arg = true;
         else if (a == "--fps-probe") fps_probe_arg = true;
@@ -1638,10 +1829,15 @@ int main(int argc, char** argv) {
         }
         // The launcher (Change ROM, Rebuild game, settings) before the game; scripted tests and --continue skip it.
         if (!testing && !continue_arg && !no_launcher_arg) {
-            const int chosen = run_launcher(data_dir, rom_path, module_path, id_path, exe_id);
+            const int chosen = run_launcher(data_dir, rom_path, module_path, id_path, exe_id, migration);
             if (chosen == 0) return 0;
             continue_arg = chosen == 2;
         }
+        if (migrate_arg > 0 && !prepare_migration(data_dir, rom_path.empty() ? kept_rom(data_dir) : rom_path,
+                                                  migrate_arg, false, migration))
+            return 1;
+        // Migrate: the game runs with the state's ROM, built in migrate\ (the save file stays the same one).
+        if (migration.slot) rom_path = migration.rom, module_path = migration.module, continue_arg = false;
     }
 #endif
     if (rom_path.empty()) {
@@ -1739,8 +1935,10 @@ int main(int argc, char** argv) {
     shared.achievements.load(data_dir / "saves" / "achievements.txt", read_only_save || testing);
     ph::pad::achievements.store(&shared.achievements);
     Host host(shared, window, audio, std::move(script), exit_after, unpaced);
+    host.set_start_slot(migration.slot);
     // (a benchmark, --exit-after-frames without a script, may start from the resume state: --continue)
-    host.set_resume(continue_arg && script_path.empty(), !testing);
+    // (Migrate writes no resume state: it would be one of the other ROM)
+    host.set_resume(continue_arg && script_path.empty(), !testing && !migration.slot);
 #ifdef __ANDROID__
     const bool lifecycle_watch_registered = SDL_AddEventWatch(watch_android_lifecycle, &shared);
     if (!lifecycle_watch_registered) std::fprintf(stderr, "android: could not register SDL lifecycle event watch: %s\n", SDL_GetError());
@@ -1816,7 +2014,7 @@ int main(int argc, char** argv) {
     // Quitting: first the resume state (for Continue), at the game's next moment; quit without it after a while.
     uint64_t quit_deadline = 0;
     auto request_quit = [&] {
-        if (testing || shared.started.load() != 1 || quit_deadline || shared.resume_done.load()) {
+        if (testing || migration.slot || shared.started.load() != 1 || quit_deadline || shared.resume_done.load()) {
             shared.quit = true;
             return;
         }
@@ -1825,7 +2023,10 @@ int main(int argc, char** argv) {
     };
 #ifndef __ANDROID__
     // (On the phone the start screen has a Continue button.)
-    if (!testing && !continue_arg && !resume_time(shared.state_dir).empty())
+    if (migration.slot)
+        shared.say("Migrating slot " + std::to_string(migration.slot) +
+                       ": save in the game (Menu, Save), then close the game", 24 * 3600 * 1000);
+    else if (!testing && !continue_arg && !resume_time(shared.state_dir).empty())
         shared.say("F9: continue from where you quit", 8000);
 #endif
 #ifndef __ANDROID__
@@ -2360,6 +2561,14 @@ int main(int argc, char** argv) {
     if (lifecycle_watch_registered) SDL_RemoveEventWatch(watch_android_lifecycle, &shared);
 #endif
     flush_save();
+    if (migration.slot) {  // (the other ROM's game, built for this; the ROM itself stays in rom\previous\)
+        std::error_code mec;
+        fs::remove_all(data_dir / "migrate", mec);
+        if (!testing)
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, kTitle,
+                                     "Migration finished. If you saved in the game, start it again and load your "
+                                     "file from the title screen (Start game, not Continue).", window);
+    }
     if (shared.started == -1) error_box(shared.start_error, window);
     if (!testing) save_settings(settings_path, settings);
     const int rc = shared.started == -1 ? 1 : shared.exit_code;
