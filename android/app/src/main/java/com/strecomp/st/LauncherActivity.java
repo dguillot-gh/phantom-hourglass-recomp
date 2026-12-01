@@ -39,7 +39,7 @@ import java.util.Locale;
  * originals are only read. A save is never overwritten without a dated backup next to it.
  */
 public final class LauncherActivity extends Activity {
-    private static final int PICK_ROM = 1, PICK_SAVE = 2, EXPORT_SAVE = 3, PICK_MODULE = 4;
+    private static final int PICK_ROM = 1, PICK_SAVE = 2, EXPORT_SAVE = 3, PICK_MODULE = 4, PICK_OLD_ROM = 5;
     // The dumps that share one recompiled game (common/src/known_roms.cpp). USA: the clean dump and the D-pad and
     // D-pad + QoL patches made from it. Europe: Revision 0, or Revision 1 (several dumps); the two revisions differ in
     // code, so each is its own build. The app takes the group of the ROM it was built from (BuildConfig.ROM_SHA1).
@@ -228,6 +228,10 @@ public final class LauncherActivity extends Activity {
             first = look.button(column, "Start game", "From the title screen",
                     () -> startActivity(new Intent(this, GameActivity.class)));
         }
+        final int foreign = Migrate.foreign(getFilesDir(), rom()).size();
+        if (foreign > 0)
+            look.button(column, "Migrate save states", foreign + (foreign == 1 ? " state" : " states")
+                    + " made with another ROM: open one with it, then save in the game", this::migrate);
         final String update = UpdateCheck.available(prefs());
         if (update != null)
             look.button(column, "Update to " + update, "A new version is out: download it from GitHub (saves stay)",
@@ -319,12 +323,18 @@ public final class LauncherActivity extends Activity {
         new Thread(() -> {
             String message;
             try {
-                if (request == PICK_ROM) message = importRom(uri);
+                if (request == PICK_OLD_ROM) message = importOldRom(uri);
+                else if (request == PICK_ROM) message = importRom(uri);
                 else if (request == PICK_MODULE) message = importModule(uri);
                 else if (request == PICK_SAVE) message = importSave(uri);
                 else message = exportSave(uri);
             } catch (IOException e) {
                 message = "That did not work: " + e.getMessage();
+            }
+            if (request == PICK_OLD_ROM && message == null) {  // (that ROM: build it, then open the slot)
+                final Migrate.Foreign f = migrating;
+                runOnUiThread(() -> migrateSlot(f));
+                return;
             }
             final String m = message;
             final boolean build = BuildConfig.SHELL && request == PICK_ROM && m.startsWith("Game ROM ready");
@@ -404,6 +414,120 @@ public final class LauncherActivity extends Activity {
         }).start();
     }
 
+    // ---- Migrate (Migrate.java): a save state made with another ROM of the game ----
+
+    private Migrate.Foreign migrating;  // the slot being migrated while the player selects its ROM
+
+    private void migrate() {
+        final java.util.List<Migrate.Foreign> states = Migrate.foreign(getFilesDir(), rom());
+        if (states.isEmpty()) return;
+        final String[] items = new String[states.size()];
+        for (int i = 0; i < items.length; i++) items[i] = "Slot " + states.get(i).slot + " (" + states.get(i).when + ")";
+        look.dialog().setTitle("Migrate a save state")
+                .setItems(items, (d, which) -> migrateSlot(states.get(which)))
+                .setNegativeButton("Back", null).show();
+        // (the explanation: under the button that opened this)
+    }
+
+    private void migrateSlot(Migrate.Foreign f) {
+        final File old = Migrate.romFor(getFilesDir(), f.id, rom());
+        if (old != null) {
+            buildMigration(f, old);
+            return;
+        }
+        migrating = f;
+        look.dialog().setTitle("Slot " + f.slot)
+                .setMessage("Select the ROM slot " + f.slot + " was made with (for example your D-pad + QoL patched dump). A copy is kept "
+                        + "for next time.")
+                .setPositiveButton("Select ROM…", (d, w) -> pick(PICK_OLD_ROM))
+                .setNegativeButton("Back", null).show();
+    }
+
+    /** The ROM a migrating state was made with: kept in rom/previous/ when it is that one. Null when done. */
+    private String importOldRom(Uri uri) throws IOException {
+        final Migrate.Foreign f = migrating;
+        if (f == null) return "Pick the save state again.";
+        final File dir = Migrate.previousDir(getFilesDir()), tmp = new File(dir, "picked.tmp");
+        //noinspection ResultOfMethodCallIgnored
+        dir.mkdirs();
+        final String sha1 = copy(uri, tmp);
+        if (Migrate.romId(tmp) != f.id) {
+            //noinspection ResultOfMethodCallIgnored
+            tmp.delete();
+            return "That is not the ROM slot " + f.slot + " was made with.";
+        }
+        if (!tmp.renameTo(new File(dir, sha1 + ".nds"))) throw new IOException("cannot keep that ROM");
+        return null;
+    }
+
+    /** Builds `old` beside the game (files/migrate/, the quick build), then opens the slot with it. */
+    private void buildMigration(Migrate.Foreign f, File old) {
+        if (!Migrate.gameCode(old).equals(Migrate.gameCode(rom()))) {
+            look.dialog().setMessage("Slot " + f.slot + " is from another region (" + Migrate.gameCode(old) + ", your ROM is "
+                    + Migrate.gameCode(rom()) + "): its save would not be yours.").setPositiveButton("OK", null).show();
+            return;
+        }
+        if (building) return;
+        building = true;
+        final android.widget.ProgressBar bar = new android.widget.ProgressBar(this, null,
+                android.R.attr.progressBarStyleHorizontal);
+        bar.setMax(100);
+        final TextView text = new TextView(this);
+        final LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        final int pad = look.dp(20);
+        box.setPadding(pad, pad / 2, pad, 0);
+        box.addView(text);
+        box.addView(bar);
+        final AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Building that ROM for slot " + f.slot)
+                .setView(box).setCancelable(false).show();
+        final long start = System.currentTimeMillis();
+        final Runnable tick = new Runnable() {
+            @Override
+            public void run() {
+                if (!dialog.isShowing()) return;
+                final int p = GameBuilder.progress();
+                final long secs = (System.currentTimeMillis() - start) / 1000;
+                text.setText((p < 20 ? "Recompiling…" : "Compiling (the quick build)…") + " " + p + "%   (" + secs / 60
+                        + ":" + String.format(Locale.US, "%02d", secs % 60) + ")");
+                bar.setProgress(p);
+                getWindow().getDecorView().postDelayed(this, 300);
+            }
+        };
+        tick.run();
+        new Thread(() -> {
+            final File module = Migrate.module(getFilesDir());
+            GameBuilder.deleteTree(module.getParentFile());
+            //noinspection ResultOfMethodCallIgnored
+            module.getParentFile().mkdirs();
+            final String error = GameBuilder.run(this, old, module, true);
+            runOnUiThread(() -> {
+                building = false;
+                dialog.dismiss();
+                if (error != null) {
+                    look.dialog().setMessage(error).setPositiveButton("OK", null).show();
+                    return;
+                }
+                // Continue's state carries the save it was made with: set aside, so it can't bring that save back.
+                final String aside = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date());
+                for (String ext : new String[] {"state", "png", "txt", "hdtext"}) {
+                    final File r = resume(ext);
+                    //noinspection ResultOfMethodCallIgnored
+                    if (r.isFile()) r.renameTo(new File(r.getPath() + ".bak-" + aside));
+                }
+                look.dialog().setTitle("Slot " + f.slot)
+                        .setMessage("The game now opens at slot " + f.slot + " with that ROM (a quick build: it may run "
+                                + "slower). Save in the game (Menu, Save), then quit. Your save file then has that "
+                                + "progress, for your current ROM: load it with Start game.")
+                        .setPositiveButton("Open slot " + f.slot, (d, w) -> startActivity(
+                                new Intent(this, GameActivity.class).putExtra(GameActivity.EXTRA_MIGRATE_SLOT, f.slot)
+                                        .putExtra(GameActivity.EXTRA_MIGRATE_ROM, old.getAbsolutePath())))
+                        .setNegativeButton("Back", null).show();
+                refresh();
+            });
+        }).start();
+    }
+
     private void finishBuild(AlertDialog dialog, String error, long ms) {
         building = false;
         dialog.dismiss();
@@ -425,6 +549,7 @@ public final class LauncherActivity extends Activity {
         for (String k : KNOWN) {
             if (k.equals(sha1)) {
                 if (dest.exists() && !dest.delete()) throw new IOException("cannot replace the ROM");
+                if (dest.isFile()) Migrate.keepPrevious(getFilesDir(), dest, sha1);  // (for Migrate)
                 if (!tmp.renameTo(dest)) throw new IOException("cannot store the ROM");
                 return "Game ROM ready. Press Play.";
             }

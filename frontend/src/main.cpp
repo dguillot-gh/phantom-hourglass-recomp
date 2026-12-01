@@ -1797,6 +1797,7 @@ int main(int argc, char** argv) {
         else if (a == "--unpaced") unpaced = true;
         else if (a == "--read-only-save") read_only_save = true;
         else if (a == "--continue") continue_arg = true;
+        else if (a == "--start-slot" && has) migration.slot = std::atoi(argv[++i]);  // (Android Migrate: ROM, --module given)
         else if (a == "--migrate" && has) migrate_arg = std::atoi(argv[++i]);  // (PC: Migrate that slot, no launcher)
         else if (a == "--wide") wide_arg = true;
         else if (a == "--wide21") wide_arg = wide21_arg = true;
@@ -1894,7 +1895,8 @@ int main(int argc, char** argv) {
                                                   migrate_arg, false, migration))
             return 1;
         // Migrate: the game runs with the state's ROM, built in migrate\ (the save file stays the same one).
-        if (migration.slot) rom_path = migration.rom, module_path = migration.module, continue_arg = false;
+        if (migration.slot && !migration.rom.empty())
+            rom_path = migration.rom, module_path = migration.module, continue_arg = false;
     }
 #endif
     if (rom_path.empty()) rom_path = base / "rom" / "bkie.nds";
@@ -2455,7 +2457,7 @@ int main(int argc, char** argv) {
         st::pad::gpu_failed = shared.gpu_failed.load();
         if (st::pad::resume_request.exchange(false)) {  // (the phone's Quit, before it ends the app)
             shared.resume_done = false;
-            if (testing || shared.started.load() != 1) shared.resume_done = true;
+            if (testing || migration.slot || shared.started.load() != 1) shared.resume_done = true;
             else shared.state_save = kResumeSlot;
         }
         st::pad::resume_done = shared.resume_done.load();
@@ -2589,10 +2591,12 @@ int main(int argc, char** argv) {
     if (migration.slot) {  // (the other ROM's game, built for this; the ROM itself stays in rom\previous\)
         std::error_code mec;
         fs::remove_all(data_dir / "migrate", mec);
+#ifndef __ANDROID__
         if (!testing)
             SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, kTitle,
                                      "Migration finished. If you saved in the game, start it again and load your "
                                      "file from the title screen (Start game, not Continue).", window);
+#endif
     }
     if (shared.started == -1) error_box(shared.start_error, window);
     if (!testing) save_settings(settings_path, settings);
