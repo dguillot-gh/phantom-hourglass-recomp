@@ -1980,6 +1980,7 @@ int main(int argc, char** argv) {
     SDL_FingerID finger = 0;
     bool finger_down = false;
     uint64_t start_closed_menu_at = 0;  // when a gamepad's Start (alone) last closed this menu
+    bool hold_back_start = false;        // the menu closed by Start: the game doesn't get it until it is let go
     int menu_tap = 0;  // a gamepad's Start: main-loop turns left of a tap on the game's Menu button
     float finger_x = 0, finger_y = 0;  // window pixels
     std::vector<uint32_t> pixels(size_t(kW) * kH * 2);
@@ -2044,6 +2045,7 @@ int main(int argc, char** argv) {
                         // (Start first, then Select: Start alone already closed the menu - the chord is the same press)
                         if (!menu.open && SDL_GetTicks() - start_closed_menu_at < 500) break;
                         menu.open = !menu.open;
+                        if (!menu.open) hold_back_start = true;
                         publish(false);
                         break;
                     }
@@ -2067,7 +2069,7 @@ int main(int argc, char** argv) {
                         if (k != SDL_SCANCODE_UNKNOWN) {
                             st::MenuState ms = menu_state();
                             menu_done(ms, menu.key(k, ms));
-                            if (ds == st::kDsStart && !menu.open) start_closed_menu_at = SDL_GetTicks();
+                            if (ds == st::kDsStart && !menu.open) start_closed_menu_at = SDL_GetTicks(), hold_back_start = true;
                         }
                         break;
                     }
@@ -2150,9 +2152,11 @@ int main(int argc, char** argv) {
         // Buttons held (the keyboard's only while the menu is closed), fast-forward on the ` key.
         const bool* keys = SDL_GetKeyboardState(nullptr);
         shared.pad_connected = pad != nullptr;
+        if (hold_back_start && !(gamepad_buttons(pad, settings.stick, settings.buttons) & ntr::KeyStart)) hold_back_start = false;
         shared.pad_mode = settings.pad_mode;
         shared.held = (menu_open ? 0u : keyboard_buttons(settings.buttons) | gamepad_buttons(pad, settings.stick, settings.buttons)) | st::pad::held.load();
-        if (const uint32_t p = st::pad::pressed.exchange(0); p && !menu_open) shared.pressed |= p;  // (on-screen presses)
+        if (const uint32_t p = st::pad::pressed.exchange(0); p && !menu_open) shared.pressed |= p;
+        if (hold_back_start) shared.held = shared.held & ~ntr::KeyStart, shared.pressed &= ~ntr::KeyStart;  // (on-screen presses)
         // The analog stick: the gamepad's left stick or the phone's on-screen one, whichever is pushed farther.
         if (const int want = st::pad::stick_mode.exchange(-1); want >= 0) settings.stick = want != 0;
         shared.stick_on = settings.stick && !menu_open;
