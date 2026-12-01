@@ -1934,6 +1934,7 @@ int main(int argc, char** argv) {
     // The finger on the touch screen (phones, touch PCs): the first one down is the stylus.
     SDL_FingerID finger = 0;
     bool finger_down = false;
+    uint64_t start_closed_menu_at = 0;  // when a gamepad's Start (alone) last closed this menu
     int menu_tap = 0;  // a gamepad's Start: main-loop turns left of a tap on the game's Menu button
     float finger_x = 0, finger_y = 0;  // window pixels
     std::vector<uint32_t> pixels(size_t(kW) * kH * 2);
@@ -1995,6 +1996,8 @@ int main(int argc, char** argv) {
                     const bool combo = pad && ((ds == ph::kDsStart && held_ds(ph::kDsSelect)) ||
                                                (ds == ph::kDsSelect && held_ds(ph::kDsStart)));
                     if (combo && !testing) {
+                        // (Start first, then Select: Start alone already closed the menu - the chord is the same press)
+                        if (!menu.open && SDL_GetTicks() - start_closed_menu_at < 500) break;
                         menu.open = !menu.open;
                         publish(false);
                         break;
@@ -2019,6 +2022,7 @@ int main(int argc, char** argv) {
                         if (k != SDL_SCANCODE_UNKNOWN) {
                             ph::MenuState ms = menu_state();
                             menu_done(ms, menu.key(k, ms));
+                            if (ds == ph::kDsStart && !menu.open) start_closed_menu_at = SDL_GetTicks();
                         }
                         break;
                     }
