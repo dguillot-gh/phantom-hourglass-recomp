@@ -95,10 +95,6 @@ extern "C" int st_pad_a_hold(NtrCpu* c);
 extern "C" int st_pad_a_tap(NtrCpu* c);
 extern "C" int st_pad_roll(NtrCpu* c);
 extern "C" int st_pad_by(NtrCpu* c);
-extern "C" int st_pad_keys_right(NtrCpu* c);
-extern "C" int st_pad_keys_down(NtrCpu* c);
-extern "C" int st_pad_keys_select(NtrCpu* c);
-extern "C" int st_pad_keys_left(NtrCpu* c);
 extern "C" int st_train_speed(NtrCpu* c);
 
 // ITCM 0x01FFBD70: OS_IrqHandler.
@@ -146,10 +142,6 @@ void* find_hook(const char* name) {
         {"st_pad_a_tap", reinterpret_cast<void*>(&st_pad_a_tap)},
         {"st_pad_roll", reinterpret_cast<void*>(&st_pad_roll)},
         {"st_pad_by", reinterpret_cast<void*>(&st_pad_by)},
-        {"st_pad_keys_right", reinterpret_cast<void*>(&st_pad_keys_right)},
-        {"st_pad_keys_down", reinterpret_cast<void*>(&st_pad_keys_down)},
-        {"st_pad_keys_select", reinterpret_cast<void*>(&st_pad_keys_select)},
-        {"st_pad_keys_left", reinterpret_cast<void*>(&st_pad_keys_left)},
         {"st_train_speed", reinterpret_cast<void*>(&st_train_speed)},
         {"ntr_nitro_save_context", reinterpret_cast<void*>(&ntr_nitro_save_context)},
         {"ntr_nitro_load_context", reinterpret_cast<void*>(&ntr_nitro_load_context)},

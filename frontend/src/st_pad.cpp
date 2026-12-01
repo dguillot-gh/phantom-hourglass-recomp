@@ -8,14 +8,17 @@
 //   - A taps the ground just in front of Link (talk, pick up, attack) when no direction is held, and A with a direction
 //     rolls; B swings the sword (with a direction: the other swing); B + Y does one more action (the patch's 0x02044CE0);
 //   - holding A counts as the stylus held for the function at 0x02070128 (the patch's 0x02044D44);
-//   - the game's own uses of Right, Down and Select on the field (AdventureModeManager) move to Select + Right,
-//     Select + Down and Select + Up, and one of A / Left (overlay 93) to Select + Left: the D-pad walks now.
+//   - (the patch's other 4 places move the game's own uses of Right, Down and Select on the field to Select + Right,
+//     Select + Down and Select + Up, and one of A / Left (overlay 93) to Select + Left. That is the frontend's now, as
+//     in Phantom Hourglass: the game sees the D-pad only with Select held, Select + Up as Select - st_actions.hpp,
+//     Layout - so there are no hooks there.)
 //
 // A build made from the patched ROM has the patch's code at these places, so its hooks.txt lines are left out there
 // (each names the clean instruction it expects), and the call-site hooks act only on the clean ROM's return address.
 //
 // The "Button actions" setting (st_actions.hpp) turns them on (the default) or off: off, each hook lets the game's
 // own code run (the analog stick still moves Link). They are off too while the pointer is on the touch screen.
+// They read the player's buttons (st::set_buttons), not the game's: it no longer sees the face buttons or the D-pad.
 // st_pad_field tells the frontend whether Link can move (else the pointer shows).
 // The `at` hooks return 0: the instruction there still runs after them (nonzero would skip it).
 #include <atomic>
@@ -29,21 +32,27 @@
 
 namespace {
 
-// The game's buttons (DS order, X and Y above): held at the input + 0x120, pressed this frame at + 0x122.
+// The player's buttons (DS bits), from the frontend each frame (st::set_buttons): the game itself no longer sees the
+// face buttons or the D-pad (st_actions.hpp, Layout), so the hooks read them here, as in Phantom Hourglass.
 constexpr uint32_t kA = 0x001, kB = 0x002, kSelect = 0x004, kRight = 0x010, kLeft = 0x020, kUp = 0x040, kDown = 0x080,
                    kY = 0x800, kDirs = 0x0F0;
 
-uint32_t input(NtrCpu* c) {
-    const uint32_t p = ntr_rd32(c, st::addresses().input_ptr);
-    return p - 0x02000000u < 0x400000u ? p : 0;
-}
-uint32_t held(NtrCpu* c) {
-    const uint32_t p = input(c);
-    return p ? ntr_rd16(c, p + 0x120) : 0;
-}
-uint32_t pressed(NtrCpu* c) {
-    const uint32_t p = input(c);
-    return p ? ntr_rd16(c, p + 0x122) : 0;
+uint32_t g_held = 0;     // held this frame (the stick's direction in it)
+uint64_t g_frame = 0;
+uint64_t g_pressed_at[16] = {};  // frame each button was last pressed
+
+// Each hook takes a press once (a press may land on a frame the game does not look): pressed in the last few frames
+// and not taken by this hook yet. (Phantom Hourglass's ph_pad_hooks.cpp)
+enum Site { kSlash, kTap, kSites };
+uint64_t g_taken[kSites][16] = {};
+bool take(Site site, uint32_t buttons) {
+    for (int b = 0; b < 16; b++) {
+        if (!(buttons & (1u << b)) || !g_pressed_at[b] || g_frame - g_pressed_at[b] > 3) continue;
+        if (g_taken[site][b] == g_pressed_at[b]) continue;
+        g_taken[site][b] = g_pressed_at[b];
+        return true;
+    }
+    return false;
 }
 
 // The camera's yaw (r0 = the camera); every register is put back after the call.
@@ -70,6 +79,13 @@ bool g_debug = std::getenv("ST_PAD_DEBUG") != nullptr;  // (the pad's debug log)
 namespace st {
 void set_pad_active(bool on) { g_active = on; }
 void set_pad_play(bool on) { g_play = on; }
+void set_buttons(uint32_t held, uint32_t pressed) {
+    g_frame++;
+    g_held = held;
+    for (int b = 0; b < 16; b++)
+        if (pressed & (1u << b)) g_pressed_at[b] = g_frame;
+}
+uint32_t pad_held() { return g_held; }
 void set_pad_debug(bool on) { g_debug = on; }
 bool pad_debug() { return g_debug; }
 bool link_free_frame() {
@@ -92,7 +108,7 @@ extern "C" int st_pad_move(NtrCpu* c) {
     if (c->r[14] != st::addresses().pad_move_ret) return 0;
     if (st_stick_move(c)) return 1;
     if (!g_active) return 0;
-    const uint32_t h = held(c);
+    const uint32_t h = g_held;
     if (h & kSelect) return 0;
     // The patch's table (0x02044BA4): a direction, and its angle from the camera's (0 is towards it, down the screen).
     static const struct {
@@ -123,7 +139,7 @@ extern "C" int st_pad_action(NtrCpu* c) {
         const int32_t t = int16_t(ntr_rd16(c, s + 0x70)), u = int16_t(ntr_rd16(c, s + 0x54));
         if (t > 0 && t <= u && u < t + 15) r = 1;
     }
-    if (pressed(c) & kB) c->r[4] = (held(c) & kDirs) ? 3 : 2;
+    if (take(kSlash, kB)) c->r[4] = (g_held & kDirs) ? 3 : 2;
     c->r[0] = r;
     return 1;
 }
@@ -135,7 +151,7 @@ extern "C" int st_pad_a_hold(NtrCpu* c) {
     const uint32_t obj = c->r[0];
     uint32_t r = 0;  // (the function's own: its literal at + 0x18 is the address of a byte flag 0x28 on)
     if (ntr_rd8(c, obj + 5) != 0) r = ntr_rd8(c, ntr_rd32(c, st::addresses().pad_a_hold_fn + 0x18) + 0x28);
-    if (r == 0 && (held(c) & kA)) r = 95;
+    if (r == 0 && (g_held & kA)) r = 95;
     c->r[0] = r;
     return 1;
 }
@@ -144,9 +160,8 @@ extern "C" int st_pad_a_hold(NtrCpu* c) {
 // r5 = Link's position), `at`: A pressed, with no direction held, touches the screen 30 pixels in front of Link, as
 // the patch's 0x02044BFC does. The function then goes on as for a stylus.
 extern "C" int st_pad_a_tap(NtrCpu* c) {
-    if (!g_active || (held(c) & kDirs)) return 0;
-    const uint32_t p = pressed(c);
-    if (!(p & kA)) return 0;
+    if (!g_active || (g_held & kDirs) || !take(kTap, kA)) return 0;
+    const uint32_t p = kA;  // (the pressed buttons, as the patch passes them on)
     const uint32_t camera = c->r[0], touch = c->r[4];
     uint32_t saved[16];
     std::memcpy(saved, c->r, sizeof saved);
@@ -173,7 +188,7 @@ extern "C" int st_pad_a_tap(NtrCpu* c) {
 // Overlay 17 0x020BD324 in func_ov017_020bd300 (r7 = Link's action state, r12 its new flags), `at`: A held with a
 // direction adds flag 2 (a roll) and clears + 0x1C, as the patch's 0x02044D10.
 extern "C" int st_pad_roll(NtrCpu* c) {
-    const uint32_t h = held(c);
+    const uint32_t h = g_held;
     if (!g_active || !(h & kA) || !(h & kDirs)) return 0;
     c->r[12] |= 2;
     ntr_wr32(c, c->r[7] + 0x1C, 0);
@@ -188,31 +203,8 @@ extern "C" int st_pad_by(NtrCpu* c) {
     inside = true;
     ntr_call(c, st::addresses().pad_by_fn);
     inside = false;
-    if ((held(c) & (kB | kY)) == (kB | kY)) ntr_wr32(c, obj + 0x58, 5);
+    if ((g_held & (kB | kY)) == (kB | kY)) ntr_wr32(c, obj + 0x58, 5);
     return 1;
-}
-
-// Overlay 24, AdventureModeManager::vfunc_24, `at` its tests of the pressed buttons (r0): Right, Down and Select there
-// are Select + Right, Select + Down and Select + Up (held), and the Y and B tests after them never hold, as in the patch.
-extern "C" int st_pad_keys_right(NtrCpu* c) {
-    if (g_active) c->r[0] = (held(c) & (kSelect | kRight)) == (kSelect | kRight) ? kRight : 0;
-    return 0;
-}
-extern "C" int st_pad_keys_down(NtrCpu* c) {
-    if (g_active) c->r[0] = (held(c) & (kSelect | kDown)) == (kSelect | kDown) ? kDown : 0;
-    return 0;
-}
-extern "C" int st_pad_keys_select(NtrCpu* c) {
-    if (g_active) c->r[0] = (held(c) & (kSelect | kUp)) == (kSelect | kUp) ? kSelect : 0;
-    return 0;
-}
-// Overlay 93 0x02176010 (r10 + 8 -> held and pressed buttons), `at` its test for A or Left pressed: Select held with
-// Left pressed.
-extern "C" int st_pad_keys_left(NtrCpu* c) {
-    if (!g_active) return 0;
-    const uint32_t keys = ntr_rd32(c, ntr_rd32(c, c->r[10] + 8));
-    c->r[0] = (keys & 0x200004u) == 0x200004u ? kLeft : 0;
-    return 0;
 }
 
 // Overlay 26 func_ov026_02102924 (r0 = a TrainSpeedPreset index; returns the preset: zeldaret/st
@@ -246,7 +238,7 @@ extern "C" int st_train_speed(NtrCpu* c) {
         if (!g_train_set) return 1;
         g_train_set = false, g_train_8 = false;
     }
-    const uint32_t h = g_play ? held(c) : 0;
+    const uint32_t h = g_play ? g_held : 0;
     const bool boost = (h & (kL | kR)) != 0;
     if ((h & (kL | kR)) == (kL | kR)) g_train_8 = true;
     if (!boost) g_train_8 = false;

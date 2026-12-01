@@ -2,8 +2,8 @@
 // whose own code plays it). On the field the buttons play Link natively (st_pad.cpp: the D-pad patch's controls as
 // hooks). Where Link cannot move (the game's screens, a conversation and its choices, the map, the train), the touch
 // screen is played with a pointer instead (Pointer below): the D-pad or the stick moves it, A touches there (held:
-// drags, e.g. drawing on the map or pulling the train's lever), B touches the screen's back arrow. The game does not
-// see the D-pad, A or B meanwhile (main.cpp), so they never act twice.
+// drags, e.g. drawing on the map or pulling the train's lever), B touches the screen's back arrow. The game itself
+// never sees the face buttons, nor the D-pad without Select (Layout below), so they never act twice.
 //
 // Whether Link can move: the game's touch movement (func_ov017_020be44c, st_pad_field in st_pad.cpp) is told each
 // field update whether the player controls Link now; not called, or told no, the pointer shows.
@@ -15,6 +15,23 @@
 #include <cstdint>
 
 namespace st::actions {
+
+// What the game itself still sees of the buttons (as in Phantom Hourglass, its ph_actions.hpp: keep the two alike).
+// It must not see the face buttons or the D-pad (they would also open its screens, as on a DS: Y the menu bar, B the
+// map, A a message's next page or the rail map, the D-pad the rail screen, the characters' switch, the menu bar, the
+// map), except the D-pad with Select held; Select alone is passed on when it is let go without the D-pad (a tap: the
+// Collection), and Select + Up is the Collection too. Select + Start never reaches it (the program's menu). L, R and
+// Start do: L or R takes out the item, Start pauses.
+class Layout {
+public:
+    // One frame: the buttons the player holds and pressed (DS bits) -> what goes to the game as buttons.
+    void step(uint32_t& held, uint32_t& pressed);
+    void reset();  // the buttons went elsewhere meanwhile (the program's menu)
+
+private:
+    bool select_down_ = false, select_used_ = false;  // Select held, and the D-pad pressed meanwhile
+    int select_tap_ = 0;                               // frames left of a Select let go alone
+};
 
 // The pointer on the touch screen, where Link cannot move (see above).
 class Pointer {

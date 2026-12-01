@@ -11,7 +11,7 @@ struct Addresses {
     uint32_t os_irq_table;                  // OS_IRQTable (DTCM): the literal OS_IrqHandler loads
     uint32_t os_irq_handler_thread_switch;  // OS_IrqHandler_ThreadSwitch (ITCM): the LR OS_IrqHandler sets
     uint32_t oam_mgr_a, oam_mgr_b;          // the two OAM managers func_02009b18 is called with (st_text.cpp)
-    uint32_t input_ptr;                     // the game's input (st_stick.cpp; the D-pad patch, USA only)
+    uint32_t input_ptr;                     // the game's input (no longer read: the hooks take the player's buttons)
     uint32_t camera_yaw;                    // UnkStruct_027e09bc_0C::func_ov000_02078698 (st_stick.cpp)
     uint32_t camera_planes;                 // func_ov000_020764c0: the camera's view planes (st_camera_planes)
     // The native D-pad controls (st_pad.cpp): the return addresses of the calls they act at, and functions they call.
@@ -42,6 +42,10 @@ void set_wide_extra(int extra);
 void set_pad_active(bool on);
 // The Button actions setting (the train's overdrive, st_train_speed: on also while the pointer is shown).
 void set_pad_play(bool on);
+// The player's buttons this frame (DS bits; the stick's direction in them), before Layout takes the face buttons and
+// the D-pad from the game (st_actions.hpp): the hooks read these. pad_held(): held (st_stick.cpp).
+void set_buttons(uint32_t held, uint32_t pressed);
+uint32_t pad_held();
 // Whether the player could move Link in the frame just run (st_pad_field); call once a frame, before the next runs.
 bool link_free_frame();
 // The pad's debug log (the pointer on / off, the blow): ST_PAD_DEBUG, or pad-debug.txt in the data folder.

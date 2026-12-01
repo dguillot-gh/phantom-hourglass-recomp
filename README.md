@@ -269,8 +269,10 @@ minimap), MIC, BLOW and LID. The menu has the renderer, widescreen, HD text, sav
 "Move and resize controls".
 
 The D-pad (or the stick) moves Link, Y + D-pad walks, B slashes (with a direction: the other slash), A talks, picks up
-and taps in front of Link, A with a direction rolls. The field's own D-pad shortcuts move to Select + Right, Select +
-Down and Select + Up. These work on every ROM (native since 2026-11-25; on the patched ROMs the patch's own code does
+and taps in front of Link, A with a direction rolls. The game's own button shortcuts move to Select: Select + Right
+the menu bar, Select + Down the map, Select + Left switches Link and Zelda, Select alone or Select + Up the
+Collection (with Button actions the game sees the face buttons and the D-pad only that way, as in the Phantom
+Hourglass port). These work on every ROM (native since 2026-11-25; on the patched ROMs the patch's own code does
 it). With the QoL patch L or R also blow the Spirit Flute and speed up the train (the patch's own readme has the full
 list).
 

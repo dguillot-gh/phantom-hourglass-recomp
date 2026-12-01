@@ -592,9 +592,11 @@ public:
                 if (st.blow) blow = true;
             }
         }
-        // Button actions (st_actions.hpp): where Link cannot move (the game's screens, a conversation, the train), the
-        // pointer on the touch screen; the game does not see the D-pad, A or B meanwhile. (In scripted runs too, as in
-        // Phantom Hourglass: a script's buttons drive it; the stick only when live.)
+        // Button actions (st_actions.hpp): the game's own code reads the player's buttons where it reads the stylus
+        // (st_pad.cpp, st::set_buttons below); the game itself no longer sees them as buttons, but for Select's
+        // screens (Layout). Where Link cannot move (the game's screens, a conversation, the train), the pointer on the
+        // touch screen. (In scripted runs too, as in Phantom Hourglass: a script's buttons drive it; the stick only
+        // when live.)
         const bool link_free = st::link_free_frame();
         const bool pad_play = s_.pad_play.load();
         const bool pointing = pad_play && !link_free;
@@ -619,13 +621,8 @@ public:
         st::set_pad_active(pad_play && !pointing);
         st::set_pad_play(pad_play);
         s_.pointer_shown = pointer_.visible(s_.pad_connected.load());
-        if (pointing) {
-            constexpr uint32_t kPointerKeys =
-                ntr::KeyUp | ntr::KeyDown | ntr::KeyLeft | ntr::KeyRight | ntr::KeyA | ntr::KeyB;
-            held &= ~kPointerKeys, pressed &= ~kPointerKeys;
-            if (ft.on && !touching) touching = true, tx = ft.x, ty = ft.y;
-            if (pt.on && !touching) touching = true, tx = pt.x, ty = pt.y;
-        }
+        if (ft.on && !touching) touching = true, tx = ft.x, ty = ft.y;
+        if (pt.on && !touching) touching = true, tx = pt.x, ty = pt.y;
         // The analog stick (st_stick.hpp: the game's code reads it this frame); a finger on the touch screen comes first.
         // It also holds the D-pad direction it points to (8 ways): the D-pad patch decides from the D-pad whether Link
         // is moving at all (its 0x02044CB8: the walk/run state), and the stick then sets the exact direction and speed.
@@ -636,6 +633,10 @@ public:
         } else {
             st::set_stick(0.0f, 0.0f);
         }
+        // The hooks get the player's buttons (the stick's direction in them), then the game what Layout leaves it.
+        st::set_buttons(held, pressed);
+        if (pad_play) play_.step(held, pressed);
+        else play_.reset();
         if (s_.shot_request.exchange(false)) {
             std::error_code ec;
             fs::create_directories(s_.shot_dir, ec);
@@ -1115,6 +1116,7 @@ private:
     st::GlPresenter* gl_ = nullptr;  // (null: the phone's fallback, the main thread draws)
     st::actions::Pointer pointer_;   // Button actions' pointer on the game's screens (st_actions.hpp)
     st::actions::Flute flute_;       // ...the Spirit Flute's drag
+    st::actions::Layout play_;       // Button actions: what the game still sees of the buttons (st_actions.hpp)
     st::actions::Screen last_screen_ = st::actions::Screen::Other;  // (the debug log's)
     // The game's screen now, from the overlays it has loaded (st_actions.hpp).
     st::actions::Screen screen_now() const {
