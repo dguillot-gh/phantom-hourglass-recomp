@@ -148,6 +148,9 @@ static void test_pointer_visible() {
     CHECK(!p.visible(false));  // (a new screen: hidden again)
     p.step(true, 0, ntr::KeyB, 0, 0);
     CHECK(p.visible(false));
+    p.step(false, 0, 0, 0, 0);
+    p.step(true, 0, ntr::KeyLeft, 0, 0);  // (a quick tap: pressed, not held)
+    CHECK(p.visible(false));
 }
 
 int main() {
