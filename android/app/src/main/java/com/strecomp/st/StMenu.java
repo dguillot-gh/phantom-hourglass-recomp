@@ -607,7 +607,7 @@ final class StMenu {
         if (v == null) return;
         final GradientDrawable frame = new GradientDrawable();
         frame.setCornerRadius(px(8));
-        frame.setStroke(px(3), ACCENT);
+        frame.setStroke(px(3), Color.WHITE);  // (white: it shows on a chosen, accent-coloured choice too)
         v.setForeground(frame);
         // (into view: the panel scrolls)
         final android.graphics.Rect r = new android.graphics.Rect();
