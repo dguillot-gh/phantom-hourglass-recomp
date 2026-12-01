@@ -270,7 +270,8 @@ minimap), MIC, BLOW and LID. The menu has the renderer, widescreen, HD text, sav
 "Move and resize controls".
 
 The D-pad (or the stick) moves Link, Y + D-pad walks, B slashes (with a direction: the other slash), Y + B or X spins,
-A talks, picks up and taps in front of Link, A with a direction rolls. The game's own button shortcuts move to Select: Select + Right
+A talks to, picks up or hits the nearest person or thing in front of Link (else taps just in front of him), A with
+a direction rolls. The game's own button shortcuts move to Select: Select + Right
 the menu bar, Select + Down the map, Select + Left switches Link and Zelda, Select alone or Select + Up the
 Collection (with Button actions the game sees the face buttons and the D-pad only that way, as in the Phantom
 Hourglass port). These work on every ROM (native since 2026-11-25; on the patched ROMs the patch's own code does

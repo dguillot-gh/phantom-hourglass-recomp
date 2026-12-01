@@ -21,8 +21,10 @@
 // They read the player's buttons (st::set_buttons), not the game's: it no longer sees the face buttons or the D-pad.
 // st_pad_field tells the frontend whether Link can move (else the pointer shows).
 // The `at` hooks return 0: the instruction there still runs after them (nonzero would skip it).
+#include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 
@@ -160,6 +162,51 @@ extern "C" int st_pad_a_hold(NtrCpu* c) {
 // (Link's place on the touch screen, kept by st_pad_a_tap below: -1 until known)
 namespace {
 int g_link_x = -1, g_link_y = -1;
+
+// A: whom it is for - the nearest actor whose edge is this close to Link, this near the way he faces (as Phantom
+// Hourglass: 5 units, Link walks over to them as after a stylus tap, and within 60 degrees of his facing).
+// gpActorManager (DTCM 0x027E0CE4 in every release): ActorManager, Actor** mActorTable +0, mActorTableEnd +4. Actor
+// (include/Actor/Actor.hpp): VecFx32 mPos +4, Sphere* mUnk_30 +0x30 (its hit sphere: center offset +0, radius +0xC;
+// <= 0: none), mFlags +0x58 (Alive 1, Visible 2). Link and Phantom Zelda are players (PlayerActorBase, not an Actor:
+// include/Player), never in this table, so A is never for her.
+constexpr uint32_t kActorManager = 0x027E0CE4;
+constexpr uint32_t kActorPos = 0x04, kActorSphere = 0x30, kActorFlags = 0x58;
+constexpr double kReach = 5.0 * 4096, kReachCos = 0.5;
+
+bool guest(uint32_t a) { return a - 0x02000000u < 0x400000u; }
+
+// The actor A is for (its address), or 0. `link`: Link's VecFx32; `facing`: his world angle (0 towards +z, 0x4000 +x).
+uint32_t aim_actor(NtrCpu* c, uint32_t link, uint32_t facing) {
+    const uint32_t mgr = ntr_rd32(c, kActorManager);
+    if (!guest(mgr)) return 0;
+    const uint32_t table = ntr_rd32(c, mgr), end = ntr_rd32(c, mgr + 4);
+    if (!guest(table) || end < table) return 0;
+    const uint32_t count = std::min<uint32_t>((end - table) / 4, 1024);
+    const double lx = double(int32_t(ntr_rd32(c, link))), lz = double(int32_t(ntr_rd32(c, link + 8)));
+    const double r = double(facing & 0xFFFF) * (6.283185307179586 / 65536.0), fx = std::sin(r), fz = std::cos(r);
+    uint32_t best = 0;
+    double best_score = 1e30;
+    for (uint32_t i = 0; i < count; i++) {
+        const uint32_t a = ntr_rd32(c, table + 4 * i);
+        if (!guest(a) || (ntr_rd32(c, a + kActorFlags) & 3) != 3) continue;  // (alive and shown)
+        const uint32_t sphere = ntr_rd32(c, a + kActorSphere);
+        if (!guest(sphere)) continue;
+        const double dx = double(int32_t(ntr_rd32(c, a + kActorPos))) - lx;
+        const double dz = double(int32_t(ntr_rd32(c, a + kActorPos + 8))) - lz;
+        const double d = std::hypot(dx, dz);
+        const double size = double(int32_t(ntr_rd32(c, sphere + 0xC)));
+        if (d < 1.0 || d > 7.0 * 4096) continue;
+        const double cosine = (dx * fx + dz * fz) / d, edge = d - std::max(0.0, size);
+        if (g_debug)
+            std::fprintf(stderr, "pad: A sees an actor (vtable %08x) at %.2f units (sphere %.2f), %.0f degrees off\n",
+                         unsigned(ntr_rd32(c, a)), d / 4096.0, size / 4096.0,
+                         std::acos(std::clamp(cosine, -1.0, 1.0)) * 57.29577951308232);
+        if (size <= 0 || edge > kReach || cosine < kReachCos) continue;
+        const double score = edge * (2.0 - cosine);  // (near, and straight ahead, first)
+        if (score < best_score) best_score = score, best = a;
+    }
+    return best;
+}
 }  // namespace
 namespace st {
 bool link_on_screen(int& x, int& y) {
@@ -188,10 +235,32 @@ extern "C" int st_pad_a_tap(NtrCpu* c) {
     std::memcpy(c->r, saved, sizeof saved);
     if (x >= 0 && x < 256 && y >= 0 && y < 192) g_link_x = x, g_link_y = y;
     if (!g_active || (g_held & kDirs) || !take(kTap, kA)) return 0;
-    // Link's facing from the camera (not wrapped, as the patch compares it), and the patch's 30-pixel offsets
-    const int32_t a = int32_t(camera_yaw(c, camera) + ntr_rd16(c, touch + 0x44));
-    x += a == 0 ? 0 : a < 0x8000 ? 30 : a > 0x8000 ? -30 : 0;
-    y += a <= 0x4000 ? (a < 0x4000 ? 30 : 0) : a > 0xC000 ? 30 : a < 0xC000 ? -30 : 0;
+    // Someone or something in reach the way he faces (his heading: + 0x44, world): a tap on its middle (its hit
+    // sphere's height above it, 0.25 to 2 units), as in Phantom Hourglass.
+    bool aimed = false;
+    if (const uint32_t actor = aim_actor(c, saved[5], ntr_rd16(c, touch + 0x44))) {
+        const uint32_t pos = actor + kActorPos, sphere = ntr_rd32(c, actor + kActorSphere);
+        const int32_t up = std::clamp(int32_t(ntr_rd32(c, sphere + 4)), 1024, 8192);
+        c->r[13] = saved[13] - 32;  // (out: a Vec2s at sp, the point: a VecFx32 at sp + 16)
+        const uint32_t point = c->r[13] + 16;
+        ntr_wr32(c, point, ntr_rd32(c, pos));
+        ntr_wr32(c, point + 4, ntr_rd32(c, pos + 4) + uint32_t(up));
+        ntr_wr32(c, point + 8, ntr_rd32(c, pos + 8));
+        c->r[0] = camera, c->r[1] = c->r[13], c->r[2] = point, c->r[3] = 0;  // (as the function's own call)
+        ntr_call(c, st::addresses().pad_world_to_screen);
+        const int32_t tx = int16_t(ntr_rd16(c, saved[13] - 32)), ty = int16_t(ntr_rd16(c, saved[13] - 30));
+        std::memcpy(c->r, saved, sizeof saved);
+        if (tx >= 0 && tx < 256 && ty >= 0 && ty < 192) {
+            if (g_debug) std::fprintf(stderr, "pad: A aims at an actor: link %d,%d -> touch %d,%d\n", x, y, tx, ty);
+            x = tx, y = ty, aimed = true;
+        }
+    }
+    // Else Link's facing from the camera (not wrapped, as the patch compares it), and the patch's 30-pixel offsets.
+    if (!aimed) {
+        const int32_t a = int32_t(camera_yaw(c, camera) + ntr_rd16(c, touch + 0x44));
+        x += a == 0 ? 0 : a < 0x8000 ? 30 : a > 0x8000 ? -30 : 0;
+        y += a <= 0x4000 ? (a < 0x4000 ? 30 : 0) : a > 0xC000 ? 30 : a < 0xC000 ? -30 : 0;
+    }
     ntr_wr8(c, touch + 0x0C, 1);
     ntr_wr16(c, touch + 0x0E, uint32_t(x) & 0xFFFFu);
     ntr_wr16(c, touch + 0x10, uint32_t(y) & 0xFFFFu);
