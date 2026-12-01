@@ -1809,6 +1809,9 @@ int main(int argc, char** argv) {
     // player's ROM on the first start (or with --setup); the ROM is kept there too.
     if (module_path == ph::default_module_path() && !fs::exists(module_path, ec)) {
         module_path = data_dir / "game" / "ph_game.dll";
+        // (a migration's build of another ROM, left by the last run: Windows keeps the module it loaded until the
+        // program ends, so it is removed here, the next time)
+        if (!migrate_arg) fs::remove_all(data_dir / "migrate", ec);
         const bool rom_beside = fs::exists(base / "rom" / "azee.nds", ec) || fs::exists(base / "rom" / "azep.nds", ec);
         if (rom_path.empty() && !rom_beside) rom_path = kept_rom(data_dir);
         // The built game belongs to the exe that built it (its runtime, recompiler and hook lists): a new exe (an
