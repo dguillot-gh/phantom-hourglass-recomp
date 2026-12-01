@@ -157,21 +157,37 @@ extern "C" int st_pad_a_hold(NtrCpu* c) {
     return 1;
 }
 
+// (Link's place on the touch screen, kept by st_pad_a_tap below: -1 until known)
+namespace {
+int g_link_x = -1, g_link_y = -1;
+}  // namespace
+namespace st {
+bool link_on_screen(int& x, int& y) {
+    if (g_link_x < 0) return false;
+    x = g_link_x, y = g_link_y;
+    return true;
+}
+}  // namespace st
+
 // Overlay 17 0x020BE4E4 in func_ov017_020be44c (the touch movement; r0 = r8 = the camera, r4 = Link's touch control,
 // r5 = Link's position), `at`: A pressed, with no direction held, touches the screen 30 pixels in front of Link, as
 // the patch's 0x02044BFC does. The function then goes on as for a stylus.
 extern "C" int st_pad_a_tap(NtrCpu* c) {
-    if (!g_active || (g_held & kDirs) || !take(kTap, kA)) return 0;
+    if (!g_play) return 0;
     const uint32_t p = kA;  // (the pressed buttons, as the patch passes them on)
     const uint32_t camera = c->r[0], touch = c->r[4];
     uint32_t saved[16];
     std::memcpy(saved, c->r, sizeof saved);
+    // Link on the touch screen, every field update (where an item's pointer starts, st::link_on_screen): the game's
+    // own world-to-screen.
     c->r[13] -= 16;  // (a Vec2s on the stack: Link's place on the screen)
     const uint32_t out = c->r[13];
     c->r[0] = camera, c->r[1] = out, c->r[2] = saved[5], c->r[3] = p;
     ntr_call(c, st::addresses().pad_world_to_screen);
     int32_t x = int16_t(ntr_rd16(c, out)), y = int16_t(ntr_rd16(c, out + 2));
     std::memcpy(c->r, saved, sizeof saved);
+    if (x >= 0 && x < 256 && y >= 0 && y < 192) g_link_x = x, g_link_y = y;
+    if (!g_active || (g_held & kDirs) || !take(kTap, kA)) return 0;
     // Link's facing from the camera (not wrapped, as the patch compares it), and the patch's 30-pixel offsets
     const int32_t a = int32_t(camera_yaw(c, camera) + ntr_rd16(c, touch + 0x44));
     x += a == 0 ? 0 : a < 0x8000 ? 30 : a > 0x8000 ? -30 : 0;

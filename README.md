@@ -47,7 +47,8 @@ For anyone who wants to join.
   your clean dump has them too
 - Button actions (on by default, in the Buttons settings): where Link cannot move (the game's screens, a conversation
   and its choices, the map, the train), the D-pad or stick moves a pointer on the touch screen, A touches there (hold
-  to drag) and B taps the back arrow, so the whole game plays on a controller. On the train B leaves the corner
+  to drag) and B taps the back arrow, so the whole game plays on a controller. Holding L or R (an item out) brings
+  the pointer on Link to aim it: A draws the boomerang's path, aims the bow, places a bomb. On the train B leaves the corner
   alone (it is Route there); on the Spirit Flute Left / Right (or the stick) slide the flute and L, R or X blows (R3 /
   N blow anywhere; X elsewhere is the spin attack, as Y + B). On the train, d0k3's QoL overdrive natively: 2nd gear and reverse 1.5 times faster, L
   or R held a boost (4 times), L + R in 2nd gear then either held 8 times

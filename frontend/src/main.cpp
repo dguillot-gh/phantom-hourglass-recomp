@@ -599,7 +599,11 @@ public:
         // when live.)
         const bool link_free = st::link_free_frame();
         const bool pad_play = s_.pad_play.load();
-        const bool pointing = pad_play && !link_free;
+        // (L or R held: an item held ready - its pointer starts on Link; B is the item's then, not the back arrow)
+        const bool item = pad_play && link_free && (held & (ntr::KeyL | ntr::KeyR));
+        const bool pointing = pad_play && (!link_free || item);
+        if (item && !pointer_.shown())
+            if (int lx = 0, ly = 0; st::link_on_screen(lx, ly)) pointer_.place(float(lx), float(ly));
         if (pointing != pointer_.shown() && st::pad_debug())
             std::fprintf(stderr, "pad: pointer %s (frame %llu)\n", pointing ? "on" : "off", (unsigned long long)f);
         // The screen (st_actions.hpp, screen_of): on the train B touches nothing (the corner is "Route" there); on
@@ -614,7 +618,7 @@ public:
         constexpr uint32_t kLeftRight = ntr::KeyLeft | ntr::KeyRight;
         const st::actions::Pointer::Touch pt = pointer_.step(
             pointing, flute ? held & ~kLeftRight : held, pressed, flute ? 0.0f : pointer_sx, flute ? 0.0f : pointer_sy,
-            screen == st::actions::Screen::Train);
+            item || screen == st::actions::Screen::Train);
         const st::actions::Pointer::Touch ft = flute ? flute_.step(held, pointer_sx) : st::actions::Pointer::Touch{};
         if (!flute) flute_.reset();
         if (flute && (held & (ntr::KeyL | ntr::KeyR | ntr::KeyX))) blow = true;  // (R3 blows anywhere: the main loop)
