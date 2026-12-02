@@ -616,6 +616,85 @@ time): backup rules (`dataExtractionRules` for Android 12+, `fullBackupContent` 
 and exclude `rom/`, `game/`, the generated C, the objects and the cache. Test: `adb shell bmgr backupnow` with a
 local transport, then list what was backed up.
 
+### Phase 2L: universal launcher (both games in one app, each optional)
+
+The idea (board item "Universal launcher: both games in one app, each game optional"): one app on PC and Android with
+a game list (Phantom Hourglass, Spirit Tracks); for each game **Install** (pick your own ROM, checked by SHA-1 against
+that game's table), then **Play**. A player who only owns one game never sees a request for the other's ROM. The same
+shape as SafeHouse (a launcher for the Sly Cooper games: pick a game, install from your own disc, play) and as the
+Persona 2 IS + EP app (two games in one app).
+
+#### Where it lives (option C, no new repository)
+
+- **The launcher is engine code**: `engine/launcher/` (PC: the game list, install, build, play; Android: the
+  `engine/android/engine` module's launcher activity). It names no game: it lists the games it was built with, from
+  their `game.json` (title, cover art path, ROM table, settings keys).
+- **A game is a plug-in to the build**: `game/` of each repository already holds everything game-specific (3.3, 3.4).
+  The combined build compiles the engine once and both `game/` folders, and registers both games
+  (`ntr::game::registry()` instead of one `ntr::game::info()`).
+- **The combined build is made by PH's CI** (`suite.yml`): it checks out ST's `main` beside PH's, refuses unless the
+  two `engine/` trees are equal (the tree-hash check), and builds the suite from PH's `engine/` + both `game/`
+  folders. ST's CI does the same build on its PRs (as a check only), so an ST change that breaks the suite is caught
+  in ST.
+- **Releases**: the suite's releases live in the PH repository under their own tag prefix (`suite-v1.0.0`); ST's
+  README and releases link to them. No third repository.
+
+#### One app, or the per-game apps too
+
+| | Suite only | Suite + per-game apps (recommended for a transition) |
+|---|---|---|
+| Player who wants one game | installs the suite, installs only that game | can keep the app they have |
+| Download size | one APK about the size of one today (the big parts, clang + lld + TinyCC + the engine, are shared; each `game/` adds little) | as today, plus the suite |
+| Maintainer work | one build | the per-game apps become the same build with one game registered (a CMake/Gradle switch), so no extra code; one extra CI job each |
+| Existing installs and update checks | must move (below) | keep working; their last release tells players about the suite |
+
+Proposal: ship the suite next to the per-game apps for a few releases; once players have moved, freeze the per-game
+apps (a last release that points to the suite).
+
+#### Per-game install, build and saves
+
+- Data folder: one root with a folder per game (`games/ph/`, `games/st/`), each with today's layout (`rom/`, `game/`,
+  `saves/`, `states/`, `settings.ini`, logs). Shared across games: controller mappings and display defaults, which a
+  game's own `settings.ini` can override.
+- Install: pick a ROM; the SHA-1 (or CRC-32 and size for patched dumps) is checked against that game's table; the ROM
+  is copied into that game's `rom/`. The other game stays "Not installed" and asks for nothing.
+- Build: the same first-run build as today, per game (`libph_game.so` / `libst_game.so`, `ph_game.dll` /
+  `st_game.dll`), with the build cache of 2.9-2.11 per game.
+- Play: one game per process. melonDS and the runtime hold global state, so switching games restarts it: on Android
+  the game runs in its own process (`android:process=":game"`) started by the launcher; on PC the launcher starts the
+  same exe with `--game ph|st` (as the PC launcher already starts the game today).
+- Uninstall a game: deletes its ROM, module and C, keeps its saves unless asked.
+
+#### Moving existing installs
+
+- **PC**: on first run the suite finds the PH and ST data folders of today and offers to import each (copy, never
+  move: the old app keeps working). ROM, saves, states, settings; the module is rebuilt (cache permitting).
+- **Android**: apps cannot read each other's private files, and the per-game apps keep their ids
+  (`com.phrecomp.ph`, `com.strecomp.st`). The suite gets an id of its own. A last per-game release adds **"Move to the
+  suite"**: it hands saves, states and settings to the suite through a content provider protected by a signature
+  permission (both apps are signed with the same key: to be checked for the release keys), never through shared
+  storage. The ROM is moved the same way, or picked again; it never lands in a public folder.
+- **Update checks**: the suite checks the PH repository's releases filtered by `suite-v*`. Before the first suite
+  release, a per-game release must teach the per-game apps' update check (`UpdateCheck.java`, the PC launcher) to
+  ignore `suite-v*` tags, or they would offer the suite as a PH update.
+- **NDS Manager**: a new entry for the suite (its `game.json` lists both games).
+
+#### Phase and size
+
+After Phase 2: it needs the game interface (2.4), the engine's Android module (2.7), the sync and CI (2.8), and is
+better with the build cache (2.9-2.11). It can go before or beside Phase 3; doing it before Phase 4 means #39's PC
+interface lands in the suite's launcher and menus once. **Size: XL (about 2-3 weeks).**
+
+| # | Item | Depends on | Size | Test |
+|---|---|---|---|---|
+| L1 | Game registry in the engine (`ntr::game::registry()`), one or two games per build; per-game data folder | 2.4, 2.8 | M | each per-game build unchanged (G1-G7); the suite build registers both |
+| L2 | PC launcher: game list, Install / Build / Play / Uninstall per game, `--game` | L1 | M | clean Windows: install only PH, only ST, both; switch games; saves per game |
+| L3 | Android launcher: the same, the game in its own process | L1, 2.7 | L | Pixel 8: one game only, both, switching, kill and resume; memory after a switch |
+| L4 | `suite.yml` in PH (both checkouts, tree-hash refusal) and the check job in ST | L1, 2.8 | S | a deliberate engine difference stops the suite build |
+| L5 | Import on PC; "Move to the suite" on Android (signature-permission provider) | L2, L3 | M | Pixel 8: PH 0.x and ST 0.x with saves, moved; byte-identical saves; old apps still work |
+| L6 | Update checks: per-game apps ignore `suite-v*` (a per-game release first), suite reads `suite-v*` | L4 | S | installed per-game build sees no suite release; suite sees only its own |
+| L7 | Docs, READMEs, NDS Manager entry, release notes | L6 | S | a player's path from the README on a clean PC and on the Pixel 8 |
+
 ### Phase 3: PR #56 pieces (closes ST #26)
 
 All engine pieces land once in the engine and reach both games; each is a PR into the engine (or the ST game) cut
@@ -674,9 +753,10 @@ Done when: every #39 piece is in, each on PC and phone (or marked "PC only" with
 1. Phase 1 (build system), because every later step builds with it: 1.1 -> 1.6.
 2. Phase 2 (shared engine), before any of #56 or #39 lands, so their engine code is written once. Items 2.1-2.4 and
    2.7 can start now; 2.5, 2.6 and 2.8 follow the chosen structure, option C (3.3; decided 2026-12-02).
-3. Phase 3 (#56), with item 3.4 (56d) as the interpolation base.
-4. Phase 4 (#39), its matcher fixes ported onto item 3.4.
-5. Phase 5 (graphics extras), independent items, any order.
+3. Phase 2L (universal launcher), after Phase 2; it can run beside Phase 3, and should land before Phase 4.
+4. Phase 3 (#56), with item 3.4 (56d) as the interpolation base.
+5. Phase 4 (#39), its matcher fixes ported onto item 3.4.
+6. Phase 5 (graphics extras), independent items, any order.
 
 Phase 2.1 to 2.3 (reconciling the drift in place) touch no file #47 touches and can start in parallel with Phase 1.
 
