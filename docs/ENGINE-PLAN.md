@@ -524,7 +524,7 @@ engine is what both games run on.
 
 | # | Gate | What it checks | Where | When |
 |---|---|---|---|---|
-| G1 | **CI build** | Windows exe, Android shell APK, Linux (both games; ST gets PH's Linux job in 2.8), later macOS | GitHub Actions (`windows-exe.yml`, run by hand on the branch) | every branch, every push before merge |
+| G1 | **CI build** | Windows exe, Android shell APK, Linux (both games), later macOS | GitHub Actions (`windows-exe.yml`, run by hand on the branch) | every branch, every push before merge |
 | G2 | **Unit tests** | `tests/` (`test_common`, `test_gx`, `test_input`, `test_button_map`, `test_actions`, ...) plus the item's own new tests | CI (same run) | every branch |
 | G3 | **Same engine** | `engine/` tree hash equal in both repositories (after 2.8); before that, `runtime/` and `recompiler/` byte-identical after name mapping (a script in `tools/`) | CI | every branch from 2.1 on |
 | G4 | **Recompile diff** | the recompiler's output for every dump on hand (PH USA clean/D-pad/patched, Europe; ST USA clean/D-pad/QoL, Europe rev 0/1), old vs new: functions, hooks placed, warnings, and a diff of the generated C. Expected changes listed in the PR; anything else is a bug | maintainer's PC, from the player's own ROMs (nothing leaves the machine) | every item touching `recompiler/`, `common/`, `config/` or the ABI |
@@ -548,10 +548,12 @@ engine is what both games run on.
 
 #### Item 2.1 (ABI 4), the first to go through them
 
-G1/G2 CI on `engine/abi4` (both repositories). G3: `runtime/` and `recompiler/` byte-identical (done). G4: PH and ST
-dumps recompiled with `main`'s recompiler and the branch's; expected changes: PH hooks placed on functions found
-late (those that warned "hook target is not a known function" before), the extra overlay probes, `game_code` and
-`rom_sha1` in the game info table. G6/G10 on PC. G8 on the Pixel 8: install the branch's shell APK, let it build the
+G1/G2 CI on `engine/abi4` (both repositories). G3: `runtime/` and `recompiler/` byte-identical (done). G4 (done
+2026-12-02, PH USA D-pad and ST USA clean, D-pad, QoL): ST's output is unchanged but for the game info line
+(`game_code` added). PH's changes in 17 jump tables and nothing else: the old recompiler read up to 704 "cases" past
+each `cmp rY,#hi; bgt; subs rX,rY,#lo; addpl pc,...` table; the new one reads exactly `hi - lo + 1` (checked on all
+17), so the extra labels and the code decoded from past the tables are gone and no real case is lost. One overlay
+(15) gets 6 probes instead of 4. G6/G10 on PC. G8 on the Pixel 8: install the branch's shell APK, let it build the
 game on the phone (both compilers), play scripts and a short session in both games.
 
 ### Phase 1: build system (PR #47)
