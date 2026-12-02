@@ -582,7 +582,10 @@ void GlPresenter::end() {
 #endif
     glBindVertexArray(0);
     glUseProgram(0);
-    if (!SDL_GL_SwapWindow(window_)) {
+    const uint64_t swap_start = SDL_GetTicksNS();
+    const bool swapped = SDL_GL_SwapWindow(window_);
+    swap_ms_ = double(SDL_GetTicksNS() - swap_start) / 1e6;
+    if (!swapped) {
         if (errors_logged_ < 40) {
             std::fprintf(stderr, "video: SDL_GL_SwapWindow failed: %s\n", SDL_GetError());
             ++errors_logged_;

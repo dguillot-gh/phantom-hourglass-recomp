@@ -146,6 +146,8 @@ final class BugReport {
         if (!screen.isEmpty()) section(out, "game screen (display, window, surface, system bars)", screen);
         section(out, "settings (" + DsPad.PREFS + ")", prefs(c.getSharedPreferences(DsPad.PREFS, Context.MODE_PRIVATE)));
         section(out, "settings.ini", tail(new File(files, "settings.ini"), 16 * 1024));
+        section(out, "perf.txt (frame timing, one line a second, the last two minutes of play)",
+                tail(new File(files, "perf.txt"), 40 * 1024));
         section(out, "build-log.txt (the game build on this phone)",
                 tail(new File(files, "build-log.old.txt"), 8 * 1024) + tail(new File(files, "build-log.txt"), 32 * 1024));
         section(out, "log.txt (the end)",

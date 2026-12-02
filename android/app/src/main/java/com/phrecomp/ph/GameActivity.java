@@ -74,6 +74,8 @@ public class GameActivity extends SDLActivity {
         args.add(prefs.getString("language", "auto"));
         if (prefs.getBoolean("hd_text", false)) args.add("--hd-text");
         if (prefs.getBoolean("interpolate", false)) args.add("--interpolate");
+        // Developer option (the launcher's Settings, Developer): the frame timing log in log.txt too (perf_log.hpp).
+        if (prefs.getBoolean("perf_log", false)) args.add("--perf-log");
         return args.toArray(new String[0]);
     }
 

@@ -32,4 +32,7 @@ extern int FfccStableUV;
 extern int FfccSmoothTex;
 // NDSCart.cpp: cartridge transfers without gaps, at 4 cycles a word.
 extern bool FfccFastCart;
+// GPU.cpp: the renderers' CPU time (ns) since last taken, measured while FfccRenderTiming is set (frame timing log).
+extern long long FfccRenderNs;
+extern int FfccRenderTiming;
 }  // namespace melonDS
