@@ -706,12 +706,12 @@ Done first because every later phase builds with it, and generalising it now sav
 |---|---|---|---|---|
 | 1.1 | Ask CyrosX to rebase on PH `main` (conflict `tests/CMakeLists.txt`; keep the Linux AppImage job and CI unit tests) and to split the PR: A metadata+install, B CLI, C/D CI and script removal, E Android, F docs | - | S (review) | PR CI green on Windows, Linux, macOS |
 | 1.2 | Land A (CMake metadata, `InstallGame`, `ValidateLocalGame`, SDL version from metadata) | 1.1 | M | Windows release + Android shell built by CI; first-run game build on Windows from the PC launcher; existing saves and settings found |
-| 1.3 | Land B (the Python CLI) beside the PowerShell scripts, which become thin wrappers calling it | 1.2 | M | each `.ps1` path in the README still works; `python scripts/ph.py build/package/android/smoke` on Windows (CI) |
+| 1.3 | Land B (the Python CLI); the PowerShell scripts go (the maintainer, 2026-12-02: no wrappers, the CLI is the way) | 1.2 | M | `python scripts/ph.py doctor/setup/build/package/android/smoke-test` on Windows (CI and the maintainer's PC); README's build steps rewritten for the CLI |
 | 1.4 | Generalise the CLI: `scripts/build.py` + `game.json` (no `ph` in the code); check NDS Manager still reads `game.json` | 1.3 | M | the CLI's 48 tests + a test with ST's `game.json` |
 | 1.5 | Same CLI in ST (copy for now; it moves to the engine in Phase 2): ST's ROM variants (`release-dpad/clean/eur`, `bps_patch.py`) as `game.json` data | 1.4 | M | ST CI: Windows exe, Android shell; first-run build with clean, D-pad and EU dumps |
-| 1.6 | CI rewrite (D), Android `ndkVersion` from `game.json` (E), docs (F); remove the `.ps1` wrappers one release later | 1.5 | S | both games' release workflow on a `build-*` tag (asked first) |
+| 1.6 | CI rewrite (D), Android `ndkVersion` from `game.json` (E), docs (F) | 1.5 | S | both games' release workflow on a `build-*` tag (asked first) |
 
-Done when: both games build with the same CLI and presets on CI, the old entry points still work for a release.
+Done when: both games build with the same CLI and presets on CI and on the maintainer's PC, and the READMEs show the CLI. Decided 2026-12-02: PR 47 was rebased by the maintainer (CyrosX credited as author) and the `.ps1` scripts are replaced outright, without wrappers.
 
 ### Phase 2: shared engine
 
