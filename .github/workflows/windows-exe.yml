@@ -143,10 +143,74 @@ jobs:
         with:
           name: SpiritTracks-android-shell
           path: android/app/build/outputs/apk/debug/app-debug.apk
+  linux:
+    # The Linux AppImage: the program only (recompiler + TinyCC inside), like the exe; the game is built from the
+    # player's ROM on the first start. Built on Ubuntu 22.04 so it runs on distros with glibc 2.35 or newer.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - name: Tools and libraries (SDL's X11, Wayland, audio and input backends)
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q ninja-build gcc-12 g++-12 file xvfb imagemagick \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev libxtst-dev \
+            libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev libegl1-mesa-dev libgl1-mesa-dev \
+            libgles2-mesa-dev libasound2-dev libpulse-dev libdbus-1-dev libudev-dev libfuse2
+          pip install -q cmake==3.31.6
+      - name: Build
+        env:
+          CC: gcc-12
+          CXX: g++-12
+        run: |
+          cmake --preset linux-release
+          cmake --build --preset linux-release --target SpiritTracks
+      - name: AppImage
+        run: |
+          exe=$(find build/linux-release -name SpiritTracks -type f -perm -u+x | head -1)
+          mkdir -p AppDir/usr/bin AppDir/usr/share/icons/hicolor/256x256/apps AppDir/usr/share/applications
+          cp "$exe" AppDir/usr/bin/SpiritTracks
+          convert 'frontend/res/app.ico[0]' -resize 256x256 AppDir/usr/share/icons/hicolor/256x256/apps/spirittracks.png
+          cat > AppDir/usr/share/applications/spirittracks.desktop <<'DESKTOP'
+          [Desktop Entry]
+          Type=Application
+          Name=Spirit Tracks Recomp
+          Exec=SpiritTracks
+          Icon=spirittracks
+          Categories=Game;
+          DESKTOP
+          sed -i 's/^ *//' AppDir/usr/share/applications/spirittracks.desktop
+          wget -q https://github.com/linuxdeploy/linuxdeploy/releases/download/1-alpha-20250213-2/linuxdeploy-x86_64.AppImage
+          chmod +x linuxdeploy-x86_64.AppImage
+          export APPIMAGE_EXTRACT_AND_RUN=1
+          ./linuxdeploy-x86_64.AppImage --appdir AppDir --output appimage \
+            -d AppDir/usr/share/applications/spirittracks.desktop \
+            -i AppDir/usr/share/icons/hicolor/256x256/apps/spirittracks.png
+          mkdir -p out
+          mv ./*.AppImage out/ 2>/dev/null; rm -f out/linuxdeploy-x86_64.AppImage
+          mv out/*.AppImage out/SpiritTracks-x86_64.AppImage
+          file out/SpiritTracks-x86_64.AppImage
+          ldd AppDir/usr/bin/SpiritTracks | tee out/ldd.txt
+          ! grep -q "not found" out/ldd.txt
+      - name: Start-up check (a virtual screen, no ROM, it should open and wait at its welcome box)
+        run: |
+          set +e
+          xvfb-run -a -s "-screen 0 1280x720x24" bash -c '
+            APPIMAGE_EXTRACT_AND_RUN=1 timeout 20 ./out/SpiritTracks-x86_64.AppImage --data-dir /tmp/st-data > out/startup-log.txt 2>&1 &
+            sleep 12; import -window root out/startup-screen.png; wait'
+          code=$?
+          cat out/startup-log.txt
+          echo "exit code $code (124 = still running after 20 s, which is what a waiting welcome box looks like)"
+          [ $code = 124 ] || [ $code = 0 ]
+      - uses: actions/upload-artifact@v6
+        with:
+          name: SpiritTracks-linux
+          path: out
   release:
     # Only for v* tags: one Release per version, the files attached as they are (no zip), no game data in either.
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [windows, android]
+    needs: [windows, android, linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -161,12 +225,14 @@ jobs:
           mkdir out
           cp art/SpiritTracks-windows/SpiritTracks.exe out/SpiritTracks.exe
           cp art/SpiritTracks-android-shell/app-debug.apk out/SpiritTracks.apk
-          (cd out && sha256sum SpiritTracks.exe SpiritTracks.apk > SHA256SUMS.txt)
+          cp art/SpiritTracks-linux/SpiritTracks-x86_64.AppImage out/SpiritTracks-x86_64.AppImage
+          (cd out && sha256sum SpiritTracks.exe SpiritTracks.apk SpiritTracks-x86_64.AppImage > SHA256SUMS.txt)
           {
             echo "You need your own Spirit Tracks (USA) ROM: the game is built from it on your PC or phone the first time (about a minute). Nothing from the game is included here."
             echo
             echo "- Windows: download SpiritTracks.exe, run it, select your ROM."
             echo "- Android: install SpiritTracks.apk, then import your ROM in the app."
+            echo "- Linux (x86-64, test): download SpiritTracks-x86_64.AppImage, make it executable (chmod +x), run it, select your ROM."
             echo
             echo "Built from commit ${GITHUB_SHA::7}."
             echo

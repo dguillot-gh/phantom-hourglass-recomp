@@ -116,8 +116,16 @@ std::string build_game(const std::string& rom_path, const std::string& assets, c
 #ifdef _WIN32
     tcc_add_library_path(s, (tcc_dir + "/lib").c_str());
     ok = ok && tcc_add_library(s, "msvcrt") == 0;  // memcpy and friends
-#else
+#elif defined(__ANDROID__)
     ok = ok && tcc_add_file(s, "/system/lib64/libc.so") == 0;  // memcpy and friends
+#else
+    // Desktop Linux: memcpy and friends from the system's C library (its path differs between distros).
+    for (const char* libc : {"/lib/x86_64-linux-gnu/libc.so.6", "/usr/lib/x86_64-linux-gnu/libc.so.6", "/usr/lib64/libc.so.6",
+                             "/lib64/libc.so.6", "/usr/lib/libc.so.6"})
+        if (fs::exists(libc, ec)) {
+            ok = ok && tcc_add_file(s, libc) == 0;
+            break;
+        }
 #endif
     const std::string tmp = out_module + ".tmp";
     fs::create_directories(fs::u8path(out_module).parent_path(), ec);

@@ -1,5 +1,6 @@
 #include "menu.hpp"
 
+#include <cstring>
 #include <algorithm>
 #include <cstdio>
 
