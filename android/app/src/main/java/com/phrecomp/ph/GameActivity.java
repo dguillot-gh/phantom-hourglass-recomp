@@ -180,6 +180,7 @@ public class GameActivity extends SDLActivity {
         PhInput.nativeSetWide(wideMode);
         if (portrait()) pad.setScreen(PhInput.SCREEN_BOTH);
         dual = new DualDisplay(this, prefs);
+        clearBarBackgrounds();
         hideSystemBars();
         // Some devices (the Odin 2 Portal's taskbar) still show the bars when the game's surface is first laid out,
         // and keep the picture above them until the app is left and reopened: hide them again once SDL has started,
@@ -187,6 +188,10 @@ public class GameActivity extends SDLActivity {
         final View decor = getWindow().getDecorView();
         decor.postDelayed(this::hideSystemBars, 500);
         decor.postDelayed(this::hideSystemBars, 1500);
+        // Some (the Odin Portal, Spirit Tracks #55) still keep a navigation bar over the bottom of the picture after
+        // that, until the screen turns or the app is left and reopened: then show the bars and hide them again, as
+        // those do.
+        for (int ms : new int[] {2000, 4000, 7000}) decor.postDelayed(this::rehideIfCovered, ms);
         screenLog("start");
         decor.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
             if (r - l != or - ol || b - t != ob - ot) screenLog("layout");
@@ -273,6 +278,51 @@ public class GameActivity extends SDLActivity {
         screenLog(focused ? "focus" : "unfocus");
         if (focused) hideSystemBars();
         else if (pad != null) pad.releaseAll();
+    }
+
+    /* If a system bar does stay up, the picture shows through it: not a black strip over the bottom of the game. */
+    @SuppressWarnings("deprecation")
+    private void clearBarBackgrounds() {
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+        getWindow().setStatusBarColor(android.graphics.Color.TRANSPARENT);
+        getWindow().setNavigationBarColor(android.graphics.Color.TRANSPARENT);
+        if (Build.VERSION.SDK_INT >= 29) {
+            getWindow().setStatusBarContrastEnforced(false);
+            getWindow().setNavigationBarContrastEnforced(false);
+        }
+    }
+
+    /* True while a system bar, or a window or surface smaller than the screen, still takes part of it. */
+    @SuppressWarnings("deprecation")
+    private boolean barsCover() {
+        final android.util.DisplayMetrics real = new android.util.DisplayMetrics();
+        getWindowManager().getDefaultDisplay().getRealMetrics(real);
+        final View decor = getWindow().getDecorView();
+        if (decor.getHeight() > 0 && (decor.getWidth() < real.widthPixels || decor.getHeight() < real.heightPixels))
+            return true;
+        if (mSurface != null && mSurface.getHeight() > 0
+                && (mSurface.getWidth() < real.widthPixels || mSurface.getHeight() < real.heightPixels))
+            return true;
+        if (Build.VERSION.SDK_INT >= 30) {
+            final WindowInsets in = decor.getRootWindowInsets();
+            return in != null && in.isVisible(WindowInsets.Type.navigationBars());
+        }
+        return false;
+    }
+
+    /* The bars shown and hidden again (what turning the screen does) while one still covers part of the screen. */
+    @SuppressWarnings("deprecation")
+    private void rehideIfCovered() {
+        if (isFinishing() || !hasWindowFocus() || isInMultiWindowMode() || !barsCover()) return;
+        screenLog("covered");
+        android.util.Log.i("PHGame", "screen: still covered after the start: showing and hiding the bars again");
+        if (Build.VERSION.SDK_INT >= 30) {
+            final WindowInsetsController c = getWindow().getInsetsController();
+            if (c != null) c.show(WindowInsets.Type.systemBars());
+        } else {
+            getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+        }
+        getWindow().getDecorView().postDelayed(this::hideSystemBars, 150);
     }
 
     @SuppressWarnings("deprecation")
