@@ -231,7 +231,11 @@ bool RuntimeImpl::load_state_now(std::string& error) {
     u32 melon_len = h.u32v();
     if (!h.ok || magic != kStateMagic) return error = "not a save state", false;
     if (version != 1 && version != kStateVersion) return error = "a save state from another version of the program", false;
-    if (id != cart_id()) return error = "a save state of another game or release", false;
+    // (the low half of the id is the game code's first two letters: the same game, another dump or release)
+    if (id != cart_id())
+        return error = ((id ^ cart_id()) & 0xFFFFu) == 0 ? "made with another ROM of this game (a patched or clean dump)"
+                                                        : "a save state of another game or release",
+               false;
     if (h.at + size_t(rt_len) + melon_len != data.size()) return error = "the save state file is incomplete", false;
     Reader r{data.data() + h.at, rt_len};
     const u8* melon = data.data() + h.at + rt_len;

@@ -452,6 +452,9 @@ void Window::draw(const View& v, const std::vector<Stop>& stops) {
         text(cx0 + 44, h_ - 98, fit(line, kNote, max_w), kNote, 0xC8CCD4);
         if (v.can_play && !v.resume_time.empty())
             text(cx0 + 44, h_ - 76, fit("Last played  " + v.resume_time, kNote, max_w), kNote, kGrey);
+        if (v.can_migrate)
+            text(cx0 + 44, h_ - 54, fit("Save states from another ROM: Settings, Game files, Migrate", kNote, max_w),
+                 kNote, v.accent);
     } else {
         const SDL_FRect panel{cx0 + 28, kHeader + 24, w_ - cx0 - 56, h_ - kHeader - 48};
         round_rect(panel, 8, kPanel, 240);
@@ -516,15 +519,16 @@ void Window::draw(const View& v, const std::vector<Stop>& stops) {
     }
     if (page_ == 1 && tab_ == 1) {  // the Game files rows' titles and details
         const float px = kRail + 28 + 28;
-        const std::array<std::pair<std::string, std::string>, 4> rows = {{
+        const std::array<std::pair<std::string, std::string>, 5> rows = {{
             {"Game ROM", v.rom_line.empty() ? "None kept yet" : v.rom_line},
             {"Game build", v.game_line},
             {"Data folder", v.data_dir},
             {"Bug report", "A text file with the logs and versions, then GitHub"},
+            {"Save states from another ROM", v.can_migrate ? v.migrate_line : "None"},
         }};
         for (size_t r = 0; r < rows.size(); r++) {
-            const float y = kHeader + 24 + 76 + float(r) * 92;
-            const SDL_FRect card{px - 12, y - 10, w_ - px - 56 - 4, 76};
+            const float y = kHeader + 24 + 76 + float(r) * files_pitch();
+            const SDL_FRect card{px - 12, y - 10, w_ - px - 56 - 4, files_pitch() - 16};
             round_rect(card, 8, kChip, 110);
             text(px + 4, y + 4, rows[r].first, kBody, kText);
             std::string detail = rows[r].second;
@@ -612,11 +616,12 @@ std::vector<Window::Stop> Window::layout(const View& v) const {
     } else {
         const std::pair<const char*, Action> rows[] = {
             {"Change ROM\xE2\x80\xA6", Action::ChangeRom}, {"Rebuild game", Action::Rebuild}, {"Open folder", Action::OpenFolder},
-            {"Report a bug", Action::ReportBug}};
-        for (int r = 0; r < 4; r++) {
+            {"Report a bug", Action::ReportBug}, {"Migrate\xE2\x80\xA6", Action::Migrate}};
+        for (int r = 0; r < 5; r++) {
             Stop s;
             s.text = rows[r].first, s.action = rows[r].second;
-            const float y = kHeader + 24 + 76 + float(r) * 92;
+            s.enabled = rows[r].second != Action::Migrate || v.can_migrate;
+            const float y = kHeader + 24 + 76 + float(r) * files_pitch();
             s.at = {panel.x + panel.w - 28 - 6 - 180, y + 9, 180, 38};
             stops.push_back(s);
         }
