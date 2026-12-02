@@ -13,10 +13,9 @@ namespace {
 
 std::atomic<int> g_x{0}, g_y{0};  // the stick, -1000..1000 (y down)
 
-// BKIE (USA), the D-pad patch v0.9c (its routines at 0x02044B00..0x02044D78, read from the patched ARM9). The game's
-// input pointer (0x0204A0F0 + 3564; held buttons at +288) and the camera's yaw function (r0 = the camera, r8 here) are
+// BKIE (USA), the D-pad patch v0.9c (its routines at 0x02044B00..0x02044D78, read from the patched ARM9). The buttons
+// are the player's (st::pad_held: Select stops it, Y walks); the camera's yaw function (r0 = the camera, r8 here) is
 // per release: st_hooks.cpp, addresses().
-constexpr uint32_t kHeldOffset = 288;
 // UnkStruct_027e0ce0_40_Base_14 (r4 here; zeldaret/st include/Unknown/UnkStruct_027e0ce0.hpp):
 constexpr uint32_t kDist = 0x3C;      // mUnk_3C: the stylus's distance from Link, fx32 pixels
 constexpr uint32_t kUnk40 = 0x40;     // mUnk_40, mUnk_5C: cleared, as the patch does
@@ -39,6 +38,11 @@ void set_stick(float x, float y) {
     g_y.store(int(std::clamp(y, -1.0f, 1.0f) * 1000.0f), std::memory_order_relaxed);
 }
 
+uint32_t stick_held() {
+    return stick_dpad(float(g_x.load(std::memory_order_relaxed)) / 1000.0f,
+                      float(g_y.load(std::memory_order_relaxed)) / 1000.0f);
+}
+
 uint32_t stick_dpad(float x, float y) {
     const float mag = std::hypot(x, y);
     if (mag < kDeadZone) return 0;
@@ -58,8 +62,7 @@ extern "C" int st_stick_move(NtrCpu* c) {
     const float y = float(st::g_y.load(std::memory_order_relaxed)) / 1000.0f;
     const float mag = std::min(1.0f, std::hypot(x, y));
     if (mag < st::kDeadZone) return 0;
-    const uint32_t input = ntr_rd32(c, st::addresses().input_ptr);
-    const uint32_t held = (input >= 0x02000000u && input < 0x02400000u) ? ntr_rd32(c, input + st::kHeldOffset) : 0;
+    const uint32_t held = st::pad_held();  // (the player's: the game no longer sees Select or Y, st_actions.hpp)
     if (held & st::kSelect) return 0;
 
     // The camera's yaw, as the patch asks for it (the call may change any register: they are put back after).

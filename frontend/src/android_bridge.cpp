@@ -9,7 +9,8 @@
 #include "pad_input.hpp"
 
 extern "C" JNIEXPORT void JNICALL Java_com_strecomp_st_StInput_nativeSetButtons(JNIEnv*, jclass, jint held) {
-    st::pad::held.store(uint32_t(held));
+    const uint32_t was = st::pad::held.exchange(uint32_t(held));
+    st::pad::pressed.fetch_or(uint32_t(held) & ~was);  // (a press, kept even if let go before the next frame)
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_strecomp_st_StInput_nativeSetMic(JNIEnv*, jclass, jboolean on) {
@@ -53,6 +54,24 @@ extern "C" JNIEXPORT void JNICALL Java_com_strecomp_st_StInput_nativeSetHdText(J
 
 extern "C" JNIEXPORT void JNICALL Java_com_strecomp_st_StInput_nativeSetSubtitles(JNIEnv*, jclass, jboolean on) {
     st::pad::subtitles.store(on != JNI_FALSE ? 1 : 0);
+}
+
+extern "C" JNIEXPORT void JNICALL Java_com_strecomp_st_StInput_nativeSetPadMode(JNIEnv*, jclass, jint mode) {
+    st::pad::pad_mode.store(mode >= 0 && mode <= 2 ? mode : 0);
+}
+
+extern "C" JNIEXPORT void JNICALL Java_com_strecomp_st_StInput_nativeSetPadPlay(JNIEnv*, jclass, jboolean on) {
+    st::pad::pad_play.store(on != JNI_FALSE ? 1 : 0);
+}
+
+extern "C" JNIEXPORT void JNICALL Java_com_strecomp_st_StInput_nativeSetPadMap(JNIEnv* env, jclass, jstring map) {
+    const char* text = env->GetStringUTFChars(map, nullptr);
+    {
+        std::lock_guard<std::mutex> lock(st::pad::pad_map_mutex);
+        st::pad::pad_map_text = text ? text : "";
+    }
+    if (text) env->ReleaseStringUTFChars(map, text);
+    st::pad::pad_map_new = true;
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_strecomp_st_StInput_nativeSetFps(JNIEnv*, jclass, jboolean on) {

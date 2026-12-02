@@ -70,6 +70,8 @@
 #include "st_text.hpp"
 #include "png.hpp"
 #include "gl_present.hpp"
+#include "button_map.hpp"
+#include "st_actions.hpp"
 #ifndef __ANDROID__
 #include "bug_report.hpp"
 #include "menu.hpp"
@@ -100,6 +102,7 @@ using st::Layout;
 
 namespace st::pad {
 std::atomic<uint32_t> held{0};
+std::atomic<uint32_t> pressed{0};
 std::atomic<bool> blow{false};
 std::atomic<bool> blow_sample{false};
 std::atomic<bool> lid{false};
@@ -125,6 +128,11 @@ std::atomic<bool> resume_done{false};
 std::atomic<int> wide_mode{-1};
 std::atomic<int> hd_text{-1};
 std::atomic<int> subtitles{-1};
+std::atomic<int> pad_play{-1};
+std::atomic<int> pad_mode{-1};
+std::mutex pad_map_mutex;
+std::string pad_map_text;
+std::atomic<bool> pad_map_new{false};
 std::atomic<bool> unpaced{false};  // developer option (testing only): no frame limit
 std::atomic<int> map_x{0}, map_y{0}, map_w{0}, map_h{0};
 std::atomic<bool> map_hidden{false};
@@ -278,6 +286,9 @@ struct Settings {
     int fixes = 0;        // 3D fixes, bits: 1 fewer seams (GPU renderer's better polygons), 2 stable textures (no warp)
     bool hd_text = false; // render OBJ dialogue text with an embedded vector TrueType font
     bool subtitles = false; // replicate top-screen dialogue as subtitles on touch screen
+    int pad_mode = 0;      // the Controls: 0 Auto, 1 Controller, 2 Touch (menu.hpp)
+    bool pad_play = true;  // Button actions: the D-pad controls on the field, the pointer elsewhere (st_actions.hpp)
+    st::ButtonMap buttons = st::default_button_map();  // the pad editor's map (button_map.hpp)
     int language = kLangAuto;  // DS firmware language: -1 auto (system locale), 0-5 explicit DS code
     bool interp = false;  // 3D at 60 fps: the game's 30 fps 3D blended (a test; one frame more latency)
 };
@@ -307,6 +318,10 @@ Settings load_settings(const fs::path& p) {
         else if (k == "hd_text") s.hd_text = v == "1";
         else if (k == "interpolate") s.interp = v == "1";
         else if (k == "subtitles") s.subtitles = v == "1";
+        else if (k == "pad_play") s.pad_play = v == "1";
+        else if (k == "pad_mode") s.pad_mode = std::clamp(std::atoi(v.c_str()), 0, 2);
+        else if (k == "pad_map") st::parse_pad_map(v, s.buttons);
+        else if (k == "key_map") st::parse_key_map(v, s.buttons);
         else if (k == "language") {
             const int parsed = parse_language(v);
             if (parsed >= kLangAuto) s.language = parsed;
@@ -338,6 +353,10 @@ void save_settings(const fs::path& p, const Settings& s) {
     f << "hd_text=" << (s.hd_text ? 1 : 0) << "\n";
     f << "interpolate=" << (s.interp ? 1 : 0) << "\n";
     f << "subtitles=" << (s.subtitles ? 1 : 0) << "\n";
+    f << "pad_play=" << (s.pad_play ? 1 : 0) << "\n";
+    f << "pad_mode=" << s.pad_mode << "\n";
+    f << "pad_map=" << st::pad_map_string(s.buttons) << "\n";
+    f << "key_map=" << st::key_map_string(s.buttons) << "\n";
     f << "language=" << language_name(s.language) << "\n";
 }
 
@@ -436,6 +455,7 @@ bool load_script(const fs::path& p, std::vector<ScriptStep>& out, std::string& e
 // ---- what the main thread and the game thread share ---------------------------------------------------------------
 struct Shared {
     bool europe = false;  // a BKIP (Europe) ROM: the menu also offers German and Italian
+    bool rom_patched = false;  // a game built from a D-pad patched ROM: its own code plays Link (no Button actions)
     // Input, written by the main thread.
     std::atomic<uint32_t> held{0};
     std::atomic<uint32_t> pressed{0};  // went down since the game thread last took them (taps shorter than a frame)
@@ -446,6 +466,13 @@ struct Shared {
     std::atomic<bool> blow_sample{false};
     std::atomic<bool> stick_on{false};       // the analog stick moves Link (st_stick.hpp)
     std::atomic<int> stick_x{0}, stick_y{0};  // where it is, -1000..1000 (y down)
+    std::atomic<bool> pad_play{false};       // Button actions (st_actions.hpp): on, and the ROM not patched
+    std::atomic<int> pointer_stick_x{0}, pointer_stick_y{0};  // the stick for the pointer (always, -1000..1000)
+    // Button actions' pointer is up (st_actions.hpp): with the top screen alone shown, the touch screen is shown
+    // instead meanwhile (the pointer is there), and the top one again after - one screen, a controller, the whole game.
+    std::atomic<bool> pointer_shown{false};
+    std::atomic<bool> pad_connected{false};
+    std::atomic<int> pad_mode{0};  // the Controls setting: 0 Auto, 1 Controller (always the pointer), 2 Touch (never)  // a controller is connected (the pointer is drawn only then, or once used)
     // Widescreen as drawn: the extra pixels each side of the wide screen (0: none), and its layer (0 top, 1 bottom).
     std::atomic<int> wide_extra{0}, wide_layer{1};
     std::mutex hud_mutex;  // the HUD clusters moved to the edges in the frame shown (st::to_ds)
@@ -468,6 +495,8 @@ struct Shared {
     int menu_selected = 0;
     int menu_page = 0;
     int menu_category = 0;
+    int menu_capture = -1;     // (the pad editor)
+    int menu_bind_focus = 0;
     bool video_dirty = false;
     std::atomic<bool> gpu_failed{false};  // the GPU renderer could not start
     std::atomic<bool> compute_failed{false};  // the compute renderer was asked for and cannot run (the OpenGL one does)
@@ -498,6 +527,7 @@ struct Shared {
     std::mutex save_mutex;
     std::vector<uint8_t> save;
     bool save_dirty = false;
+    bool save_backup_pending = false;  // a state was loaded: the file is kept once before the game's next save
 
     std::atomic<int> started{0};  // 1: the game is running; -1: it could not start (start_error)
     std::string start_error;
@@ -562,16 +592,7 @@ public:
         int tx = s_.touch_x.load(), ty = s_.touch_y.load();
         bool blow = live && s_.blow.load();
         bool blow_sample = live && s_.blow_sample.load();
-        // The analog stick (st_stick.hpp: the game's code reads it this frame); a finger on the touch screen comes first.
-        // It also holds the D-pad direction it points to (8 ways): the D-pad patch decides from the D-pad whether Link
-        // is moving at all (its 0x02044CB8: the walk/run state), and the stick then sets the exact direction and speed.
-        if (live && s_.stick_on.load() && !touching) {
-            const float sx = float(s_.stick_x.load()) / 1000.0f, sy = float(s_.stick_y.load()) / 1000.0f;
-            st::set_stick(sx, sy);
-            held |= st::stick_dpad(sx, sy);
-        } else {
-            st::set_stick(0.0f, 0.0f);
-        }
+        // (a script's steps first, as in Phantom Hourglass: its buttons drive Button actions as a player's would)
         bool quit = false;
         for (const ScriptStep& st : script_) {
             if (st.frame == f) {
@@ -587,6 +608,62 @@ public:
                 if (st.blow) blow = true;
             }
         }
+        // Button actions (st_actions.hpp): the game's own code reads the player's buttons where it reads the stylus
+        // (st_pad.cpp, st::set_buttons below); the game itself no longer sees them as buttons, but for Select's
+        // screens (Layout). Where Link cannot move (the game's screens, a conversation, the train), the pointer on the
+        // touch screen. (In scripted runs too, as in Phantom Hourglass: a script's buttons drive it; the stick only
+        // when live.)
+        const bool link_free = st::link_free_frame();
+        const bool pad_play = s_.pad_play.load();
+        // (L or R held: an item held ready - its pointer starts on Link; B is the item's then, not the back arrow)
+        const bool item = pad_play && link_free && (held & (ntr::KeyL | ntr::KeyR));
+        // (the Controls setting: Touch never uses the pointer; Controller always shows it)
+        const int mode = s_.pad_mode.load();
+        // (Auto: only while a controller is connected - with none, the on-screen buttons and touch alone, as in Touch;
+        // the pointer, hidden, would otherwise still take the on-screen A and D-pad)
+        const bool pointer_on = mode == 1 || (mode == 0 && s_.pad_connected.load());
+        const bool pointing = pad_play && pointer_on && (!link_free || item);
+        if (item && !pointer_.shown())
+            if (int lx = 0, ly = 0; st::link_on_screen(lx, ly)) pointer_.place(float(lx), float(ly));
+        if (pointing != pointer_.shown() && st::pad_debug())
+            std::fprintf(stderr, "pad: pointer %s (frame %llu)\n", pointing ? "on" : "off", (unsigned long long)f);
+        // The screen (st_actions.hpp, screen_of): on the train B touches nothing (the corner is "Route" there); on
+        // the Spirit Flute Left / Right (or the stick) slide the flute, and L, R or X blows (X: else the spin attack).
+        const st::actions::Screen screen = pad_play ? screen_now() : st::actions::Screen::Other;
+        if (screen != last_screen_ && st::pad_debug())
+            std::fprintf(stderr, "pad: screen %d (frame %llu)\n", int(screen), (unsigned long long)f);
+        last_screen_ = screen;
+        const bool flute = pointing && screen == st::actions::Screen::Flute;
+        const float pointer_sx = pointing && live ? float(s_.pointer_stick_x.load()) / 1000.0f : 0.0f;
+        const float pointer_sy = pointing && live ? float(s_.pointer_stick_y.load()) / 1000.0f : 0.0f;
+        constexpr uint32_t kLeftRight = ntr::KeyLeft | ntr::KeyRight;
+        const st::actions::Pointer::Touch pt = pointer_.step(
+            pointing, flute ? held & ~kLeftRight : held, pressed, flute ? 0.0f : pointer_sx, flute ? 0.0f : pointer_sy,
+            item || screen == st::actions::Screen::Train);
+        const st::actions::Pointer::Touch ft = flute ? flute_.step(held, pointer_sx) : st::actions::Pointer::Touch{};
+        if (!flute) flute_.reset();
+        if (flute && (held & (ntr::KeyL | ntr::KeyR | ntr::KeyX))) blow = true;  // (R3 blows anywhere: the main loop)
+        st::set_pad_active(pad_play && !pointing);
+        st::set_pad_play(pad_play);
+        s_.pointer_shown = pointer_.visible(pointer_on);
+        if (ft.on && !touching) touching = true, tx = ft.x, ty = ft.y;
+        if (pt.on && !touching) touching = true, tx = pt.x, ty = pt.y;
+        // The analog stick (st_stick.hpp: the game's code reads it this frame); a finger on the touch screen comes first.
+        // The hooks get it with the buttons, its direction among them (st::set_buttons, as Phantom Hourglass's
+        // padhooks): the D-pad's moves decide from a direction held whether Link moves at all, the stick then the
+        // exact way and speed. Without Button actions (a patched ROM: the patch's own code reads the game's D-pad)
+        // the game gets that direction itself.
+        if (live && s_.stick_on.load() && !touching && !pointing) {
+            const float sx = float(s_.stick_x.load()) / 1000.0f, sy = float(s_.stick_y.load()) / 1000.0f;
+            st::set_stick(sx, sy);
+            if (!pad_play) held |= st::stick_dpad(sx, sy);
+        } else {
+            st::set_stick(0.0f, 0.0f);
+        }
+        // The hooks get the player's buttons, then the game what Layout leaves it.
+        st::set_buttons(held, pressed);
+        if (pad_play) play_.step(held, pressed);
+        else play_.reset();
         if (s_.shot_request.exchange(false)) {
             std::error_code ec;
             fs::create_directories(s_.shot_dir, ec);
@@ -595,6 +672,8 @@ public:
         if (continue_ && f == 2) continue_ = false, start_load(kResumeSlot);
         if (const int slot = s_.state_save.exchange(0)) start_save(slot);
         if (const int slot = s_.state_load.exchange(0)) start_load(slot);
+        if (blow != last_blow_ && st::pad_debug()) std::fprintf(stderr, "pad: blow %s\n", blow ? "on" : "off");
+        last_blow_ = blow;
         ntr::set_mic_blow(blow);
         ntr::set_mic_sample(blow_sample);
         rt_->set_buttons(held, pressed);
@@ -696,6 +775,10 @@ public:
     void on_state_loaded(bool ok, const std::string& error) override {
         const int slot = load_slot_;
         load_slot_ = 0;
+        if (ok) {  // (the state brought its own save memory: the next save the game makes replaces the file)
+            std::lock_guard<std::mutex> lock(s_.save_mutex);
+            s_.save_backup_pending = true;
+        }
         if (ok) {
             st::hd_text_reset();
             if (!load_hd_text_.empty()) st::hd_text_restore(load_hd_text_);
@@ -706,6 +789,26 @@ public:
     }
 
 private:
+    // Button actions' pointer (st_actions.hpp), on the touch screen drawn at `bottom` (`extra`: its wide pixels each
+    // side): a ring with a dot, dark edged.
+    void draw_pointer(const st::Rect& bottom, int extra) {
+        if (!s_.pointer_shown.load()) return;
+        const float sx = bottom.w / (256.0f + 2.0f * float(extra)), sy = bottom.h / 192.0f;
+        const float cx = bottom.x + (pointer_.x() + float(extra)) * sx;
+        const float cy = bottom.y + pointer_.y() * sy;
+        const float u = std::max(1.0f, sy);  // one DS pixel
+        auto ring = [&](float r, float t, uint32_t argb) {
+            gl_->fill({cx - r, cy - r, 2 * r, t}, argb);
+            gl_->fill({cx - r, cy + r - t, 2 * r, t}, argb);
+            gl_->fill({cx - r, cy - r, t, 2 * r}, argb);
+            gl_->fill({cx + r - t, cy - r, t, 2 * r}, argb);
+        };
+        ring(6.0f * u, 3.0f * u, 0xC0000000u);
+        ring(5.0f * u, 1.0f * u, 0xFFFFFFFFu);
+        gl_->fill({cx - 1.5f * u, cy - 1.5f * u, 3.0f * u, 3.0f * u}, 0xC0000000u);
+        gl_->fill({cx - 0.5f * u, cy - 0.5f * u, 1.0f * u, 1.0f * u}, 0xFFFFFFFFu);
+    }
+
     // A save state of the frame being shown: its picture now, the state itself when the game gives a moment.
     void start_save(int slot) {
         if (save_slot_) {  // (one at a time; the resume state right after)
@@ -757,7 +860,7 @@ private:
     void draw(const ntr::Frame& frame, bool count_game_frame = true) {
         Settings view;
         bool menu_open, video_dirty;
-        int selected, page, category = 0;
+        int selected, page, category = 0, capture = -1, bind_focus = 0;
         {
             std::lock_guard<std::mutex> lock(s_.view_mutex);
             view = s_.view;
@@ -765,7 +868,9 @@ private:
             selected = s_.menu_selected;
             page = s_.menu_page;
             category = s_.menu_category;
-            (void)selected, (void)page;
+            capture = s_.menu_capture;
+            bind_focus = s_.menu_bind_focus;
+            (void)selected, (void)page, (void)capture, (void)bind_focus;
             video_dirty = s_.video_dirty;
             s_.video_dirty = false;
         }
@@ -839,9 +944,11 @@ private:
             const bool hud_here = extra > 0 && frame.wide_layer == sl;
             gl_->draw_hd_text(sl, d.second, layer_wide(sl) ? extra : 0, hud_here ? frame_hud.data() : nullptr,
                               hud_here ? frame_hud_count : 0);
+            if (sl == 1) draw_pointer(d.second, layer_wide(1) ? extra : 0);
             st::second::end();
         } else {
-            v = st::compute_views(float(w), float(h), view.layout, view.stretch, extra, dual_3d_ ? 2 : frame.wide_layer);
+            const Layout shown = view.layout == Layout::Top && s_.pointer_shown.load() ? Layout::Bottom : view.layout;
+            v = st::compute_views(float(w), float(h), shown, view.stretch, extra, dual_3d_ ? 2 : frame.wide_layer);
         }
         gl_->begin(w, h);
         const float ui = std::max(1.0f, SDL_GetWindowDisplayScale(window_));
@@ -859,6 +966,7 @@ private:
             if (!v.top_shown && view.subtitles) {
                 gl_->draw_top_subtitles_on_bottom(v.bottom, layer_wide(1) ? extra : 0, ui);
             }
+            draw_pointer(v.bottom, layer_wide(1) ? extra : 0);
         }
         // The minimap: the screen not shown, small, where the phone's pad put it (st::pad::map_*), like a game's
         // corner map. The same picture as that screen would show, kept to its own shape inside the rectangle.
@@ -958,6 +1066,8 @@ private:
             menu.open = true;
             menu.page = page;
             menu.category = category;
+            menu.capture = capture;
+            menu.bind_focus = bind_focus;
             menu.selected = selected;
             st::MenuState ms{view.layout, view.gpu, view.scale, view.smooth, view.fps, view.fullscreen, s_.gpu_failed.load(),
                              view.slot, times_};
@@ -973,6 +1083,10 @@ private:
             ms.compute = view.compute;
             ms.hd_text = view.hd_text;
             ms.subtitles = view.subtitles;
+            ms.buttons = view.buttons;
+            ms.pad_play = view.pad_play;
+            ms.pad_mode = view.pad_mode;
+            ms.rom_patched = s_.rom_patched;
             ms.unpaced = st::pad::unpaced.load();
             ms.language = view.language;
             ms.europe = s_.europe;
@@ -1032,6 +1146,18 @@ private:
     uint64_t fps_since_ = 0, fps_frames_ = 0;  // (the FPS counter)
     std::chrono::steady_clock::time_point next_{};
     st::GlPresenter* gl_ = nullptr;  // (null: the phone's fallback, the main thread draws)
+    st::actions::Pointer pointer_;   // Button actions' pointer on the game's screens (st_actions.hpp)
+    st::actions::Flute flute_;       // ...the Spirit Flute's drag
+    st::actions::Layout play_;       // Button actions: what the game still sees of the buttons (st_actions.hpp)
+    st::actions::Screen last_screen_ = st::actions::Screen::Other;  // (the debug log's)
+    // The game's screen now, from the overlays it has loaded (st_actions.hpp).
+    st::actions::Screen screen_now() const {
+        uint32_t loaded[st::actions::kOverlaySlots];
+        for (int i = 0; i < st::actions::kOverlaySlots; i++)
+            loaded[i] = rt_->peek32(st::addresses().overlay_manager + 4u * uint32_t(i));
+        return st::actions::screen_of(loaded, st::actions::kOverlaySlots);
+    }
+    bool last_blow_ = false;         // (the debug log's blow on / off)
     int map_input_quiet_ = 1000;  // frames since the player last moved Link (the minimap's cutscene check)
     int map_touch_frames_ = 0;    // frames the touch screen has been held (the same check)
     int last_wide_layer_ = -1;    // two-screen 3D: the screen engine A was on last frame,
@@ -1097,69 +1223,39 @@ int SDLCALL game_thread(void* p) {
     return 0;
 }
 
-// Keyboard: arrows = D-pad, X = A, Z = B, S = X, A = Y, Q = L, W = R, Enter = Start, Right Shift / Backspace = Select.
-uint32_t keyboard_buttons() {
+// The keyboard and gamepad through the player's button map (the menu's Buttons category; button_map.hpp). The
+// numbers it keeps are SDL's own:
+static_assert(st::kPadSouth == SDL_GAMEPAD_BUTTON_SOUTH && st::kPadEast == SDL_GAMEPAD_BUTTON_EAST &&
+              st::kPadWest == SDL_GAMEPAD_BUTTON_WEST && st::kPadNorth == SDL_GAMEPAD_BUTTON_NORTH &&
+              st::kPadBack == SDL_GAMEPAD_BUTTON_BACK && st::kPadGuide == SDL_GAMEPAD_BUTTON_GUIDE &&
+              st::kPadStart == SDL_GAMEPAD_BUTTON_START && st::kPadLeftStick == SDL_GAMEPAD_BUTTON_LEFT_STICK &&
+              st::kPadRightStick == SDL_GAMEPAD_BUTTON_RIGHT_STICK &&
+              st::kPadLeftShoulder == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER &&
+              st::kPadRightShoulder == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER &&
+              st::kPadUp == SDL_GAMEPAD_BUTTON_DPAD_UP && st::kPadDown == SDL_GAMEPAD_BUTTON_DPAD_DOWN &&
+              st::kPadLeft == SDL_GAMEPAD_BUTTON_DPAD_LEFT && st::kPadRight == SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
+static_assert(SDL_SCANCODE_X == 27 && SDL_SCANCODE_Z == 29 && SDL_SCANCODE_RSHIFT == 229 && SDL_SCANCODE_BACKSPACE == 42);
+
+uint32_t keyboard_buttons(const st::ButtonMap& m) {
     const bool* k = SDL_GetKeyboardState(nullptr);
     uint32_t b = 0;
-    if (k[SDL_SCANCODE_X]) b |= ntr::KeyA;
-    if (k[SDL_SCANCODE_Z]) b |= ntr::KeyB;
-    if (k[SDL_SCANCODE_S]) b |= ntr::KeyX;
-    if (k[SDL_SCANCODE_A]) b |= ntr::KeyY;
-    if (k[SDL_SCANCODE_Q]) b |= ntr::KeyL;
-    if (k[SDL_SCANCODE_W]) b |= ntr::KeyR;
-    if (k[SDL_SCANCODE_RETURN]) b |= ntr::KeyStart;
-    if (k[SDL_SCANCODE_RSHIFT] || k[SDL_SCANCODE_BACKSPACE]) b |= ntr::KeySelect;
-    if (k[SDL_SCANCODE_UP]) b |= ntr::KeyUp;
-    if (k[SDL_SCANCODE_DOWN]) b |= ntr::KeyDown;
-    if (k[SDL_SCANCODE_LEFT]) b |= ntr::KeyLeft;
-    if (k[SDL_SCANCODE_RIGHT]) b |= ntr::KeyRight;
+    for (int i = 0; i < st::kDsButtons; i++)
+        if (const int sc = m.key[size_t(i)]; sc > 0 && sc < SDL_SCANCODE_COUNT && k[sc]) b |= st::ds_bit(i);
+    if (m.select_key2 > 0 && m.select_key2 < SDL_SCANCODE_COUNT && k[m.select_key2]) b |= ntr::KeySelect;
     return b;
 }
 
-uint32_t key_bit(SDL_Scancode sc) {
-    switch (sc) {
-        case SDL_SCANCODE_X: return ntr::KeyA;
-        case SDL_SCANCODE_Z: return ntr::KeyB;
-        case SDL_SCANCODE_S: return ntr::KeyX;
-        case SDL_SCANCODE_A: return ntr::KeyY;
-        case SDL_SCANCODE_Q: return ntr::KeyL;
-        case SDL_SCANCODE_W: return ntr::KeyR;
-        case SDL_SCANCODE_RETURN: return ntr::KeyStart;
-        case SDL_SCANCODE_RSHIFT:
-        case SDL_SCANCODE_BACKSPACE: return ntr::KeySelect;
-        case SDL_SCANCODE_UP: return ntr::KeyUp;
-        case SDL_SCANCODE_DOWN: return ntr::KeyDown;
-        case SDL_SCANCODE_LEFT: return ntr::KeyLeft;
-        case SDL_SCANCODE_RIGHT: return ntr::KeyRight;
-        default: return 0;
-    }
-}
+uint32_t key_bit(const st::ButtonMap& m, SDL_Scancode sc) { return st::key_bits(m, int(sc)); }
 
-// Gamepad, by position (the DS's A is the right face button, as on a Nintendo pad): D-pad or left stick = D-pad.
-uint32_t pad_button_bit(int button) {
-    switch (button) {
-        case SDL_GAMEPAD_BUTTON_EAST: return ntr::KeyA;
-        case SDL_GAMEPAD_BUTTON_SOUTH: return ntr::KeyB;
-        case SDL_GAMEPAD_BUTTON_NORTH: return ntr::KeyX;
-        case SDL_GAMEPAD_BUTTON_WEST: return ntr::KeyY;
-        case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: return ntr::KeyL;
-        case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: return ntr::KeyR;
-        case SDL_GAMEPAD_BUTTON_START: return ntr::KeyStart;
-        case SDL_GAMEPAD_BUTTON_BACK: return ntr::KeySelect;
-        case SDL_GAMEPAD_BUTTON_DPAD_UP: return ntr::KeyUp;
-        case SDL_GAMEPAD_BUTTON_DPAD_DOWN: return ntr::KeyDown;
-        case SDL_GAMEPAD_BUTTON_DPAD_LEFT: return ntr::KeyLeft;
-        case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: return ntr::KeyRight;
-        default: return 0;
-    }
-}
+// Gamepad: by position by default (the DS's A is the right face button, as on a Nintendo pad), else as remapped.
+uint32_t pad_button_bit(const st::ButtonMap& m, int button) { return st::pad_bits(m, button); }
 
 // `stick`: the left stick is the analog stick (st_stick.hpp), not the D-pad.
-uint32_t gamepad_buttons(SDL_Gamepad* pad, bool stick) {
+uint32_t gamepad_buttons(SDL_Gamepad* pad, bool stick, const st::ButtonMap& m) {
     if (!pad) return 0;
     uint32_t b = 0;
     for (int i = 0; i < SDL_GAMEPAD_BUTTON_COUNT; i++)
-        if (SDL_GetGamepadButton(pad, SDL_GamepadButton(i))) b |= pad_button_bit(i);
+        if (SDL_GetGamepadButton(pad, SDL_GamepadButton(i))) b |= pad_button_bit(m, i);
     if (stick) return b;
     const float x = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX) / 32767.0f;
     const float y = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTY) / 32767.0f;
@@ -1641,6 +1737,10 @@ int main(int argc, char** argv) {
         return error_box(module_path.string() + " was built from a ROM this program does not know (SHA-1 " + module_rom +
                          "): rebuild it (2-BUILD.ps1) from a Spirit Tracks (USA) dump."), 1;
     SDL_Log("ROM: %s (%s); game built from %s", known->region, rom_sha1.c_str(), module_known->region);
+    // A game built from a D-pad patched ROM plays Link with the patch's own code: then no Button actions here.
+    // (ST_PAD_HOOKS_ON_PATCHED=1, for testing, as PH_PAD_HOOKS_ON_PATCHED in Phantom Hourglass: Button actions on a
+    // patched ROM too - its save states test the pointer.)
+    const bool rom_patched = std::strstr(module_known->region, "patch") != nullptr && !std::getenv("ST_PAD_HOOKS_ON_PATCHED");
     std::vector<ScriptStep> script;
     if (!script_path.empty() && !load_script(script_path, script, error)) return error_box(error), 1;
 
@@ -1696,6 +1796,8 @@ int main(int argc, char** argv) {
     Shared shared;
     shared.view = settings;
     shared.europe = is_europe;
+    shared.rom_patched = rom_patched;
+    if (std::error_code ec; fs::exists(data_dir / "pad-debug.txt", ec)) st::set_pad_debug(true);  // (testing)
     shared.shot_dir = data_dir / "screenshots";
     shared.state_dir = data_dir / "states";
     Host host(shared, window, audio, std::move(script), exit_after, unpaced);
@@ -1756,13 +1858,21 @@ int main(int argc, char** argv) {
     open_first_pad();
     auto flush_save = [&] {
         std::vector<uint8_t> data;
+        bool backup = false;
         {
             std::lock_guard<std::mutex> lock(shared.save_mutex);
             if (!shared.save_dirty) return;
             shared.save_dirty = false;
             data = shared.save;
+            backup = shared.save_backup_pending;
+            shared.save_backup_pending = false;
         }
         if (read_only_save) return;
+        if (backup) {  // the first save since a state was loaded: the file as it was, kept
+            std::error_code ec;
+            fs::copy_file(save_path, fs::path(save_path.string() + ".bak-before-state"),
+                          fs::copy_options::overwrite_existing, ec);
+        }
         if (!write_file_atomic(save_path, data)) std::fprintf(stderr, "save: cannot write %s\n", save_path.string().c_str());
     };
     // Quitting: first the resume state (for Continue), at the game's next moment; quit without it after a while.
@@ -1793,6 +1903,8 @@ int main(int argc, char** argv) {
         shared.menu_selected = menu.selected;
         shared.menu_page = menu.page;
         shared.menu_category = menu.category;
+        shared.menu_capture = menu.capture;
+        shared.menu_bind_focus = menu.bind_focus;
         menu_open = menu.open;
 #endif
         if (video) shared.video_dirty = true;
@@ -1818,6 +1930,10 @@ int main(int argc, char** argv) {
         ms.compute = settings.compute;
         ms.hd_text = settings.hd_text;
         ms.subtitles = settings.subtitles;
+        ms.buttons = settings.buttons;
+        ms.pad_play = settings.pad_play;
+        ms.pad_mode = settings.pad_mode;
+        ms.rom_patched = rom_patched;
         ms.unpaced = st::pad::unpaced.load();
         ms.language = settings.language;
         ms.europe = is_europe;
@@ -1834,6 +1950,9 @@ int main(int argc, char** argv) {
         settings.smooth = ms.smooth, settings.fps = ms.fps, settings.slot = ms.slot;
         settings.fps_corner = ms.fps_corner, settings.stretch = ms.stretch;
         settings.stick = ms.stick;
+        settings.buttons = ms.buttons;
+        settings.pad_play = ms.pad_play;
+        settings.pad_mode = ms.pad_mode;
         settings.wide = ms.wide;
         if (ms.wide) settings.wide_mode = ms.wide_mode;
         settings.textures = ms.textures;
@@ -1886,6 +2005,8 @@ int main(int argc, char** argv) {
     // The finger on the touch screen (phones, touch PCs): the first one down is the stylus.
     SDL_FingerID finger = 0;
     bool finger_down = false;
+    uint64_t start_closed_menu_at = 0;  // when a gamepad's Start (alone) last closed this menu
+    bool hold_back_start = false;        // the menu closed by Start: the game doesn't get it until it is let go
     int menu_tap = 0;  // a gamepad's Start: main-loop turns left of a tap on the game's Menu button
     float finger_x = 0, finger_y = 0;  // window pixels
     std::vector<uint32_t> pixels(size_t(kW) * kH * 2);
@@ -1933,34 +2054,48 @@ int main(int argc, char** argv) {
                 case SDL_EVENT_GAMEPAD_BUTTON_DOWN: {
                     const int b = e.gbutton.button;
 #ifndef __ANDROID__
+                    if (menu.open && menu.capture >= 0) {  // the pad editor waits for this button
+                        st::MenuState ms = menu_state();
+                        menu_done(ms, menu.bind_input(b, 0, ms));
+                        break;
+                    }
+                    const int ds = st::ds_of_pad(settings.buttons, b);  // (the DS button it is, -1: none)
                     // Select + Start, either one first: opens or closes this menu (issue #24).
-                    const bool combo = pad && ((b == SDL_GAMEPAD_BUTTON_START && SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_BACK)) ||
-                                               (b == SDL_GAMEPAD_BUTTON_BACK && SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_START)));
+                    const auto held_ds = [&](int d) {
+                        const int other = settings.buttons.pad[size_t(d)];
+                        return other >= 0 && SDL_GetGamepadButton(pad, SDL_GamepadButton(other));
+                    };
+                    const bool combo = pad && ((ds == st::kDsStart && held_ds(st::kDsSelect)) ||
+                                               (ds == st::kDsSelect && held_ds(st::kDsStart)));
                     if (combo && !testing) {
+                        // (Start first, then Select: Start alone already closed the menu - the chord is the same press)
+                        if (!menu.open && SDL_GetTicks() - start_closed_menu_at < 500) break;
                         menu.open = !menu.open;
+                        if (!menu.open) hold_back_start = true;
                         publish(false);
                         break;
                     }
                     if (menu.open) {  // the gamepad drives the menu as the keyboard does
                         SDL_Scancode k = SDL_SCANCODE_UNKNOWN;
-                        switch (b) {
-                            case SDL_GAMEPAD_BUTTON_DPAD_UP: k = SDL_SCANCODE_UP; break;
-                            case SDL_GAMEPAD_BUTTON_DPAD_DOWN: k = SDL_SCANCODE_DOWN; break;
-                            case SDL_GAMEPAD_BUTTON_DPAD_LEFT: k = SDL_SCANCODE_LEFT; break;
-                            case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: k = SDL_SCANCODE_RIGHT; break;
-                            case SDL_GAMEPAD_BUTTON_EAST: k = SDL_SCANCODE_RETURN; break;    // A (by position)
-                            case SDL_GAMEPAD_BUTTON_SOUTH:                                   // B
-                            case SDL_GAMEPAD_BUTTON_START: k = SDL_SCANCODE_ESCAPE; break;
-                            case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: k = SDL_SCANCODE_PAGEUP; break;    // category
-                            case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: k = SDL_SCANCODE_PAGEDOWN; break;
-                            case SDL_GAMEPAD_BUTTON_BACK: k = SDL_SCANCODE_TAB; break;       // next page
-                            case SDL_GAMEPAD_BUTTON_NORTH: k = SDL_SCANCODE_S; break;        // save states: save
-                            case SDL_GAMEPAD_BUTTON_WEST: k = SDL_SCANCODE_L; break;         // ...load
+                        switch (ds) {  // (by the map: the DS's A chooses wherever the player put it)
+                            case st::kDsUp: k = SDL_SCANCODE_UP; break;
+                            case st::kDsDown: k = SDL_SCANCODE_DOWN; break;
+                            case st::kDsLeft: k = SDL_SCANCODE_LEFT; break;
+                            case st::kDsRight: k = SDL_SCANCODE_RIGHT; break;
+                            case st::kDsA: k = SDL_SCANCODE_RETURN; break;
+                            case st::kDsB:
+                            case st::kDsStart: k = SDL_SCANCODE_ESCAPE; break;
+                            case st::kDsL: k = SDL_SCANCODE_PAGEUP; break;    // category
+                            case st::kDsR: k = SDL_SCANCODE_PAGEDOWN; break;
+                            case st::kDsSelect: k = SDL_SCANCODE_TAB; break;  // next page
+                            case st::kDsX: k = SDL_SCANCODE_S; break;         // save states: save
+                            case st::kDsY: k = SDL_SCANCODE_L; break;         // ...load
                             default: break;
                         }
                         if (k != SDL_SCANCODE_UNKNOWN) {
                             st::MenuState ms = menu_state();
                             menu_done(ms, menu.key(k, ms));
+                            if (ds == st::kDsStart && !menu.open) start_closed_menu_at = SDL_GetTicks(), hold_back_start = true;
                         }
                         break;
                     }
@@ -1970,9 +2105,16 @@ int main(int argc, char** argv) {
                         break;
                     }
                     // Start: also a tap on the game's Menu button, which is on the touch screen (issue #24).
-                    if (b == SDL_GAMEPAD_BUTTON_START && !testing) menu_tap = 6;
+                    if (ds == st::kDsStart && !testing) menu_tap = 6;
+#else
+                    // The phone, as on PC: Start also taps the game's Menu button (not with Select held: that is the
+                    // app's menu, GameActivity.java).
+                    if (st::ds_of_pad(settings.buttons, b) == st::kDsStart && !testing) {
+                        const int select_pad = settings.buttons.pad[size_t(st::kDsSelect)];
+                        if (!(select_pad >= 0 && SDL_GetGamepadButton(pad, SDL_GamepadButton(select_pad)))) menu_tap = 6;
+                    }
 #endif
-                    shared.pressed |= pad_button_bit(b);
+                    shared.pressed |= pad_button_bit(settings.buttons, b);
                     break;
                 }
 #ifndef __ANDROID__
@@ -1989,6 +2131,11 @@ int main(int argc, char** argv) {
                     if (e.key.repeat || testing) break;  // (a test run's input is its script's alone)
                     const SDL_Scancode k = e.key.scancode;
 #ifndef __ANDROID__
+                    if (menu.open && menu.capture >= 0) {  // the pad editor waits for this key
+                        st::MenuState ms = menu_state();
+                        menu_done(ms, menu.bind_input(-1, int(k), ms));
+                        break;
+                    }
                     if (menu.open) {  // the menu has the keyboard
                         st::MenuState ms = menu_state();
                         menu_done(ms, menu.key(k, ms));
@@ -2000,7 +2147,7 @@ int main(int argc, char** argv) {
                         break;
                     }
 #endif
-                    shared.pressed |= key_bit(k);
+                    shared.pressed |= key_bit(settings.buttons, k);
                     if (k == SDL_SCANCODE_F11 || (k == SDL_SCANCODE_RETURN && (e.key.mod & SDL_KMOD_ALT))) {
                         set_fullscreen(!settings.fullscreen);
                     } else if (k == SDL_SCANCODE_TAB) {  // swap the screen shown
@@ -2030,10 +2177,16 @@ int main(int argc, char** argv) {
 
         // Buttons held (the keyboard's only while the menu is closed), fast-forward on the ` key.
         const bool* keys = SDL_GetKeyboardState(nullptr);
-        shared.held = (menu_open ? 0u : keyboard_buttons() | gamepad_buttons(pad, settings.stick)) | st::pad::held.load();
+        shared.pad_connected = pad != nullptr;
+        if (hold_back_start && !(gamepad_buttons(pad, settings.stick, settings.buttons) & ntr::KeyStart)) hold_back_start = false;
+        shared.pad_mode = settings.pad_mode;
+        shared.held = (menu_open ? 0u : keyboard_buttons(settings.buttons) | gamepad_buttons(pad, settings.stick, settings.buttons)) | st::pad::held.load();
+        if (const uint32_t p = st::pad::pressed.exchange(0); p && !menu_open) shared.pressed |= p;
+        if (hold_back_start) shared.held = shared.held & ~ntr::KeyStart, shared.pressed &= ~ntr::KeyStart;  // (on-screen presses)
         // The analog stick: the gamepad's left stick or the phone's on-screen one, whichever is pushed farther.
         if (const int want = st::pad::stick_mode.exchange(-1); want >= 0) settings.stick = want != 0;
         shared.stick_on = settings.stick && !menu_open;
+        shared.pad_play = settings.pad_play && !rom_patched && !menu_open;
         {
             float sx = float(st::pad::stick_x.load()) / 1000.0f, sy = float(st::pad::stick_y.load()) / 1000.0f;
             if (pad && settings.stick) {
@@ -2043,6 +2196,15 @@ int main(int argc, char** argv) {
             }
             shared.stick_x = int(std::clamp(sx, -1.0f, 1.0f) * 1000.0f);
             shared.stick_y = int(std::clamp(sy, -1.0f, 1.0f) * 1000.0f);
+            // (the pointer on the game's screens takes the stick whatever the analog stick setting)
+            float px = float(st::pad::stick_x.load()) / 1000.0f, py = float(st::pad::stick_y.load()) / 1000.0f;
+            if (pad) {
+                const float gx = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX) / 32767.0f;
+                const float gy = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTY) / 32767.0f;
+                if (std::hypot(gx, gy) > std::hypot(px, py)) px = gx, py = gy;
+            }
+            shared.pointer_stick_x = menu_open ? 0 : int(std::clamp(px, -1.0f, 1.0f) * 1000.0f);
+            shared.pointer_stick_y = menu_open ? 0 : int(std::clamp(py, -1.0f, 1.0f) * 1000.0f);
         }
         shared.fast_forward = !menu_open && keys[SDL_SCANCODE_GRAVE];
         // The microphone: M, or the right stick's click, is generated noise (shouting); N plays the bundled blow sample.
@@ -2063,6 +2225,13 @@ int main(int argc, char** argv) {
         if (const int want = st::pad::subtitles.exchange(-1); want >= 0) {
             settings.subtitles = want != 0;
             st::set_hd_text_enabled(settings.hd_text || settings.subtitles);
+            changed = true;
+        }
+        if (const int want = st::pad::pad_play.exchange(-1); want >= 0) settings.pad_play = want != 0, changed = true;
+        if (const int want = st::pad::pad_mode.exchange(-1); want >= 0) settings.pad_mode = want, changed = true;
+        if (st::pad::pad_map_new.exchange(false)) {
+            std::lock_guard<std::mutex> lock(st::pad::pad_map_mutex);
+            st::parse_pad_map(st::pad::pad_map_text, settings.buttons);
             changed = true;
         }
         if (const int want = st::pad::stretch.exchange(-1); want >= 0) settings.stretch = want != 0, changed = true;
@@ -2119,7 +2288,8 @@ int main(int argc, char** argv) {
             if (d.second_layer == 1 && !menu_open && st::second::finger(sx, sy) && d.second.w > 0 && d.second.contains(sx, sy))
                 on_touch = true, touch_rect = d.second, mx = sx, my = sy;
         } else {
-            views = st::compute_views(float(win_pw), float(win_ph), settings.layout, settings.stretch, wide_extra, wide_layer);
+            const Layout shown = settings.layout == Layout::Top && shared.pointer_shown ? Layout::Bottom : settings.layout;
+            views = st::compute_views(float(win_pw), float(win_ph), shown, settings.stretch, wide_extra, wide_layer);
         }
         if (!on_touch && down && views.bottom_shown && views.bottom.contains(mx, my) && views.bottom.w > 0)
             on_touch = true, touch_rect = views.bottom;
