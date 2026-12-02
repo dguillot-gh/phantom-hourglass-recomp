@@ -13,6 +13,7 @@
 
 #include "Platform.h"
 #include "SPI_Firmware.h"
+#include "gx_hook.hpp"
 #include "runtime_internal.hpp"
 #include "mic_sample_data.hpp"
 
@@ -23,6 +24,7 @@ std::atomic<bool> g_mic_sample{false};
 std::atomic<bool> g_lid_closed{false};
 }
 void set_mic_blow(bool on) { g_mic_blow.store(on, std::memory_order_relaxed); }
+void set_render_timing(bool on) { melonDS::FfccRenderTiming = on ? 1 : 0; }
 bool mic_blow() { return g_mic_blow.load(std::memory_order_relaxed); }
 void set_mic_sample(bool on) { g_mic_sample.store(on, std::memory_order_relaxed); }
 bool mic_sample_active() { return g_mic_sample.load(std::memory_order_relaxed); }

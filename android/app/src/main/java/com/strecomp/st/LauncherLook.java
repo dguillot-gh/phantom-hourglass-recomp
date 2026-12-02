@@ -250,6 +250,17 @@ final class LauncherLook {
     }
 
     /** The start screen's Settings: a few display settings plus the background picture. */
+    /** Developer options (testing only): the Performance log, the frame timing in log.txt with each slow frame, for
+     *  slowdown reports (frontend/src/perf_log.hpp; the game reads it at start: GameActivity's --perf-log). */
+    void developer(SharedPreferences p, Runnable back) {
+        final String[] items = {"Performance log (frame timing in the log, for slowdown reports)"};
+        final boolean[] on = {p.getBoolean("perf_log", false)};
+        dialog().setTitle("Developer (testing only)")
+                .setMultiChoiceItems(items, on, (x, which, checked) -> p.edit().putBoolean("perf_log", checked).apply())
+                .setPositiveButton("Done", (x, w) -> back.run())
+                .setOnCancelListener(x -> back.run()).show();
+    }
+
     void settings(SharedPreferences p, boolean gpuDefault, Runnable changed) {
         final boolean gpu = p.getBoolean("gpu", gpuDefault);
         final int scale = Math.max(1, Math.min(4, p.getInt("scale", 2)));
@@ -281,7 +292,15 @@ final class LauncherLook {
                     : DualDisplay.shows(p) == DualDisplay.SHOWS_TOP ? "top screen on the second display"
                     : "touch screen on the second display");
         }
+        // Developer options, last (for testing and bug reports: not something to change while playing).
+        final int devItem = shown.length;
+        shown = java.util.Arrays.copyOf(shown, shown.length + 1);
+        shown[devItem] = "Developer options…";
         dialog().setTitle("Settings").setItems(shown, (d, w) -> {
+            if (w == devItem) {
+                developer(p, () -> settings(p, gpuDefault, changed));
+                return;
+            }
             if (w == dualItem) {
                 final String[] choices = {"Off (one screen)", "Touch screen on the second display (AYN Thor)",
                         "Top screen on the second display"};

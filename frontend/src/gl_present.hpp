@@ -49,6 +49,8 @@ public:
     // 8x8 characters at `size` pixels each; returns the width drawn.
     float text(float x, float y, float size, const std::string& s, uint32_t argb);
     void end();
+    // How long the last end()'s swap took (ms): long when the GPU is behind (the frame timing log, perf_log.hpp).
+    double last_swap_ms() const { return swap_ms_; }
 
     // Save state pictures: both screens (256 x 384, 0xAARRGGBB, top then bottom) of slot 0-11, kept in a texture;
     // thumbnail() draws one screen of one (layer 0 top, 1 bottom).
@@ -89,6 +91,7 @@ private:
     int width_ = 1, height_ = 1;
     bool gpu_ok_ = false;
     int errors_logged_ = 0;
+    double swap_ms_ = 0;  // the last SDL_GL_SwapWindow (the frame timing log)
 };
 
 // The GL context attributes, set before the window is made (Android picks the surface's format then).

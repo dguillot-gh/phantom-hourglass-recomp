@@ -56,6 +56,7 @@
 #include "ntr/rom.hpp"
 #include "ntr/runtime.hpp"
 #include "pad_input.hpp"
+#include "perf_log.hpp"
 #include "perf_hint.hpp"
 #include "second_display.hpp"
 #ifdef ST_PC_CLANG
@@ -291,6 +292,7 @@ struct Settings {
     st::ButtonMap buttons = st::default_button_map();  // the pad editor's map (button_map.hpp)
     int language = kLangAuto;  // DS firmware language: -1 auto (system locale), 0-5 explicit DS code
     bool interp = false;  // 3D at 60 fps: the game's 30 fps 3D blended (a test; one frame more latency)
+    bool perf_log = false;  // developer option: the frame timing log in log.txt too (perf_log.hpp)
 };
 
 Settings load_settings(const fs::path& p) {
@@ -317,6 +319,7 @@ Settings load_settings(const fs::path& p) {
         else if (k == "fixes") s.fixes = std::clamp(std::atoi(v.c_str()), 0, 3);
         else if (k == "hd_text") s.hd_text = v == "1";
         else if (k == "interpolate") s.interp = v == "1";
+        else if (k == "perf_log") s.perf_log = v == "1";
         else if (k == "subtitles") s.subtitles = v == "1";
         else if (k == "pad_play") s.pad_play = v == "1";
         else if (k == "pad_mode") s.pad_mode = std::clamp(std::atoi(v.c_str()), 0, 2);
@@ -352,6 +355,7 @@ void save_settings(const fs::path& p, const Settings& s) {
     f << "fixes=" << s.fixes << "\n";
     f << "hd_text=" << (s.hd_text ? 1 : 0) << "\n";
     f << "interpolate=" << (s.interp ? 1 : 0) << "\n";
+    f << "perf_log=" << (s.perf_log ? 1 : 0) << "\n";
     f << "subtitles=" << (s.subtitles ? 1 : 0) << "\n";
     f << "pad_play=" << (s.pad_play ? 1 : 0) << "\n";
     f << "pad_mode=" << s.pad_mode << "\n";
@@ -580,7 +584,16 @@ public:
             std::memcpy(s_.frame.data() + kW * kH, frame.bottom, sizeof(uint32_t) * kW * kH);
             s_.frame_new = true;
         }
-        if (gl_ && !s_.paused.load()) draw(frame);  // (in the background the window may be gone)
+        // The frame timing log (perf_log.hpp): the game's part and melonDS's rendering, then the picture and its swap.
+        perf_.game = std::max(0.0, frame.emu_ms - frame.render_ms), perf_.render = frame.render_ms;
+        perf_.draw = perf_.swap = 0;
+        perf_cutscene_ = frame.gl_texture && frame.hud_absent > 20;  // (the HUD gone: a cutscene)
+        if (gl_ && !s_.paused.load()) {
+            const uint64_t draw_start = SDL_GetTicksNS();
+            draw(frame);  // (in the background the window may be gone)
+            perf_.swap = gl_->last_swap_ms();
+            perf_.draw = std::max(0.0, double(SDL_GetTicksNS() - draw_start) / 1e6 - perf_.swap);
+        }
 
         // Input for the next frame: the player's, plus any script steps active then.
         // (A scripted run takes only the script's input, so it does the same thing whatever happens in the window.)
@@ -724,7 +737,9 @@ public:
     void on_audio(const int16_t* samples, size_t frames) override {
         if (!audio_ || unpaced_ || st::pad::unpaced.load() || s_.fast_forward.load()) return;
         // Keep at most ~100 ms queued: if the output falls behind (a hitch), drop rather than lag.
-        if (SDL_GetAudioStreamQueued(audio_) > 48000 * 4 / 10) return;
+        const int queued = SDL_GetAudioStreamQueued(audio_);
+        st::perf::audio(double(queued) * 1000.0 / (48000.0 * 4), queued > 48000 * 4 / 10);
+        if (queued > 48000 * 4 / 10) return;
         SDL_PutAudioStreamData(audio_, samples, int(frames * 2 * sizeof(int16_t)));
     }
 
@@ -873,6 +888,14 @@ private:
             (void)selected, (void)page, (void)capture, (void)bind_focus;
             video_dirty = s_.video_dirty;
             s_.video_dirty = false;
+        }
+        {  // The frame timing log's context: what draws, and whether a cutscene plays (perf_log.hpp).
+            std::string r = !frame.gl_texture ? std::string("Software") : std::string(view.compute ? "Compute " : "OpenGL ") +
+                            std::to_string(frame.scale) + "x" + (frame.wide_extra ? " wide" : "") + (view.interp ? " 60fps-3D" : "");
+            if (r != perf_renderer_ || perf_cutscene_ != perf_context_cutscene_) {
+                perf_renderer_ = r, perf_context_cutscene_ = perf_cutscene_;
+                st::perf::set_context(r, perf_cutscene_);
+            }
         }
         if (video_dirty) {
             const ntr::VideoSettings vs = video_for(view);
@@ -1113,14 +1136,30 @@ private:
         if (unpaced_ || st::pad::unpaced.load() || s_.fast_forward.load()) {
             next_ = now;
             work_start_ = clock::now();
+            perf_end_ = {};
             return;
         }
         const auto period = std::chrono::duration_cast<clock::duration>(std::chrono::duration<double>(kFrameSeconds));
         if (next_.time_since_epoch().count() == 0 || now - next_ > std::chrono::milliseconds(100)) next_ = now;
         next_ += period;
+        const bool late = next_ <= now;
         if (next_ > now) SDL_DelayPrecise(uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(next_ - now).count()));
         work_start_ = clock::now();
+        // The frame timing log: this frame from the end of the last one's wait to the end of its own.
+        if (perf_end_.time_since_epoch().count() != 0 && !s_.paused.load()) {
+            perf_.wait = late ? 0.0 : std::chrono::duration<double, std::milli>(work_start_ - now).count();
+            perf_.total = std::chrono::duration<double, std::milli>(work_start_ - perf_end_).count();
+            perf_.late = late;
+            st::perf::frame(perf_);
+        }
+        perf_end_ = work_start_;
     }
+
+    st::perf::Frame perf_;  // this frame's times so far (the frame timing log)
+    bool perf_cutscene_ = false;
+    std::string perf_renderer_;  // (the context last given to the log)
+    bool perf_context_cutscene_ = false;
+    std::chrono::steady_clock::time_point perf_end_{};  // when the last frame's wait ended
 
     st::PerfHint perf_hint_;
     std::chrono::steady_clock::time_point work_start_{};  // when this frame's work began (the end of the last wait)
@@ -1536,6 +1575,8 @@ int run_launcher(const fs::path& base, const fs::path& data_dir, fs::path& rom_p
             {"HD text", {"Off", "On"}, s.hd_text ? 1 : 0, {true, true}},
             // Developer option, for testing only (gameplay bugs may happen; not saved): no 60 fps limit, no sound.
             {"Developer (testing only)", {"60 fps", "Unpaced"}, st::pad::unpaced.load() ? 1 : 0, {true, true}},
+            // Developer option: the frame timing log in log.txt, with each slow frame (for slowdown reports).
+            {"Performance log (developer)", {"Off", "On"}, s.perf_log ? 1 : 0, {true, true}},
         };
         switch (win.run(v)) {
             case st::launcher::Action::Quit: return 0;
@@ -1580,6 +1621,7 @@ int run_launcher(const fs::path& base, const fs::path& data_dir, fs::path& rom_p
                     case 6: s.fullscreen = c == 1; break;
                     case 7: s.hd_text = c == 1; break;
                     case 8: st::pad::unpaced = c == 1; break;  // (not saved: the next start is paced)
+                    case 9: s.perf_log = c == 1; break;
                     default: break;
                 }
                 save_settings(settings_path, s);
@@ -1599,6 +1641,7 @@ int main(int argc, char** argv) {
     uint64_t exit_after = 0;
     bool fullscreen_arg = false, unpaced = false, read_only_save = false, continue_arg = false, wide_arg = false, wide21_arg = false, wide1610_arg = false;
     bool fps_probe_arg = false, hd_text_arg = false, setup_arg = false, no_launcher_arg = false;
+    bool perf_log_arg = false;
     bool interpolate_arg = false, gx_probe_arg = false, gx_check_arg = false;
     uint64_t gx_dump_arg = 0;
     std::string renderer_arg, textures_arg;
@@ -1622,6 +1665,7 @@ int main(int argc, char** argv) {
         else if (a == "--wide1610") wide_arg = wide1610_arg = true;
         else if (a == "--fps-probe") fps_probe_arg = true;
         else if (a == "--interpolate") interpolate_arg = true;
+        else if (a == "--perf-log") perf_log_arg = true;
         else if (a == "--gx-probe") gx_probe_arg = true;
         else if (a == "--gx-check") gx_check_arg = true;
         else if (a == "--gx-dump-at-frame" && has) gx_dump_arg = std::strtoull(argv[++i], nullptr, 10);
@@ -1757,6 +1801,20 @@ int main(int argc, char** argv) {
     if (fixes_arg >= 0 && fixes_arg <= 3) settings.fixes = fixes_arg;
     if (hd_text_arg) settings.hd_text = true;
     if (interpolate_arg) settings.interp = true;
+    // The frame timing log (perf_log.hpp): always the summaries in perf.txt; the developer option (or --perf-log)
+    // also writes them to the log, with every slow frame and melonDS's render time.
+    // (--perf-log is for this run only, not saved. On Android the launcher's switch passes it: settings.ini's is not used.)
+#ifdef __ANDROID__
+    const bool perf_on = perf_log_arg;
+#else
+    const bool perf_on = perf_log_arg || settings.perf_log;
+#endif
+    st::perf::set_enabled(perf_on);
+    ntr::set_render_timing(perf_on);
+    if (!testing) {
+        st::perf::start(data_dir, std::string(kTitle) + " on " + SDL_GetPlatform() + ", " +
+                                      std::to_string(SDL_GetNumLogicalCPUCores()) + " CPU threads");
+    }
     if (language_arg >= kLangAuto) settings.language = language_arg;
     if (renderer_arg == "gpu" || renderer_arg == "compute") settings.gpu = settings.compute = true;
     else if (renderer_arg == "opengl") settings.gpu = true, settings.compute = false;
@@ -1986,6 +2044,7 @@ int main(int argc, char** argv) {
             // The report file in the data folder, then the folder and GitHub's new-issue page (the browser over a
             // windowed game).
             if (!testing) save_settings(settings_path, settings);
+            st::perf::flush();  // (the report has the frame timing too)
             st::BugReportInfo info{data_dir, known->game_code, known->description, rom_sha1, renderer_text(settings)};
             std::string report_error;
             const fs::path report = st::write_bug_report(info, report_error);
@@ -2394,6 +2453,7 @@ int main(int argc, char** argv) {
     flush_save();
     if (shared.started == -1) error_box(shared.start_error, window);
     if (!testing) save_settings(settings_path, settings);
+    st::perf::flush();
     const int rc = shared.started == -1 ? 1 : shared.exit_code;
     if (rc != 0 && ntr::last_fatal()[0]) error_box(std::string("The game stopped: ") + ntr::last_fatal(), window);
     if (pad) SDL_CloseGamepad(pad);

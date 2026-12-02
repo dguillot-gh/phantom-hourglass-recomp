@@ -314,6 +314,11 @@ program's log.
   describe what happened and drag the file into it. The program's own log is `log.txt` in the same folder.
 - **Phone:** the share sheet opens with the file attached: send it by email, Discord, Drive, or post it on GitHub.
 
+**Slowdowns or stutter?** Every report includes the frame timing of the last two minutes of play (`perf.txt`: one
+line a second with the frame rate and where each frame's time went). For more detail, turn on the **Performance log**
+first: on the PC in the launcher's settings (*Performance log (developer)*), on the phone in the launcher's Settings,
+*Developer options*. Then play the slow part, and send a report: the log then has every slow frame as well.
+
 Or [open an issue](../../issues) yourself and include:
 
 - **Where:** PC or phone, with the phone model
