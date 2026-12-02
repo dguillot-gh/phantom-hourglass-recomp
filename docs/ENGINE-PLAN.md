@@ -239,7 +239,7 @@ each (scenes smoothed, matrices that jump, cost per frame, 1% low).
 ### 3.1 What is shared, whatever the repository structure
 
 The goal is fixed: **both games build from the exact same engine code every time; only game-specific parts differ.**
-The split below holds for every option in 3.2; with the chosen option C (3.3) it is the content of the `engine/` folder in both repositories.
+The split below holds for every option in 3.2; with the chosen option B (3.3) it is the `engine/` folder of the one repository.
 
 The engine (an `engine/` folder):
 
@@ -260,24 +260,33 @@ Android package names are not affected by any option: the apps keep `com.phrecom
 applicationId (updates install over the old app and keep saves); only the shared Java moves to the library's own
 package.
 
-### 3.2 Repository structure: decision (2026-12-02): option C
+### 3.2 Repository structure: decision (2026-12-02, revised): option B, one repository
 
-**Decided by the maintainer on 2026-12-02: option C.** PH and ST stay two repositories with their names, stars, issues
-and releases; each holds an identical `engine/` folder; a sync script carries engine changes from one to the other and a
-CI check fails when the two copies differ. Why: keep the stars and the issue history on both repositories, keep separate
-releases, do not make collaboration harder (contributors keep forking and opening PRs on the game they play), and do
-not disrupt what exists (shipped apps' update checks, NDS Manager, links, tags all unchanged).
+**Direction set by the maintainer on 2026-12-02: option B, one repository for both games.** In their words: "1 app -
+1 launcher - really just means 1 repo" (the universal launcher, Phase 2L, is one app for both games, so it belongs in
+one repository). This replaces option C, chosen earlier the same day; A and C are kept below as the alternatives
+considered (C's full design in 3.6, for reference).
 
-The three options that were compared, kept here as the record of the alternatives considered:
+Conditions, also the maintainer's: "do not make any admin decisions just yet. we should do all the work on a branch,
+extensive testing etc before really pushing all that over." So:
+
+- Everything in 3.3 is built and tested on the integration branch (`engine-integration` in the PH repository) first.
+- **No admin action without the maintainer's explicit OK, one at a time**: no repository rename, no issue transfer,
+  no archiving, no settings or branch-protection change, no merge to `main`, no push without asking.
+
+**Proposed name: "Phantom Tracks"** (the maintainer's idea, after the Discord's title): repository
+`dguillot-gh/phantom-tracks`, suite app title "Phantom Tracks", the two games keeping their names inside. A proposal
+until the maintainer approves the rename (3.3, stage A2).
+
+The three options that were compared:
 
 - **A. Separate engine repository + submodules.** A new repository (for example `dguillot-gh/nds-recomp-engine`)
   holds `engine/`; PH and ST mount it as a git submodule at `engine/`, pinned to a commit.
-- **B. Monorepo.** One repository with `engine/`, `games/ph/`, `games/st/`; separate tags and releases per game
-  (`ph-v0.5.0`, `st-v0.3.0`). One of today's repositories becomes it (renamed), the other is archived.
-- **C (chosen). Two repositories, identical `engine/` folders kept in sync by a script**, with a CI tree-hash check;
-  details in 3.3.
+- **B (chosen). Monorepo.** One repository with `engine/`, `games/ph/`, `games/st/`; separate tags and releases per
+  game and for the suite. PH's repository becomes it (renamed), ST's is archived after its issues move over.
+- **C. Two repositories, identical `engine/` folders kept in sync by a script**, with a CI tree-hash check (3.6).
 
-#### The comparison that led to C
+#### The comparison (A, B, C)
 
 ##### Day-to-day work
 
@@ -332,7 +341,178 @@ The three options that were compared, kept here as the record of the alternative
 and C's copies, and its push-back step is easy to get wrong, so it is not listed as a separate option. It could replace
 the sync script in C if the engine ever gets its own repository.
 
-### 3.3 Option C in detail
+### 3.3 Option B: the combined repository and the staged migration
+
+#### Which repository becomes it
+
+PH's (`phantom-hourglass-recomp`: 124 stars, 13 forks, against ST's 74 and 6 on 2026-12-02). It keeps its stars,
+forks, issues, PRs, releases and tags; renamed later to `phantom-tracks` (GitHub redirects the old URL for git, the
+web and the API). ST's repository is archived as the very last step: its stars, closed issues, PRs and releases stay
+readable there.
+
+#### The tree
+
+```
+engine/                 everything shared (3.1): recompiler, runtime, common, third_party (melonDS), cmake,
+                        frontend library, launcher, android/engine (library module), build CLI (PR #47), tools, tests
+games/ph/               game/ (hooks, actions, stick, text, pad hooks, temple, achievements), config/azee|azep,
+                        known ROMs, game.json, assets (icon, launcher art, fonts), android app module (res, menu
+                        pages), game tests, PH-PORT.md
+games/st/               the same for Spirit Tracks (st_pad, train, cutscenes, voice, config/bkie|bkip|bkip1,
+                        bps_patch data, ST-PORT.md, TESTING.md)
+android/                settings.gradle: :engine, :ph, :st, :suite (each game app keeps its applicationId)
+CMakeLists.txt          builds the engine once; GAMES=ph;st (or one) picks the games; targets PhantomHourglass,
+CMakePresets.json       SpiritTracks and the suite (Phase 2L)
+.github/workflows/      per-game builds, the suite build, path filters (engine/** builds everything)
+docs/                   this plan, HANDOVER, WISHLIST (both games')
+README.md               Phantom Tracks: both games, links to each game's page
+```
+
+No copy of the engine anywhere: the "same engine" gate (G3) becomes structural.
+
+#### Bringing ST in, with its history
+
+On the integration branch, after Phase 2.1-2.4 made the engines identical:
+
+1. Restructure PH in place: `git mv` the engine files to `engine/` and PH's own to `games/ph/` (history follows with
+   `git log --follow`).
+2. `git subtree add --prefix=games/st <ST repository> <branch>` (ST's whole history, kept as a merge; the ST branch
+   is the one with ABI 4 and the reconciliation, not an older `main`).
+3. In `games/st/`: keep ST's game files, **delete ST's engine copies only after a check that each one is byte-identical
+   to `engine/`** (any difference stops the step and goes back to Phase 2.1-2.4).
+4. Build files: one top-level CMake, the Gradle modules, the workflows.
+
+#### Releases and tags
+
+- Per game: `ph-v0.5.0`, `st-v0.5.0` (each release carries only its game's exe and APK: `PhantomHourglass.apk`,
+  `SpiritTracks.apk`). Suite: `suite-v1.0.0` (Phase 2L).
+- PH's existing `v0.x` tags and releases stay as they are (history). ST's stay in the archived ST repository.
+
+#### The update check, shipped first (stage S0)
+
+How it works today (`UpdateCheck.java`; the PC build has none): it lists the latest 10 releases of
+`BuildConfig.UPDATE_REPO` and takes the newest that has the game's APK (`PhantomHourglass.apk`) and a `versionCode:`
+line. So a release without that APK is already ignored, but in a repository with three release streams the 10 newest
+may hold none of a game's, and the game would then see no update. S0, a normal per-game release from each current
+repository before anything moves:
+
+- filter by tag prefix (`v*` and `ph-v*` for PH; `v*` and `st-v*` for ST) and look further back (`per_page=50`);
+- ST's check reads the combined repository too (a second `UPDATE_REPO`, or the repository named in the archived
+  repository's last release), so ST players who installed S0 or later follow the move;
+- older ST installs (before S0) keep reading the archived repository: its last release (stage A4) says where to go.
+
+#### Stages
+
+On the branch, no admin action (each with the gates of section 4):
+
+| Stage | What | Test |
+|---|---|---|
+| S0 | Update check by tag prefix, in both current repositories (merged and released only with the maintainer's OK) | a test repository with `ph-v*`, `st-v*`, `suite-v*` pre-releases: each app sees only its own |
+| S1 | Phase 2.1-2.4 in both repositories (ABI 4 is the first: `engine/abi4`) | gates G1-G10 |
+| S2 | The combined tree on `engine-integration` (restructure PH, subtree ST, delete ST's engine copies after the byte check) | every ST file accounted for (kept in `games/st/`, or identical to an `engine/` file); `git log --follow` on a sample of files from each game |
+| S3 | Builds: per-game targets and the suite from the one tree; workflows run on the branch by hand | CI artefacts against the two repositories' `main` (exe and APK contents, test count) |
+| S4 | The test matrix (below), until clean | below |
+| S5 | Phase 2L (universal launcher) on the same branch, or after A1 | Phase 2L tests |
+
+Admin stages, **each only on the maintainer's explicit OK, one at a time, in this order**:
+
+| Stage | Action | Undo |
+|---|---|---|
+| A1 | Merge `engine-integration` into PH's `main` | revert the merge |
+| A2 | Rename `phantom-hourglass-recomp` to `phantom-tracks` (if the name is approved) | rename back (redirects follow) |
+| A3 | First releases from the combined repository (`ph-v*`, `st-v*`) | delete the releases |
+| A4 | Last release in ST's repository: notes and README pointing to Phantom Tracks | edit |
+| A5 | Transfer ST's open issues to the combined repository (labelled `st`; GitHub keeps comments and redirects the old issue URL; numbers change) | transfer back |
+| A6 | Archive `spirit-tracks-recomp` | unarchive |
+
+#### What the rename to "Phantom Tracks" touches (A2)
+
+- Repository URL: git remotes, web links and API calls to the old name are redirected by GitHub (as long as no new
+  repository takes the old name). Checked in S4: an installed app's update check through the redirect (Android's
+  `HttpURLConnection` follows same-protocol redirects).
+- Suite app: a new Android id (for example `com.phantomtracks.app`); per-game apps keep `com.phrecomp.ph` and
+  `com.strecomp.st`.
+- Window titles: the suite's launcher "Phantom Tracks"; a running game keeps its own title ("Phantom Hourglass",
+  "Spirit Tracks"). Exe names likewise.
+- README, badges, `game.json`'s `github` field, NDS Manager's entries, links in docs and in-app (bug report, about),
+  the `buildtest` remote's scripts, GitHub Pages if turned on later (Pages URLs do not redirect).
+
+#### Open work moved over
+
+- `engine/abi4` (both repositories): S1's first step; merged on each `main` with the maintainer's OK, or carried into
+  the integration branch (PH's side merged, ST's side imported by the subtree).
+- `engine-integration`: the integration branch (PH). ST's branch of that name is no longer needed once S2 is done
+  (deleting it is a repository action: asked first).
+- PR #47 (PH): Phase 1, on PH; its CLI becomes `engine/build` in S2.
+- PR #56 (ST): PRs cannot be transferred. Its pieces (Phase 3) are re-opened against the combined repository by
+  jeremie84tr, or ported by the maintainer with them as co-author; the PR is closed with a link once that is agreed.
+- Vizpok's fork (PH): small PRs against PH now; after A1 against the combined repository (same repository, new paths).
+- ST's open issues: A5.
+
+#### The test matrix (S4)
+
+| | Windows | Linux | Android: Pixel 8 | Android: Moto G Stylus 2025 (ask first) |
+|---|---|---|---|---|
+| PH build from the combined tree | exe, first-run build, play scripts, perf | build, play | install over the current app, on-device build (TinyCC + clang), play, perf, heat | same, low end |
+| ST build from the combined tree | same | same | same | same |
+| Saves, save states, Continue, settings carried over | install over the current exe/data folder | same | install over the current app: Continue resumes, saves and states listed and load, settings kept | same |
+| ROM variants | PH USA (clean, D-pad, patched), Europe; ST USA (clean, D-pad, QoL), Europe rev 0/1 | a sample | the ROMs on the phone | the ROMs on the phone |
+| Update check | n/a (PC has none) | n/a | test repository: own prefix only; through a renamed test repository's redirect | same |
+| Suite (Phase 2L) | install one game, both, switch | same | same, game in its own process | same |
+
+Before every admin stage the matrix is run again on the exact commit being merged or released.
+
+### 3.4 The game-specific interface
+
+What the engine asks of a game (one C++ header, `engine/frontend/include/ntr/game.hpp`, plus `game.json` and the Java
+equivalent):
+
+```cpp
+namespace ntr::game {
+struct Info {                         // from game.json at build time (generated header)
+    const char* title;                // "Phantom Hourglass"
+    const char* short_name;           // "ph": env prefix, log names, data folder
+    const char* exe_name;             // "PhantomHourglass"
+    const char* build_label;          // replaces PH_BUILD_LABEL / ST_BUILD_LABEL
+    const char* github_repo;          // update check, bug report
+};
+const Info& info();
+const KnownRom* known_roms(size_t& count);        // the ROM table (common/src/known_roms.cpp today)
+bool select_release(const std::string& code, int revision);
+void* find_hook(const char* name);                // hooks.txt names
+void set_wide_extra(int extra);
+// Per-frame and input services the frontend calls (today ph::/st:: functions called from main.cpp):
+void on_frame(GameFrame&);                        // actions, stick, pad, text, HUD (game decides)
+void set_buttons(uint32_t held, uint32_t pressed);
+HudProfile hud_profile();                         // the HUD sides patch's per-game constants (third_party)
+// Optional features, each a capability the menus ask about (achievements, train controls, voice, cutscenes...):
+const Feature* features(size_t& count);           // name, PC/Android visibility, settings key, default
+}
+```
+
+Java: the engine module defines `GameConfig` (the package's own `BuildConfig` values, menu pages to add) and the
+native methods move to `com.ntrrecomp.engine.NativeInput`, so the JNI names are the same for both games (or
+`RegisterNatives` in `JNI_OnLoad`). The game's `PhMenu`/`StMenu` become pages added to the shared menu.
+
+Names: one namespace `ntr::` for the engine (already used by the runtime), the game code keeps `ph::`/`st::`. Env vars:
+engine ones `NTR_*` with the old `PH_*`/`ST_*` still read for one release. Settings files keep their names and keys
+(players' settings and saves must survive: the data folder layout does not change).
+
+### 3.5 Migration order (each step leaves both games building and playable)
+
+1. Reconcile the drift in place, in both repositories (no move yet): take the union of the drifted engine files so
+   `runtime/`, `recompiler/`, `common/rom.hpp`, `third_party/` become byte-identical after name mapping (ABI 4).
+2. Introduce the game interface inside each repo: move `ph::`/`st::` calls in `main.cpp`/`menu.cpp` behind
+   `ntr::game::`, and the `PH_`/`ST_` names behind generated `game_info.hpp`. Now `frontend/` is identical after
+   mapping, except `game/`.
+3. On the integration branch (option B, 3.3 stage S2): PH's engine files under `engine/`, PH's own under `games/ph/`
+   (`git mv`), ST brought in with `git subtree add --prefix=games/st`, ST's engine copies deleted after a byte check
+   against `engine/`.
+4. One build for both games from the one tree (per-game targets; the suite in Phase 2L).
+5. Android: engine library module (`engine/android/engine`) + `games/ph` and `games/st` app modules.
+6. CI: per-game and suite workflows with path filters (an `engine/` change builds both games).
+
+### 3.6 Option C in detail (considered; replaced by B on 2026-12-02, kept for reference)
 
 #### What goes in `engine/` (identical, byte for byte, in both repositories)
 
@@ -456,57 +636,6 @@ Engine PRs from the maintainer go the same way; with one maintainer step 3 can b
 - Two engine changes merged on both sides before a sync need a hand merge: avoided by the "sync first" rule on
   engine PRs; with one maintainer merging, rare.
 
-### 3.4 The game-specific interface
-
-What the engine asks of a game (one C++ header, `engine/frontend/include/ntr/game.hpp`, plus `game.json` and the Java
-equivalent):
-
-```cpp
-namespace ntr::game {
-struct Info {                         // from game.json at build time (generated header)
-    const char* title;                // "Phantom Hourglass"
-    const char* short_name;           // "ph": env prefix, log names, data folder
-    const char* exe_name;             // "PhantomHourglass"
-    const char* build_label;          // replaces PH_BUILD_LABEL / ST_BUILD_LABEL
-    const char* github_repo;          // update check, bug report
-};
-const Info& info();
-const KnownRom* known_roms(size_t& count);        // the ROM table (common/src/known_roms.cpp today)
-bool select_release(const std::string& code, int revision);
-void* find_hook(const char* name);                // hooks.txt names
-void set_wide_extra(int extra);
-// Per-frame and input services the frontend calls (today ph::/st:: functions called from main.cpp):
-void on_frame(GameFrame&);                        // actions, stick, pad, text, HUD (game decides)
-void set_buttons(uint32_t held, uint32_t pressed);
-HudProfile hud_profile();                         // the HUD sides patch's per-game constants (third_party)
-// Optional features, each a capability the menus ask about (achievements, train controls, voice, cutscenes...):
-const Feature* features(size_t& count);           // name, PC/Android visibility, settings key, default
-}
-```
-
-Java: the engine module defines `GameConfig` (the package's own `BuildConfig` values, menu pages to add) and the
-native methods move to `com.ntrrecomp.engine.NativeInput`, so the JNI names are the same for both games (or
-`RegisterNatives` in `JNI_OnLoad`). The game's `PhMenu`/`StMenu` become pages added to the shared menu.
-
-Names: one namespace `ntr::` for the engine (already used by the runtime), the game code keeps `ph::`/`st::`. Env vars:
-engine ones `NTR_*` with the old `PH_*`/`ST_*` still read for one release. Settings files keep their names and keys
-(players' settings and saves must survive: the data folder layout does not change).
-
-### 3.5 Migration order (each step leaves both games building and playable)
-
-1. Reconcile the drift in place, in both repositories (no move yet): take the union of the drifted engine files so
-   `runtime/`, `recompiler/`, `common/rom.hpp`, `third_party/` become byte-identical after name mapping (ABI 4).
-2. Introduce the game interface inside each repo: move `ph::`/`st::` calls in `main.cpp`/`menu.cpp` behind
-   `ntr::game::`, and the `PH_`/`ST_` names behind generated `game_info.hpp`. Now `frontend/` is identical after
-   mapping, except `game/`.
-3. PH: `git mv` the engine files under `engine/` (history follows with `git log --follow`), add
-   `engine/tools/sync_engine.py`, `check_engine_neutral.py` and `engine.lock`. PH builds from `engine/`.
-4. ST: the same `git mv`, then `sync_engine.py pull` makes ST's `engine/` PH's tree exactly (after steps 1-2 the only
-   differences left are reviewed in that first sync PR). Both `engine.lock` files name the same base tree.
-5. Android: engine library module (`engine/android/engine`) + game app modules, in PH, synced to ST.
-6. CI: the tree-hash check, the other game built with an engine PR's `engine/`, `engine-sync.yml`, the release gate
-   (3.3).
-
 ---
 
 ## 4. Phases 1 to 5
@@ -526,7 +655,7 @@ engine is what both games run on.
 |---|---|---|---|---|
 | G1 | **CI build** | Windows exe, Android shell APK, Linux (both games), later macOS | GitHub Actions (`windows-exe.yml`, run by hand on the branch) | every branch, every push before merge |
 | G2 | **Unit tests** | `tests/` (`test_common`, `test_gx`, `test_input`, `test_button_map`, `test_actions`, ...) plus the item's own new tests | CI (same run) | every branch |
-| G3 | **Same engine** | `engine/` tree hash equal in both repositories (after 2.8); before that, `runtime/` and `recompiler/` byte-identical after name mapping (a script in `tools/`) | CI | every branch from 2.1 on |
+| G3 | **Same engine** | until the move (stage S2): `runtime/` and `recompiler/` byte-identical in both repositories after name mapping (a script in `tools/`); after it, structural (one `engine/`) | CI | every branch from 2.1 on |
 | G4 | **Recompile diff** | the recompiler's output for every dump on hand (PH USA clean/D-pad/patched, Europe; ST USA clean/D-pad/QoL, Europe rev 0/1), old vs new: functions, hooks placed, warnings, and a diff of the generated C. Expected changes listed in the PR; anything else is a bug | maintainer's PC, from the player's own ROMs (nothing leaves the machine) | every item touching `recompiler/`, `common/`, `config/` or the ABI |
 | G5 | **Difftest** | generated code against the interpreter on the same input (`tests/difftest`) | PC | recompiler items |
 | G6 | **Play scripts** | scripted runs from save states (`--input-script`, screenshots compared with the last release's) per game and per region, each renderer (OpenGL, Compute, Software; GLES shaders on PC) | PC | every item; the item's own areas plus a fixed set (title, field, a dungeon room, a menu, a cutscene, sea / train) |
@@ -579,14 +708,13 @@ Done when: both games build with the same CLI and presets on CI, the old entry p
 | 2.2 | `third_party/CMakeLists.txt`: one file; ST's patches gated by flags the game sets (`ffcc_join_screens`, `FfccWideExtra` follow-scene), `HudProfile` instead of `ph_bar`/`st_hanging` in the shared string; `MELONDS_DIR`; `NTR_GLES_SHADERS` | 2.1 | M | widescreen in both games: HUD sides (PH bottom bar left; ST horn cord, lever, menu right), cutscene letterbox, two-screen 3D in ST; GLES shaders check |
 | 2.3 | `common/`: ST's `rom.hpp` (size, revision, CRC fallback) in both; ROM tables move to the game | 2.1 | S | ROM detection with every dump in both tables (unit test with hashes only) |
 | 2.4 | Frontend: `ntr::game` interface; `main.cpp`, `menu.cpp`, `gl_present`, `layout.hpp` reconciled (PH: achievements page as a game feature, mouse wheel; ST: 16:10, `hold_wide`, two-screen layout); `PH_BUILD_LABEL`/`ST_BUILD_LABEL` -> generated `game_info.hpp` | 2.2 | L | every menu page on PC in both games; widescreen modes; second display; bug report; launcher; perf log same as before (1% low within noise) |
-| 2.5 | PH: `git mv` the engine files under `engine/` (layout in 3.3), top-level `CMakeLists.txt` + `game/` around it; `engine/tools/sync_engine.py` (`status`, `pull`, `ack`, `merge`), `check_engine_neutral.py`, `engine.lock` | 2.4 | S | PH CI identical artefacts (exe size, test count); `check_engine_neutral.py` passes; a fresh clone builds; `sync_engine.py status` against a scratch copy reports each of the four states |
-| 2.6 | ST: the same `git mv`; first `sync_engine.py pull` from PH (the sync PR is where the last differences are reviewed); both `engine.lock` files name the same base tree | 2.5 | S | ST CI; a fresh clone builds; `git rev-parse origin/main:engine` equal in both repositories |
+| 2.5 | Stage S2 on `engine-integration`: PH restructured (`engine/`, `games/ph/`), ST imported with `git subtree add --prefix=games/st` (history kept), ST's engine copies deleted after the byte check | 2.4 | M | every ST file accounted for; `git log --follow` on files of both games; nothing outside `games/st/` changed by the import |
+| 2.6 | Stage S3: one top-level build, per-game targets (`GAMES=ph;st`), Gradle modules, per-game workflows with path filters, run by hand on the branch | 2.5 | M | CI artefacts of both games equal in content to the two repositories' `main` (exe, APK, test count); a fresh clone builds |
 | 2.7 | Android: `engine` library module (shared Java, native class `com.ntrrecomp.engine.NativeInput` or `RegisterNatives`), game app modules (`applicationId` unchanged: `com.phrecomp.ph`, `com.strecomp.st`, so updates install over the old app and keep saves) | 2.6 | L | install over the previous release on a phone: saves, settings, launcher art; every menu page; dual display; controller; on-device build |
-| 2.8 | CI in both repositories (same files): the tree-hash check on PRs, on `main` and every 6 hours; the `engine` label and the other game built with the PR's `engine/`; `engine-sync.yml` (hourly: sync PR when behind, `ack` PR when caught up); the release gate; `engine.lock` editable only by sync PRs; `ENGINE.md` with the rules for contributors | 2.6 | M | a dummy engine PR in ST: PH built with it; after merge PH's sync PR opens on its own, then ST's `ack`; a game PR carrying an engine edit fails; a release while out of sync is refused |
+| 2.8 | Stage S4: the test matrix (3.3) on the branch; then the admin stages A1-A6, each only on the maintainer's OK | 2.7 | M | the matrix, again on the exact commit before each admin stage |
 
-Done when: `engine/` has the same tree hash in both repositories, CI keeps it so, and PH and ST differ only in
-`game/`, `android/app/`, `game.json`, top-level build files and docs. 2.5, 2.6 and 2.8 no longer wait for a decision
-(option C, 2026-12-02); 2.8 can be written while 2.1-2.4 are under way.
+Done when: one repository holds `engine/` once and both games under `games/`, both games build and pass the matrix
+from it, and the admin stages A1-A6 are done (each approved by the maintainer). Option B, 2026-12-02.
 
 ### Phase 2 follow-up: a game build cache (PC and phone)
 
@@ -624,20 +752,14 @@ that game's table), then **Play**. A player who only owns one game never sees a 
 shape as SafeHouse (a launcher for the Sly Cooper games: pick a game, install from your own disc, play) and as the
 Persona 2 IS + EP app (two games in one app).
 
-#### Where it lives (option C, no new repository)
+#### Where it lives (option B: the one repository)
 
-- **The launcher is engine code**: `engine/launcher/` (PC: the game list, install, build, play; Android: the
-  `engine/android/engine` module's launcher activity). It names no game: it lists the games it was built with, from
-  their `game.json` (title, cover art path, ROM table, settings keys).
-- **A game is a plug-in to the build**: `game/` of each repository already holds everything game-specific (3.3, 3.4).
-  The combined build compiles the engine once and both `game/` folders, and registers both games
-  (`ntr::game::registry()` instead of one `ntr::game::info()`).
-- **The combined build is made by PH's CI** (`suite.yml`): it checks out ST's `main` beside PH's, refuses unless the
-  two `engine/` trees are equal (the tree-hash check), and builds the suite from PH's `engine/` + both `game/`
-  folders. ST's CI does the same build on its PRs (as a check only), so an ST change that breaks the suite is caught
-  in ST.
-- **Releases**: the suite's releases live in the PH repository under their own tag prefix (`suite-v1.0.0`); ST's
-  README and releases link to them. No third repository.
+- **The launcher is engine code**: `engine/launcher/` (PC) and the launcher activity of `engine/android/engine`. It
+  names no game: it lists the games the build registers, from their `game.json` (title, cover art, ROM table, settings
+  keys).
+- **A game is a plug-in to the build**: `games/ph/` and `games/st/` (3.3); the suite target registers both
+  (`ntr::game::registry()` instead of one `ntr::game::info()`), a per-game target one.
+- **Releases**: `suite-v*` tags in the same repository, beside `ph-v*` and `st-v*` (3.3).
 
 #### One app, or the per-game apps too
 
@@ -674,9 +796,8 @@ apps (a last release that points to the suite).
   suite"**: it hands saves, states and settings to the suite through a content provider protected by a signature
   permission (both apps are signed with the same key: to be checked for the release keys), never through shared
   storage. The ROM is moved the same way, or picked again; it never lands in a public folder.
-- **Update checks**: the suite checks the PH repository's releases filtered by `suite-v*`. Before the first suite
-  release, a per-game release must teach the per-game apps' update check (`UpdateCheck.java`, the PC launcher) to
-  ignore `suite-v*` tags, or they would offer the suite as a PH update.
+- **Update checks**: the suite reads `suite-v*` releases; the per-game apps their own prefix (stage S0 in 3.3, shipped
+  before anything moves).
 - **NDS Manager**: a new entry for the suite (its `game.json` lists both games).
 
 #### Phase and size
@@ -690,7 +811,7 @@ interface lands in the suite's launcher and menus once. **Size: XL (about 2-3 we
 | L1 | Game registry in the engine (`ntr::game::registry()`), one or two games per build; per-game data folder | 2.4, 2.8 | M | each per-game build unchanged (G1-G7); the suite build registers both |
 | L2 | PC launcher: game list, Install / Build / Play / Uninstall per game, `--game` | L1 | M | clean Windows: install only PH, only ST, both; switch games; saves per game |
 | L3 | Android launcher: the same, the game in its own process | L1, 2.7 | L | Pixel 8: one game only, both, switching, kill and resume; memory after a switch |
-| L4 | `suite.yml` in PH (both checkouts, tree-hash refusal) and the check job in ST | L1, 2.8 | S | a deliberate engine difference stops the suite build |
+| L4 | `suite.yml`: the suite built on every change (path filters: `engine/**` and both `games/**`) | L1, 2.6 | S | a change in either game rebuilds the suite |
 | L5 | Import on PC; "Move to the suite" on Android (signature-permission provider) | L2, L3 | M | Pixel 8: PH 0.x and ST 0.x with saves, moved; byte-identical saves; old apps still work |
 | L6 | Update checks: per-game apps ignore `suite-v*` (a per-game release first), suite reads `suite-v*` | L4 | S | installed per-game build sees no suite release; suite sees only its own |
 | L7 | Docs, READMEs, NDS Manager entry, release notes | L6 | S | a player's path from the README on a clean PC and on the Pixel 8 |
@@ -752,7 +873,8 @@ Done when: every #39 piece is in, each on PC and phone (or marked "PC only" with
 
 1. Phase 1 (build system), because every later step builds with it: 1.1 -> 1.6.
 2. Phase 2 (shared engine), before any of #56 or #39 lands, so their engine code is written once. Items 2.1-2.4 and
-   2.7 can start now; 2.5, 2.6 and 2.8 follow the chosen structure, option C (3.3; decided 2026-12-02).
+   2.7 can start now; 2.5, 2.6 and 2.8 are option B's stages S2-S4 (3.3; direction set 2026-12-02), all on the
+   integration branch; the admin stages A1-A6 wait for the maintainer's OK, one at a time.
 3. Phase 2L (universal launcher), after Phase 2; it can run beside Phase 3, and should land before Phase 4.
 4. Phase 3 (#56), with item 3.4 (56d) as the interpolation base.
 5. Phase 4 (#39), its matcher fixes ported onto item 3.4.
