@@ -6,6 +6,7 @@
 [![Open issues](https://img.shields.io/github/issues/dguillot-gh/phantom-hourglass-recomp)](https://github.com/dguillot-gh/phantom-hourglass-recomp/issues)
 [![License](https://img.shields.io/github/license/dguillot-gh/phantom-hourglass-recomp)](LICENSE)
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/P3nqgTarW)
+[![Roadmap](https://img.shields.io/badge/roadmap-project%20board-2ea44f?logo=github)](https://github.com/users/dguillot-gh/projects/3)
 
 A native port of **The Legend of Zelda: Phantom Hourglass** (Nintendo DS) to Windows, Linux and Android. The game's
 ARM9 code is statically recompiled to C and compiled ahead of time instead of emulated; the rest of the DS comes from
@@ -226,6 +227,9 @@ while the picker is shown; R and everything else go to the game. The floors are 
 ## Testing and reporting issues
 
 Known issues and the devices it's been tested on are in [docs/TESTED.md](docs/TESTED.md).
+
+What is planned, being worked on and in testing, for both this game and its sister project, is on the public
+[project board](https://github.com/users/dguillot-gh/projects/3) (filter it by game or area).
 
 Found a bug? The quickest way is **Report a bug**: in the PC launcher's settings (Game files) or the in-game menu
 (F1 / Esc), on the phone in the launcher or the game's ≡ menu. It writes one text file with the app version, the ROM's
