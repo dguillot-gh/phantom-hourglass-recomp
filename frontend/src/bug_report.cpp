@@ -136,6 +136,7 @@ fs::path write_bug_report(const BugReportInfo& info, std::string& error) {
         out << "Game:     game/st_game.dll, " << (fs::file_size(d / "game" / "st_game.dll", ec) >> 10)
             << " KB, built by the exe with SHA-1 " << first_line(read_text(d / "game" / "st_game.id", 100)) << "\n";
     section(out, "settings.ini", read_text(d / "settings.ini", 16 * 1024));
+    section(out, "perf.txt (frame timing, one line a second, the last two minutes of play)", read_text(d / "perf.txt", 40 * 1024));
     section(out, "opt-build.log (the game build)", read_text(d / "opt-build.log", 24 * 1024));
     section(out, "link.log", read_text(d / "opt" / "link.log", 8 * 1024));
     section(out, "log.txt (the end)", log::tail(96 * 1024));
