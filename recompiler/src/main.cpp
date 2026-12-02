@@ -1,6 +1,6 @@
 // ntr-recomp CLI: recompile the ARM9 code of a user-supplied ROM to C.
 //
-//   ntr-recomp --rom game.nds --config frontend/config/azee --out build/recomp_generated [--report report.txt]
+//   ntr-recomp --rom game.nds --config frontend/config/<code> --out build/recomp_generated [--report report.txt]
 #include <chrono>
 #include <cstdio>
 #include <cstring>
@@ -68,13 +68,14 @@ int main(int argc, char** argv) {
     try {
         auto t0 = std::chrono::steady_clock::now();
         ntr::Rom rom = ntr::Rom::open(rom_path);
-        const ntr::KnownRom* known = ntr::find_known_rom(rom.sha1());
+        const ntr::KnownRom* known = ntr::find_known_rom(rom.bytes());
         if (!known || !known->supported) {
             std::fprintf(stderr, "%s: not a supported dump (sha1 %s)\n", rom_path.c_str(), ntr::to_hex(rom.sha1()).c_str());
             if (!allow_unknown) return 1;
         }
 
         recomp::Program program = recomp::load_program(rom);
+        program.rom_sha1 = ntr::to_hex(rom.sha1());
         recomp::load_regions(program, config_dir);
         program.config = recomp::load_config(program, config_dir);
         recomp::Analysis analysis = recomp::analyze(program);

@@ -51,6 +51,7 @@ std::string build_game(const std::string& rom_path, const std::string& assets, c
         const ntr::KnownRom* known = ntr::find_known_rom(rom.sha1());
         if (!known || !known->supported) return "This ROM is not a supported Phantom Hourglass dump.";
         recomp::Program program = recomp::load_program(rom);
+        program.rom_sha1 = ntr::to_hex(rom.sha1());
         // One recompiler config per release (config/azee = USA, config/azep = Europe), picked by the ROM's game code.
         std::string code = known->game_code;
         for (char& ch : code)

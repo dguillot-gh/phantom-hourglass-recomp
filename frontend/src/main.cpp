@@ -1922,8 +1922,8 @@ int main(int argc, char** argv) {
         save_path = data_dir / "saves" / (lower_code + ".sav");
     }
     ntr::GameCode code;
-    std::string error;
-    if (!ph::load_game_module(module_path, code, error)) return error_box(error), 1;
+    std::string error, module_rom;  // (module_rom: the module's ROM SHA-1; PH checks the game code, below)
+    if (!ph::load_game_module(module_path, code, module_rom, error)) return error_box(error), 1;
     if (!code.game_code.empty() && code.game_code != known->game_code)
         return error_box("The recompiled game module (" + module_path.string() + ") was built for " + code.game_code +
                          ", not " + known->game_code + ": rebuild it (2-BUILD.ps1) with the matching ROM."),

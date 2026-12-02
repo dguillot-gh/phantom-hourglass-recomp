@@ -135,16 +135,22 @@ private:
 };
 
 // ROM dumps this project knows how to set up.
+// A dump is known by its SHA-1; a patched one whose SHA-1 is not listed yet (empty sha1_hex) by its CRC-32 and size, as
+// its BPS patch states them.
 struct KnownRom {
     const char* sha1_hex;
     const char* crc32_hex;
+    uint32_t size;
     const char* game_code;
     const char* region;
     const char* description;
     bool supported;
+    uint8_t revision = 0;  // the header's ROM version (0x1E): releases with one game code but different code
 };
 
 std::span<const KnownRom> known_roms();
 const KnownRom* find_known_rom(const Sha1Digest& digest);
+// By SHA-1, else (for the entries without one) by CRC-32 and size.
+const KnownRom* find_known_rom(std::span<const uint8_t> rom);
 
 }  // namespace ntr

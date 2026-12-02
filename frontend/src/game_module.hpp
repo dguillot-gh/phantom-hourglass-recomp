@@ -12,7 +12,8 @@ namespace ph {
 std::filesystem::path default_module_path();
 
 // Loads the module, gives it the runtime's services and Phantom Hourglass's hooks, and fills `code` with its
-// function and overlay tables. False with `error` set if that fails. The module stays loaded until the program exits.
-bool load_game_module(const std::filesystem::path& path, ntr::GameCode& code, std::string& error);
+// function and overlay tables, and `rom_sha1` with the SHA-1 of the ROM it was recompiled from. False with `error` set
+// if that fails. The module stays loaded until the program exits.
+bool load_game_module(const std::filesystem::path& path, ntr::GameCode& code, std::string& rom_sha1, std::string& error);
 
 }  // namespace ph
