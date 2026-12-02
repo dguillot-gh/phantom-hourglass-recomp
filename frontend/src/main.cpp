@@ -1802,12 +1802,7 @@ int main(int argc, char** argv) {
     st::perf::set_enabled(perf_on);
     ntr::set_render_timing(perf_on);
     if (!testing) {
-#ifdef ST_BUILD_LABEL
-        const std::string build = ST_BUILD_LABEL;
-#else
-        const std::string build = "(Android app)";
-#endif
-        st::perf::start(data_dir, std::string(kTitle) + " " + build + " on " + SDL_GetPlatform() + ", " +
+        st::perf::start(data_dir, std::string(kTitle) + " on " + SDL_GetPlatform() + ", " +
                                       std::to_string(SDL_GetNumLogicalCPUCores()) + " CPU threads");
     }
     if (language_arg >= kLangAuto) settings.language = language_arg;

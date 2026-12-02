@@ -70,7 +70,8 @@ void write_locked(State& s) {
           << "Times in ms, average/worst over the second: game = the game's code, render = melonDS drawing on the CPU\n"
           << "(only with the Performance log on), draw = the final picture, swap = handing it to the GPU (long: the GPU\n"
           << "is behind), wait = time left before the next frame. late = frames that missed their time. audio = sound\n"
-          << "queued (ms, its lowest), dropped = sound thrown away (behind), dry = the queue ran empty (crackles).\n\n";
+          << "queued (ms, its lowest), dropped = sound thrown away (behind), dry = new sound found the queue empty (the\n"
+          << "output may have run out: crackles). cutscene = the game's HUD was gone most of the second.\n\n";
         for (const std::string& l : s.lines) f << l << "\n";
         if (!f.flush()) return;
     }
@@ -132,7 +133,10 @@ void audio(double queued_ms, bool dropped) {
 void frame(const Frame& f) {
     State& s = state();
     std::lock_guard<std::mutex> lock(s.mutex);
-    s.frame_no++;
+    if (s.frame_no++ == 0) {  // (the first second starts at the first frame, not at start(): loading is not play)
+        s.since = std::chrono::steady_clock::now();
+        return;
+    }
     s.frames++;
     s.game.add(f.game), s.render.add(f.render), s.draw.add(f.draw), s.swap.add(f.swap), s.wait.add(f.wait);
     s.total.add(f.total);
