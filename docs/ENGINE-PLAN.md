@@ -682,7 +682,16 @@ G1/G2 CI on `engine/abi4` (both repositories). G3: `runtime/` and `recompiler/` 
 (`game_code` added). PH's changes in 17 jump tables and nothing else: the old recompiler read up to 704 "cases" past
 each `cmp rY,#hi; bgt; subs rX,rY,#lo; addpl pc,...` table; the new one reads exactly `hi - lo + 1` (checked on all
 17), so the extra labels and the code decoded from past the tables are gone and no real case is lost. One overlay
-(15) gets 6 probes instead of 4. G6/G10 on PC. G8 on the Pixel 8: install the branch's shell APK, let it build the
+(15) gets 6 probes instead of 4.
+
+Results so far (2026-12-02): G1/G2 passed on both branches (Windows, Android shell APK, Linux; unit tests PH 6/6, ST
+5/5). G8 on the Pixel 8, the branch's APKs installed over PH 0.3.0 and ST 0.4.0 (saves, states and settings kept, and
+backed up first): each app rebuilt its game on the phone with the new recompiler (PH: recompile 1.9 s, 75 MB of C
+instead of 76, clang build 229 s, module 41 MB instead of 42; ST: recompile 2.5 s, 100 MB of C, clang build 358 s,
+55 MB), Continue resumed the old save states, and both played: PH at 59.7-59.8 fps (Compute 2x; walking, sword, the
+pause menu), ST at 59.5-60.2 fps (Compute 4x, interpolation on; walking indoors), nothing in the logs, thermal
+status 0. Seen and already known: PH's pause veil covers only the 4:3 middle in widescreen (fixed by 4.2). Still to
+do: PC play scripts (G6), Europe dumps (G4), a longer session. G6/G10 on PC. G8 on the Pixel 8: install the branch's shell APK, let it build the
 game on the phone (both compilers), play scripts and a short session in both games.
 
 ### Phase 1: build system (PR #47)
