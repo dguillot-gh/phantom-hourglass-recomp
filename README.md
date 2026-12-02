@@ -73,6 +73,10 @@ from the table below).
   (about a minute); nothing from the game is downloaded.
 - **Android (8+, arm64):** install `PhantomHourglass.apk`, open it, choose your ROM, and the game is built on the phone
   (about a minute). Later versions install over it and keep your saves.
+- **Linux (x86_64, new, tested in WSL only):** download `PhantomHourglass-x86_64.AppImage`, `chmod +x` it, run it and
+  select your ROM. With clang installed (`sudo apt install clang`, or your distribution's package) the game is built
+  with it for full speed; without it, with the built-in compiler (slower). Reports welcome on
+  [#44](../../issues/44).
 
 **Controller:** a clean dump is all you need: the D-pad patch's controls (and more) are built in. A dump with the
 D-pad patch still works and keeps the patch's own controls.

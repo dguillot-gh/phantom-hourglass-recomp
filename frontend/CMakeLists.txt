@@ -155,6 +155,9 @@ if(WIN32 OR (UNIX AND NOT APPLE))  # (Windows and desktop Linux; Android returne
     target_include_directories(PhantomHourglass PRIVATE ${TCC_DIR}/config/windows)
   else()
     target_include_directories(PhantomHourglass PRIVATE ${TCC_DIR}/config/linux)
+    # The optimised build with the system's clang when installed (pc_optimizer_linux.cpp), else TinyCC.
+    target_sources(PhantomHourglass PRIVATE src/pc_optimizer_linux.cpp)
+    target_compile_definitions(PhantomHourglass PRIVATE PH_PC_CLANG=1)
   endif()
   set_source_files_properties(${TCC_DIR}/libtcc.c PROPERTIES COMPILE_OPTIONS "-w" COMPILE_DEFINITIONS "ONE_SOURCE=1")
   set_source_files_properties(src/game_builder.cpp PROPERTIES INCLUDE_DIRECTORIES "${TCC_DIR}")
