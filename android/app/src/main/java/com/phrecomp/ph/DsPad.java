@@ -436,7 +436,9 @@ public final class DsPad extends View {
     private boolean visible(Control c) {
         if (c.kind == KIND_MAP) return mapShown(c) && !mapHidden;
         if (c.tool == TOOL_MAP && portrait()) return false;  // (portrait shows both screens: no minimap)
-        return groupOn(c.group) && !c.hidden && !hiddenForController;
+        // (The ≡ button stays while a controller hides the rest, faintly: Controls set to Controller hid it too, and
+        // the menu was then reachable only through Select + Start, which few know: Phantom Hourglass #54.)
+        return groupOn(c.group) && !c.hidden && (!hiddenForController || c.tool == TOOL_MENU);
     }
 
     // In the editor every control switched on in the menu shows, hidden ones faintly (to show them again).
@@ -486,7 +488,7 @@ public final class DsPad extends View {
         final int full = Math.round(255 * opacity());
         for (Control c : controls) {
             if (editing ? !shownInEditor(c) : !visible(c)) continue;
-            final int alpha = editing ? (c.hidden ? 70 : 230) : full;
+            final int alpha = editing ? (c.hidden ? 70 : 230) : hiddenForController ? full / 2 : full;
             final boolean pressed = !editing && isHeld(c);
             switch (c.kind) {
                 case KIND_DPAD:

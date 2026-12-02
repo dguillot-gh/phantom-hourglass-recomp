@@ -6,6 +6,7 @@
 [![Open issues](https://img.shields.io/github/issues/dguillot-gh/phantom-hourglass-recomp)](https://github.com/dguillot-gh/phantom-hourglass-recomp/issues)
 [![License](https://img.shields.io/github/license/dguillot-gh/phantom-hourglass-recomp)](LICENSE)
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/P3nqgTarW)
+[![Roadmap](https://img.shields.io/badge/roadmap-project%20board-2ea44f?logo=github)](https://github.com/users/dguillot-gh/projects/3)
 
 A native port of **The Legend of Zelda: Phantom Hourglass** (Nintendo DS) to Windows, Linux and Android. The game's
 ARM9 code is statically recompiled to C and compiled ahead of time instead of emulated; the rest of the DS comes from
@@ -227,6 +228,9 @@ while the picker is shown; R and everything else go to the game. The floors are 
 
 Known issues and the devices it's been tested on are in [docs/TESTED.md](docs/TESTED.md).
 
+What is planned, being worked on and in testing, for both this game and its sister project, is on the public
+[project board](https://github.com/users/dguillot-gh/projects/3) (filter it by game or area).
+
 Found a bug? The quickest way is **Report a bug**: in the PC launcher's settings (Game files) or the in-game menu
 (F1 / Esc), on the phone in the launcher or the game's ≡ menu. It writes one text file with the app version, the ROM's
 release and SHA-1 (never the ROM itself), your system and GPU, your settings, the game build's logs and the end of the
@@ -236,6 +240,11 @@ program's log.
   program with `portable.txt`), the folder opens, and so does a GitHub "new issue" page with a short summary filled in:
   describe what happened and drag the file into it. The program's own log is `log.txt` in the same folder.
 - **Phone:** the share sheet opens with the file attached: send it by email, Discord, Drive, or post it on GitHub.
+
+**Slowdowns or stutter?** Every report includes the frame timing of the last two minutes of play (`perf.txt`: one
+line a second with the frame rate and where each frame's time went). For more detail, turn on the **Performance log**
+first: on the PC in the launcher's settings (*Performance log (developer)*), on the phone in the launcher's Settings,
+*Developer options*. Then play the slow part, and send a report: the log then has every slow frame as well.
 
 Or [open an issue](../../issues) yourself and include:
 

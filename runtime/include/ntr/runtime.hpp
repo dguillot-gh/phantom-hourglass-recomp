@@ -88,6 +88,7 @@ struct Frame {
     HudMove hud_move[32]{};
     // Measurements of the emulation up to this frame (testing, see docs/TESTING.md).
     double emu_ms = 0;               // host time spent emulating this frame (not the frontend's pacing or presenting)
+    double render_ms = 0;            // of that, melonDS's renderers on the CPU (only with set_render_timing on)
     uint64_t interp_steps = 0;       // instructions the interpreter ran for the frames' functions this frame
     uint64_t state_hash = 0;         // RuntimeOptions::frame_hash: a hash of the emulated memory and the CPU's clock
 };
@@ -186,6 +187,9 @@ public:
 // The microphone: while on, the DS's mic hears loud noise, as when the player blows into it or shouts (a button can
 // stand in for the mic). Thread-safe.
 void set_mic_blow(bool on);
+// The frame timing log (the frontend's Performance log): measure the CPU time melonDS's renderers take each frame
+// (Frame::render_ms). Off by default: a few hundred clock reads a frame.
+void set_render_timing(bool on);
 bool mic_blow();
 // Play the embedded blow sample while held (separate from generated noise for shout interactions).
 void set_mic_sample(bool on);

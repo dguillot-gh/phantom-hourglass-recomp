@@ -68,7 +68,7 @@ if(ANDROID)
   # SDL's Android activity loads the program as libmain.so and calls its SDL_main.
   add_library(main SHARED src/main.cpp src/game_module.cpp src/ph_hooks.cpp src/ph_stick.cpp src/ph_temple.cpp src/ph_text.cpp
               ${PH_HD_FONT_SRC} src/png.cpp src/android_bridge.cpp src/second_display.cpp src/gl_present.cpp src/gles_compat.cpp
-              src/achievements.cpp src/log_file.cpp src/button_map.cpp src/ph_actions.cpp src/ph_pad_hooks.cpp)
+              src/achievements.cpp src/log_file.cpp src/perf_log.cpp src/button_map.cpp src/ph_actions.cpp src/ph_pad_hooks.cpp)
   target_include_directories(main PRIVATE src ${CMAKE_SOURCE_DIR}/third_party/stb)
   target_compile_options(main PRIVATE -O2)
   target_link_libraries(main PRIVATE ntr_runtime ntr_common SDL3::SDL3-static android log EGL
@@ -134,7 +134,7 @@ endif()
 # ---- the program ----
 add_executable(PhantomHourglass src/main.cpp src/game_module.cpp src/ph_hooks.cpp src/ph_stick.cpp src/ph_temple.cpp src/ph_text.cpp
                ${PH_HD_FONT_SRC} src/png.cpp src/gl_present.cpp src/menu.cpp src/achievements.cpp
-               src/log_file.cpp src/bug_report.cpp src/button_map.cpp src/ph_actions.cpp src/ph_pad_hooks.cpp)
+               src/log_file.cpp src/perf_log.cpp src/bug_report.cpp src/button_map.cpp src/ph_actions.cpp src/ph_pad_hooks.cpp)
 target_compile_definitions(PhantomHourglass PRIVATE "PH_BUILD_LABEL=\"${PH_BUILD_LABEL}\"")
 target_include_directories(PhantomHourglass PRIVATE src ${CMAKE_SOURCE_DIR}/third_party/stb)
 set_target_properties(PhantomHourglass PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
@@ -146,13 +146,18 @@ target_link_libraries(PhantomHourglass PRIVATE ntr_runtime ntr_common SDL3::SDL3
 # ---- first-run setup: the program builds ph_game from the player's ROM itself (game_builder.cpp: the recompiler +
 # TinyCC, LGPL), into the data folder. Its headers and the recompiler configs (both releases) are packed into the
 # program. ----
-if(WIN32)
+if(WIN32 OR (UNIX AND NOT APPLE))  # (Windows and desktop Linux; Android returned above)
   set(TCC_DIR ${CMAKE_SOURCE_DIR}/third_party/tinycc)
-  target_sources(PhantomHourglass PRIVATE src/game_builder.cpp src/win_pick.cpp src/pc_launcher.cpp ${TCC_DIR}/libtcc.c)
-  target_link_libraries(PhantomHourglass PRIVATE comdlg32)
+  target_sources(PhantomHourglass PRIVATE src/game_builder.cpp src/pc_launcher.cpp ${TCC_DIR}/libtcc.c)
+  if(WIN32)
+    target_sources(PhantomHourglass PRIVATE src/win_pick.cpp)
+    target_link_libraries(PhantomHourglass PRIVATE comdlg32)
+    target_include_directories(PhantomHourglass PRIVATE ${TCC_DIR}/config/windows)
+  else()
+    target_include_directories(PhantomHourglass PRIVATE ${TCC_DIR}/config/linux)
+  endif()
   set_source_files_properties(${TCC_DIR}/libtcc.c PROPERTIES COMPILE_OPTIONS "-w" COMPILE_DEFINITIONS "ONE_SOURCE=1")
   set_source_files_properties(src/game_builder.cpp PROPERTIES INCLUDE_DIRECTORIES "${TCC_DIR}")
-  target_include_directories(PhantomHourglass PRIVATE ${TCC_DIR}/config/windows)
   target_link_libraries(PhantomHourglass PRIVATE ntr_recomp)
   target_compile_definitions(PhantomHourglass PRIVATE PH_PC_SETUP=1)
   # The compiler's support files are packed into the exe (unpacked to the data folder only while building).
