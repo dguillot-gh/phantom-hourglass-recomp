@@ -2257,6 +2257,7 @@ struct dyn_inf {
     int notes;
     int ehfr;
     int dyna;
+    int gnustack; /* ffcc patch: the PT_GNU_STACK header's index */
 };
 
 /* Decide the layout of sections loaded in memory. This must be done before
@@ -2434,6 +2435,9 @@ static int layout_sections(TCCState *s1, int *sec_order, struct dyn_inf *d)
         d->ehfr = phnum++;
     if (d->relro)
         d->relro = phnum++;
+    /* ffcc patch: a PT_GNU_STACK header (stack not executable). Without one, glibc 2.41+ refuses to dlopen the
+       module ("cannot enable executable stack"), and older glibc makes the whole process's stack executable. */
+    d->gnustack = phnum++;
     d->phnum = phnum;
     d->phdr = tcc_mallocz(phnum * sizeof(ElfW(Phdr)));
 
@@ -2548,6 +2552,9 @@ static int layout_sections(TCCState *s1, int *sec_order, struct dyn_inf *d)
         fill_phdr(&d->phdr[d->dyna], PT_DYNAMIC, d->dynamic);
     if (d->ehfr)
         fill_phdr(&d->phdr[d->ehfr], PT_GNU_EH_FRAME, eh_frame_hdr_section);
+    d->phdr[d->gnustack].p_type = PT_GNU_STACK; /* ffcc patch (see above) */
+    d->phdr[d->gnustack].p_flags = PF_R | PF_W;
+    d->phdr[d->gnustack].p_align = 16;
     if (d->interp)
         fill_phdr(&d->phdr[1], PT_INTERP, d->interp);
     if (phfill) {
