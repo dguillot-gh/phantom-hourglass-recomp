@@ -546,6 +546,26 @@ Done when: `engine/` has the same tree hash in both repositories, CI keeps it so
 `game/`, `android/app/`, `game.json`, top-level build files and docs. 2.5, 2.6 and 2.8 no longer wait for a decision
 (option C, 2026-12-02); 2.8 can be written while 2.1-2.4 are under way.
 
+### Phase 2 follow-up: a game build cache (PC and phone)
+
+Today any new app or exe rebuilds the whole game module: Android compares `lastUpdateTime:versionCode`
+(`LauncherActivity.moduleStale`, `GameBuilder.appStamp`), the PC compares the exe's id (`main.cpp`, `stale`). The
+phone then runs the recompiler, the TinyCC quick build and the clang -O2 build of ~100 MB of C again (minutes, a
+notification, heat), and `OptimizeService` deletes the objects afterwards. But of PH's last 11 releases (v0.1.0 to
+v0.4.7) only 2 changed anything the generated C depends on (`recompiler/`, `frontend/config/`,
+`runtime/include/ntr/recomp.h`); the other 9 rebuilt the same game for nothing.
+
+A cache keeps the full benefit (the same clang -O2 objects, the same module), it only skips work whose inputs did not
+change. Engine code (Java build classes, `game_builder.cpp`, `pc_optimizer.cpp`, the recompiler): done once, after 2.7.
+
+| # | Item | Depends on | Size | Test |
+|---|---|---|---|---|
+| 2.9 | **Rebuild only when the game's inputs change.** Replace the app-version stamp with a fingerprint of what the module is made from: ROM SHA-1, the recompiler's own version hash (generated at build time from `recompiler/` sources), the game config (`config/<code>/*.txt`), `NTR_ABI_VERSION` and the runtime headers the C includes, the compiler (TinyCC / clang version) and flags. Same fingerprint after an update: keep the module, no build. The module's own ABI check at load (`NTR_ABI_VERSION`, `rom_sha1`) stays as the safety net. PC and phone | 2.7 | S | update the app with a frontend-only change: no rebuild, game starts; change a hook in `hooks.txt`: rebuild; corrupt fingerprint file: rebuild (never a stale module) |
+| 2.10 | **Object cache for the builds that do happen.** Keep each compiled object under a key = hash(its `.c` + `funcs.h` + `recomp.h` + compiler id + flags) (`files/objcache/` on the phone, the data folder on PC); a rebuild compiles only the files whose key is new, then links. One generation kept (the last module's objects), so storage stays about one set of objects | 2.9 | M | a rebuild after a one-function recompiler change: only the touched shards recompile; module identical (byte for byte) to a clean build; storage measured |
+| 2.11 | **Stable shards, so a small change touches few files.** Today `emit_c` cuts the function list into equal-count shards (`funcs_%03zu.c`) and every shard includes the whole `funcs.h`: adding one function moves every later shard's boundary and changes `funcs.h`, so 2.10 would miss on nearly every file. Shard by address range (or overlay) instead, and give each shard a header with only the functions and hooks it calls | 2.10 | M | recompile with one hook added: count of changed `.c` files (target: a handful, not 65); difftest; game speed unchanged (hot shards kept) |
+
+Order of value: 2.9 alone removes most rebuilds (9 of the last 11 releases). 2.10 + 2.11 shorten the rest.
+
 ### Phase 3: PR #56 pieces (closes ST #26)
 
 All engine pieces land once in the engine and reach both games; each is a PR into the engine (or the ST game) cut
