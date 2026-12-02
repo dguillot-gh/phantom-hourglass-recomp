@@ -847,7 +847,7 @@ from jeremie84tr's branch, credited to them (co-author or their own PRs, as they
 
 Done when: ST #26 closed; every option of #56 is in both games (where it applies) on PC and phone, defaults as before.
 
-### Phase 4: PH #39 PC UI, with Android parity
+### Phase 4: PH #39 PC UI, in both games, with Android parity
 
 Vizpok is asked (as in the 2026-11-30 comment) for small PRs, now against the engine. Engine fixes first.
 
@@ -867,6 +867,13 @@ Classic / Enhanced switch.**
   own, available in both modes, each with today's behaviour as its default. Whether some of them should also come with
   Enhanced is the maintainer's call (decision D5).
 
+**Both games (the maintainer, 2026-12-02, PH #65):** #39 was made for Phantom Hourglass; every piece is ported to
+Spirit Tracks too and must work there, in Classic and Enhanced, on PC and Android, with ST's own screens checked: the
+train, the Spirit Flute, the map, the Tower of Spirits. Most pieces are engine code (they reach ST with the shared
+engine) but are tuned on PH's scenes; ST's differ (the train's two screens and lever, the flute's pipes on the touch
+screen, the Tower's two-screen rooms, the map drawn on the touch screen), so each piece gets ST's own tests, and the
+PH-only parts (the showcase's items, the Spanish achievement names) get ST equivalents.
+
 Classic must stay byte-for-byte today's behaviour: every Enhanced change is behind the setting, and the Classic play
 scripts (G6) are compared with screenshots from before Phase 4.
 
@@ -882,10 +889,11 @@ scripts (G6) are compared with screenshots from before Phase 4.
 | 4.7 | 39e mouse edge (PC); stick/stylus turns | **Enhanced** (mouse edge); both (turns) | 4.0 | S | Enhanced: the pointer stays in the touch screen while playing; Classic: free as today |
 | 4.8 | 39h controls page (PC) and Android's pad editor kept in step (same `button_map` data) | both (own page) | Phase 2 | L | rebind keyboard, mouse, gamepad; phone pad editor reads the same map |
 | 4.9 | 39i frames and console shader (PC + Android: the same frame choice on the phone's spare space) | both (own setting, default none) | 4.6 | L | cost measured (suspect for the 1% low drop); phone |
-| 4.10 | 39j showcase (PH game feature; ST equivalent as a follow-up), 39k translations as an engine string table (`tr`), Spanish first | both (own settings) | 4.8 | M | PH showcase from a save; Spanish menus PC and phone; achievements in Spanish |
+| 4.10 | 39j showcase (PH game feature; ST equivalent in 4.11), 39k translations as an engine string table (`tr`), Spanish first | both (own settings) | 4.8 | M | PH showcase from a save; Spanish menus PC and phone; achievements in Spanish |
+| 4.11 | **Spirit Tracks: every piece of 4.0-4.10 ported and checked**: dynamic screens tuned on ST's scenes (the train with its lever and horn cord, the Spirit Flute, the map, the Tower of Spirits' two-screen rooms, cutscenes), mouse edge and right-click swap on ST's touch screens, widescreen fixes on ST's HUD and letterbox, the 60 fps fixes on the train and in the Tower, a showcase of ST's own progress (from the ROM and the save), ST's menus in Spanish | both modes | 4.0-4.10 | L | the same test list as PH, both modes, PC and Pixel 8 (Moto G when agreed): the train (lever, cord, cannon), the Spirit Flute (pipes, blowing), the map (drawing routes), the Tower of Spirits (two-screen rooms, Phantom Zelda), a cutscene; Classic unchanged against screenshots from before Phase 4 |
 
-Done when: every #39 piece is in, each on PC and phone (or marked "PC only" with a reason in the menu docs); Classic
-is unchanged and the default; Enhanced switches on and off at any time, per game; the 1% low and headroom are within
+Done when: every #39 piece is in, in both games, each on PC and phone (or marked "PC only" with a reason in the menu
+docs), and both games pass the same tests; Classic is unchanged and the default; Enhanced switches on and off at any time, per game; the 1% low and headroom are within
 noise of today's in both modes.
 
 ### Phase 5: graphics extras
