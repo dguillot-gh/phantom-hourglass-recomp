@@ -851,21 +851,42 @@ Done when: ST #26 closed; every option of #56 is in both games (where it applies
 
 Vizpok is asked (as in the 2026-11-30 comment) for small PRs, now against the engine. Engine fixes first.
 
-| # | Item | Depends on | Size | Test |
-|---|---|---|---|---|
-| 4.1 | 39a pairing fixes ported onto 3.4's matcher, one commit per fix, each with its test | 3.4 | L | `test_gx` + `gx_pairs` scenes; PH walk metrics (scenes smoothed, matrices that jump); ST train; cost per frame and 1% low (the -14% headroom must not come back) |
-| 4.2 | 39b widescreen squeeze (touches, culling, 2D) + pause veil, bars, door circle | Phase 2 (2.2), 3.7 | M | PH and ST widescreen: touch accuracy, cutscenes, doors; phone 16:9 and 21:9 |
-| 4.3 | 39c PH Europe hooks and HD text spacing | Phase 2 | S | PH EU: HD text, camera; USA unchanged |
-| 4.4 | 39f VSync (one setting with 3.4's), sound fade, atomic writes | 3.4 | S | tearing; settings file survives a kill |
-| 4.5 | 39g game pause on Esc; autosaves (setting, default off, slot limit) + Android (pause on the back key already; autosave toggle) | Phase 2 | M | both games; phone |
-| 4.6 | 39d dynamic screens + right click swap (PC); Android: the same auto layout as a layout choice | 4.2 | M | PH sea/map/menus; ST train/map; phone portrait and landscape; dual display untouched |
-| 4.7 | 39e mouse edge, stick/stylus turns (PC only; phone n/a) | Phase 2 | S | PC |
-| 4.8 | 39h controls page (PC) and Android's pad editor kept in step (same `button_map` data) | Phase 2 | L | rebind keyboard, mouse, gamepad; phone pad editor reads the same map |
-| 4.9 | 39i frames and console shader (PC + Android: the same frame choice on the phone's spare space) | 4.6 | L | cost measured (suspect for the 1% low drop); phone |
-| 4.10 | 39j showcase (PH game feature; ST equivalent as a follow-up), 39k translations as an engine string table (`tr`), Spanish first | 4.8 | M | PH showcase from a save; Spanish menus PC and phone; achievements in Spanish |
+**The maintainer's requirement (2026-12-02, also in PH #65): Vizpok's interface comes in as an option, a
+Classic / Enhanced switch.**
 
-Done when: every #39 piece is in, each on PC and phone (or marked "PC only" with a reason in the menu docs), and the
-1% low and headroom are within noise of today's.
+- **Classic**: today's layout and controls, unchanged. **The default**, for new and existing players.
+- **Enhanced**: Vizpok's dynamic screens (the layout follows the scene), right-click swaps the screens, the mouse kept
+  inside the touch screen while playing.
+- One setting (`interface=classic|enhanced` in each game's `settings.ini`), shown in the PC launcher, the in-game menu
+  and the Android menu; switchable any time, applied at once, saved per game (so PH can be Enhanced while ST stays
+  Classic).
+- Fixes that do not change the layout or the controls apply in **both** modes: the 60 fps pairing fixes (texture drift,
+  glitches), the widescreen fixes (touch offset, pause veil, bars, door circle), Europe HD text, VSync, sound fade,
+  atomic writes.
+- The rest of #39 (game pause on Esc, autosaves, controls page, frames, showcase, translations) are settings of their
+  own, available in both modes, each with today's behaviour as its default. Whether some of them should also come with
+  Enhanced is the maintainer's call (decision D5).
+
+Classic must stay byte-for-byte today's behaviour: every Enhanced change is behind the setting, and the Classic play
+scripts (G6) are compared with screenshots from before Phase 4.
+
+| # | Item | Mode | Depends on | Size | Test |
+|---|---|---|---|---|---|
+| 4.0 | The Classic / Enhanced setting itself: `interface=` per game, in the PC launcher, the in-game menu and the Android menu; read live by layout and input | switch | Phase 2 (2.4), 2.7 | S | toggle at any time in a game and in the launcher, PC and Pixel 8; saved per game; Classic play scripts identical to before Phase 4 |
+| 4.1 | 39a pairing fixes ported onto 3.4's matcher, one commit per fix, each with its test | both | 3.4 | L | `test_gx` + `gx_pairs` scenes; PH walk metrics (scenes smoothed, matrices that jump); ST train; cost per frame and 1% low (the -14% headroom must not come back) |
+| 4.2 | 39b widescreen squeeze (touches, culling, 2D) + pause veil, bars, door circle | both | Phase 2 (2.2), 3.7 | M | PH and ST widescreen: touch accuracy, cutscenes, doors, the pause veil (seen on the 4:3 middle only, Pixel 8, 2026-12-02); phone 16:9 and 21:9 |
+| 4.3 | 39c PH Europe hooks and HD text spacing | both | Phase 2 | S | PH EU: HD text, camera; USA unchanged |
+| 4.4 | 39f VSync (one setting with 3.4's), sound fade, atomic writes | both | 3.4 | S | tearing; settings file survives a kill |
+| 4.5 | 39g game pause on Esc; autosaves (setting, default off, slot limit) + Android (pause on the back key already; autosave toggle) | both (own settings) | Phase 2 | M | both games; phone |
+| 4.6 | 39d dynamic screens + right-click swap (PC); Android: the same auto layout | **Enhanced** | 4.0, 4.2 | M | Enhanced: PH sea/map/menus, ST train/map, phone portrait and landscape; Classic: unchanged; dual display untouched in both |
+| 4.7 | 39e mouse edge (PC); stick/stylus turns | **Enhanced** (mouse edge); both (turns) | 4.0 | S | Enhanced: the pointer stays in the touch screen while playing; Classic: free as today |
+| 4.8 | 39h controls page (PC) and Android's pad editor kept in step (same `button_map` data) | both (own page) | Phase 2 | L | rebind keyboard, mouse, gamepad; phone pad editor reads the same map |
+| 4.9 | 39i frames and console shader (PC + Android: the same frame choice on the phone's spare space) | both (own setting, default none) | 4.6 | L | cost measured (suspect for the 1% low drop); phone |
+| 4.10 | 39j showcase (PH game feature; ST equivalent as a follow-up), 39k translations as an engine string table (`tr`), Spanish first | both (own settings) | 4.8 | M | PH showcase from a save; Spanish menus PC and phone; achievements in Spanish |
+
+Done when: every #39 piece is in, each on PC and phone (or marked "PC only" with a reason in the menu docs); Classic
+is unchanged and the default; Enhanced switches on and off at any time, per game; the 1% low and headroom are within
+noise of today's in both modes.
 
 ### Phase 5: graphics extras
 
