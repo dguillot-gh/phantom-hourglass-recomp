@@ -231,6 +231,17 @@ file(READ ${MS}/GPU.cpp gpu_src)
 string(REPLACE "\r\n" "\n" gpu_src "${gpu_src}")
 ffcc_patch(gpu_src GPU.cpp "void GPU::SyncAllVRAMCaptures()\n{\n"
   "void GPU::SyncAllVRAMCaptures()\n{\n    if (!Rend) return; // ffcc patch: called from the constructor before a renderer exists\n")
+# The frame timing log (frontend/src/perf_log.hpp): the CPU time melonDS spends in its renderers (3D and 2D) each
+# frame, measured only while FfccRenderTiming is set (the Performance log); the runtime hands it on (Frame::render_ms).
+ffcc_patch(gpu_src GPU.cpp "#include <string.h>\n" "#include <string.h>\n#include <chrono> // ffcc patch\n")
+ffcc_patch(gpu_src GPU.cpp "namespace melonDS\n{\n"
+  "namespace melonDS\n{\nlong long FfccRenderNs = 0; // ffcc patch: renderer CPU time (ns) since the runtime last took it\nint FfccRenderTiming = 0;\nstruct FfccRenderTimer\n{\n    long long t0 = FfccRenderTiming ? (long long)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count() : 0;\n    ~FfccRenderTimer() { if (t0) FfccRenderNs += (long long)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count() - t0; }\n};\n")
+ffcc_patch(gpu_src GPU.cpp "            Rend->DrawScanline(line);\n" "            { FfccRenderTimer ffcc_t; Rend->DrawScanline(line); }\n")
+ffcc_patch(gpu_src GPU.cpp "            Rend->DrawSprites(line+1);\n" "            { FfccRenderTimer ffcc_t; Rend->DrawSprites(line+1); }\n")
+ffcc_patch(gpu_src GPU.cpp "        Rend->Start3DRendering();\n" "        { FfccRenderTimer ffcc_t; Rend->Start3DRendering(); }\n")
+ffcc_patch(gpu_src GPU.cpp "        Rend->DrawSprites(0);\n" "        { FfccRenderTimer ffcc_t; Rend->DrawSprites(0); }\n")
+ffcc_patch(gpu_src GPU.cpp "    Rend->SwapBuffers();\n" "    { FfccRenderTimer ffcc_t; Rend->SwapBuffers(); }\n")
+ffcc_patch(gpu_src GPU.cpp "        Rend->Finish3DRendering();\n" "        { FfccRenderTimer ffcc_t; Rend->Finish3DRendering(); }\n")
 ffcc_write_patched(gpu_src ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/GPU.cpp)
 
 set(melonDS_HOMEPAGE_URL "https://melonds.kuribo64.net")

@@ -372,6 +372,8 @@ void RuntimeImpl::end_frame() {
     }
     if (perf_mark_ != std::chrono::steady_clock::time_point{})
         frame.emu_ms = std::chrono::duration<double, std::milli>(emulated_until - perf_mark_).count();
+    frame.render_ms = double(melonDS::FfccRenderNs) / 1e6;  // (0 unless set_render_timing)
+    melonDS::FfccRenderNs = 0;
     frame.interp_steps = interp_steps_ - frame_steps_mark_;
     frame_steps_mark_ = interp_steps_;
     if (options.frame_hash) {
