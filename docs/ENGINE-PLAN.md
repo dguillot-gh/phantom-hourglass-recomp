@@ -1,0 +1,430 @@
+# Engine integration plan (Phase 0)
+
+The plan for the "Engine integration" epic on the [project board](https://github.com/users/dguillot-gh/projects/3):
+Phantom Hourglass (PH, this repository) and Spirit Tracks (ST, `dguillot-gh/spirit-tracks-recomp`) share one engine
+instead of two hand-synced copies, and three outside contributions land on it:
+
+- PH PR #47 (CyrosX): CMake presets + a Python build CLI in place of the PowerShell scripts.
+- ST PR #56 (jeremie84tr): Europe ROM speed, smooth 3D (60 fps / Free), smooth camera cuts, cinema bars and depth of
+  field, free camera, macOS, train controls, fan voice acting, microphone, cutscene launcher.
+- PH issue #39 (Vizpok, fork `Vizpok/phantom-hourglass-recomp` branch `pc-improvements`): better 60 fps pairing,
+  widescreen fixes, HD text on Europe, and a PC interface (dynamic screens, frames, showcase, controls page, pause,
+  autosaves, Spanish).
+
+Then the graphics requests: ST #25 (texture filters), ST #26 (frame interpolation above 60), ST #27 (Lossless Scaling).
+
+Phase 0 is audit and plan only. Nothing here is merged or changed in the engine. Measured against `origin/main` of both
+repositories on 2026-12-02 (PH `5861a03`, ST `8a09e5b`).
+
+Rules that hold for every phase: one branch per item; a shared feature lands in both games in the same round; PC and
+Android stay at parity (a PC-only feature ships with its Android switch, or waits); CI builds (no heavy local builds);
+each step leaves both games building and playable.
+
+---
+
+## 1. Audit: what PH and ST share today
+
+How it was measured: every file of both trees compared after mapping the game names (`ph_`/`st_` file prefixes,
+`ph::`/`st::`, `PH_`/`ST_`, `com.phrecomp.ph`/`com.strecomp.st`, `PhInput`/`StInput`, the game titles). "Rename-only"
+means the files are the same once those names are mapped.
+
+### 1.1 Summary by area
+
+| Area | Identical | Rename-only | Drifted | PH-only | ST-only | Verdict |
+|---|---:|---:|---:|---:|---:|---|
+| `runtime/` | 17 | 0 | 4 | 0 | 0 | **Engine.** Small, two-way drift (below) |
+| `recompiler/` | 1 | 0 | 6 | 0 | 0 | **Engine.** ST is ahead (ABI 3) |
+| `common/` | 5 | 0 | 2 | 0 | 0 | **Engine**, except the ROM table (game data) |
+| `third_party/` (ffcc patches, shaders) | 71 | 0 | 2 | 0 | 0 | **Engine.** `CMakeLists.txt` holds game patches inline |
+| `frontend/src` | 4 | 20 | 25 | 6 | 1 | Mostly engine; hooks/text/stick/actions are game code |
+| `frontend/config/<code>` | 0 | 0 | 0 | 6 | 9 | **Game** (decomp configs per release) |
+| `android/` Java | 0 | 0 | 14 pairs | 1 | 1 | Engine with per-game menus; package names differ |
+| `android/` gradle, res | 7 | 2 | 9 | 2 | 0 | Game identity (applicationId, icons, art) |
+| `scripts/` | 0 | 0 | 11 | 6 | 1 | Same scripts, names and ROM variants differ |
+| `tools/` | 10 | 0 | 8 | 0 | 1 | Engine tools; `bps_patch.py` ST-only |
+| `tests/` | 4 | 1 | 3 | 1 | 0 | Engine tests + game tests |
+| `.github/workflows/windows-exe.yml` | | | 1 | | | Drifted: PH has the Linux AppImage job and CI unit tests |
+| `CMakePresets.json` | | | 1 | | | PH: `macos-release`; ST: `release-dpad/clean/eur` |
+
+### 1.2 File by file (the parts that matter)
+
+**runtime/** (engine; 17 of 21 files identical)
+
+| File | State | Detail |
+|---|---|---|
+| `src/fiber.cpp` | drifted, PH ahead | PH has the macOS Apple Silicon context switch (Mach-O names); ST only Android arm64 |
+| `src/runtime.cpp` | drifted, ST ahead | ST picks `wide_layer` from `FfccDrawnScreenSwap` (the swap as the frame was drawn; ST's two-screen 3D) |
+| `include/ntr/recomp.h` | drifted, both ways | ST: `NTR_ABI_VERSION 3`, `NTR_MAX_PROBES 8`, `rom_sha1`. PH: ABI 2, 4 probes, `game_code` |
+| `include/ntr/runtime.hpp` | drifted, PH ahead | PH: `GameCode::game_code` |
+| `gx_match/gx_stream/gl_between/gx_hook`, `melon_platform`, `nitro`, `savestate`, `swi`, mic sample | identical | the interpolation base is the same in both today: good starting point |
+
+**recompiler/** (engine; ST ahead): ST adds the `addpl` jump-table form (`decode.cpp`, found at ST 0x0206c9d8),
+deferred `before`/`instead` hooks for functions discovery finds late (`analysis.cpp`), 8 overlay probes and the ROM's
+SHA-1 in the module (`emit.cpp`, `program.cpp`). PH keeps `game_code` in the module. The union is needed: ABI 4 =
+ST's ABI 3 + PH's `game_code`.
+
+**common/**: `rom.hpp` drifted (ST adds `size`, `revision` and a CRC-32/size fallback, `find_known_rom`, for patched
+dumps and EU rev 1). `known_roms.cpp` is game data (the table of dumps).
+
+**third_party/CMakeLists.txt** (the melonDS patches, `ffcc_patch(...)` string replacements):
+
+| Patch | PH | ST | Verdict |
+|---|---|---|---|
+| `MELONDS_DIR` cache path (Nix, out-of-tree) | yes | no | engine, take PH's |
+| full-screen viewport follows the scene each frame (`FfccWideExtra`) | no | yes | engine (harmless for PH: only a 256-wide viewport set once) |
+| joined screens: projection shift 8192 (`ffcc_join_screens`) | no (flag absent) | yes | engine with a game flag (off unless the frontend sets it) |
+| `FfccDrawnScreenSwap` (screen swap at line 191) | no | yes | engine |
+| letterbox window spans the wide picture | no | yes | engine (Vizpok fixed the same for PH: pause veil, cutscene bars, door circle) |
+| HUD side clusters: PH's bottom bar to the left, ST's horn cord and bar to the right | `ph_bar` | `ph_bar` + `st_hanging` | **game parameter**: today both live in one string patch; split into a `FfccHudSidesProfile` value set by the game |
+| HUD seen: the hearts row counts | yes | no (32-wide sprites only) | game parameter |
+| `PH_GLES_SHADERS` / `ST_GLES_SHADERS` option | name only | | rename to `ENGINE_GLES_SHADERS` |
+
+**frontend/src**
+
+| Kind | Files |
+|---|---|
+| Rename-only (engine as is) | `android_build`, `bug_report.hpp`, `button_map`, `embedded_toolchain`, `gles_compat`, `log_file`, `pc_launcher`, `pc_optimizer.cpp`, `perf_hint`, `perf_log`, `png`, `second_display.hpp`, `win_pick` |
+| Drifted, engine | `main.cpp` (2446/2468 lines, ~570 differ), `menu.cpp/.hpp` (PH: achievements page, mouse wheel; ST: `wide_mode` 16:10), `gl_present` (ST: `hold_wide` for two-screen 3D, "cinema subtitles" wording), `layout.hpp` (ST: `wide_layer` 2 = both screens joined), `game_module` (ST: `rom_sha1` check), `pad_input.hpp`, `second_display.cpp`, `game_builder`, `android_bridge.cpp` (JNI names), `bug_report.cpp`, `frontend/CMakeLists.txt` |
+| Game, same interface | `*_hooks`, `*_actions`, `*_stick`, `*_text` (addresses, game objects, HD text hooks). ST's `Addresses` struct is the better shape |
+| PH-only | `achievements.*` (67 achievements), `ph_pad_hooks.*`, `ph_temple.*` (Temple of the Ocean King), configs `azee`, `azep` |
+| ST-only | `st_pad.cpp` (native D-pad controls), configs `bkie`, `bkip`, `bkip1` |
+
+**android/** (Java, per package `com.phrecomp.ph` / `com.strecomp.st`; lines that differ after name mapping):
+`DualDisplay`, `FpsBadge`, `PadMap` 0; `OptimizeService` 2; `UpdateCheck` 6; `BugReport`, `GameOptimizer` 8;
+`DsPad`, `GameBuilder` 12; `LauncherLook` 13; `PhInput`/`StInput` 16; `GameActivity` 30; `PhMenu`/`StMenu` 41;
+`LauncherActivity` 109. Game-only: `PhAchievementsUi` (PH), `LauncherArt` (ST). Native calls are bound by name
+(`Java_com_phrecomp_ph_PhInput_nativeSetButtons` ...), so a shared Java library needs one package or `RegisterNatives`.
+
+**Names that differ only per game** (the game-specific interface must provide them): namespaces `ph::`/`st::`;
+packages `com.phrecomp.ph`/`com.strecomp.st`; Java classes `PhInput`/`PhMenu`/`StInput`/`StMenu`; CMake project
+`PHRecomp 0.1.0`/`STRecomp 0.2.0`; targets `PhantomHourglass`/`SpiritTracks`; options `PH_ROM`/`ST_ROM`,
+`PH_SHELL`/`ST_SHELL`, `PH_GLES_SHADERS`/`ST_GLES_SHADERS`; macros `PH_BUILD_LABEL`/`ST_BUILD_LABEL`; env vars
+`PH_*`/`ST_*` (`ST_PAD_DEBUG`, ...); `scripts/game.json` (also read by NDS Manager); `ph-common.ps1`/`st-common.ps1`.
+
+**Conclusion of the audit:** the engine is already one codebase in two copies. About 80% of `runtime/`, `third_party/`
+and `common/` is byte-identical, and most of the frontend differs by names only. The drift is recent and two-way (PH:
+macOS, Nix, achievements, Linux CI; ST: ABI 3 recompiler, two-screen 3D, patched-ROM detection). Consolidating is a
+move plus a reconciliation of ~15 drifted files, not a rewrite.
+
+---
+
+## 2. The three contributions, split into reviewable pieces
+
+### 2.1 PH PR #47 (CyrosX): build system
+
+70 files, +2462 / -1747, 6 commits, base `ac7047c` (48 commits behind PH `main`). `git merge-tree` shows one textual
+conflict (`tests/CMakeLists.txt`); `windows-exe.yml`, `frontend/CMakeLists.txt`, `main.cpp`, `third_party/CMakeLists.txt`
+auto-merge but need a look.
+
+| Piece | Files | Size |
+|---|---|---|
+| A. CMake metadata and install: `cmake/GameMetadata.cmake`, `BuildMetadata.cmake`, `InstallGame.cmake`, `ValidateLocalGame.cmake.in`, `WriteArtifactStamp.cmake`; SDL version from metadata | cmake/, CMakeLists, third_party | M |
+| B. Python CLI `scripts/ph.py` + `scripts/phbuild/` (setup, desktop, android, device, roms, smoke, ci) and its 48 tests | scripts/ | L |
+| C. Removal of the PowerShell scripts (`1-INSTALL-TOOLS.ps1` ... `RUN-ANDROID.ps1`, `ph-common.ps1`, `ci-build.ps1`) and the `.sh` builders | scripts/ | M (deletes) |
+| D. CI: `build-tools.yml`, `windows-exe.yml` calling the CLI; ROM-free Windows/Linux/macOS matrix | .github | S |
+| E. Android: `build.gradle` reads `ndkVersion` from `scripts/game.json`; comment updates | android/ | S |
+| F. Docs: README, `PH-PORT.md`, `HANDOVER.md`, `BUILD_BASELINE.md`; Ruff fixes in `tools/*.py` | docs, tools | S |
+
+Risks:
+- **Behaviour change for users**: the PowerShell entry points (the README's "1-2-3" path on Windows) are removed;
+  Windows users now need Python 3.12+. Keep thin `.ps1` wrappers that call `python scripts/ph.py` for one release.
+- **Untested platform**: "Actual Windows game builds remain untested" (author on macOS). Windows is the main platform.
+  CI matrix "configured; hosted runs have not yet been executed". OpenGL ES and Compute not tested.
+- **NDS Manager**: `scripts/game.json` is read by the separate NDS Manager; PR #47 makes it the build's single source
+  of metadata and drops `ph-common.ps1` (which the file's own comment says to keep in step). Check NDS Manager's keys.
+- **PH-only**: `scripts/ph.py`, `phbuild/` hard-code PH. With a shared engine this becomes the engine's build CLI with a
+  game manifest; worth asking CyrosX to generalise now (one `game.json` per game) rather than port it twice.
+- `main` gained the Linux AppImage job and CI unit tests since the base: the CI rewrite must keep them.
+
+### 2.2 ST PR #56 (jeremie84tr)
+
+49 files, +5717 / -206, 35 commits (with merges), base `1056881` (17 behind ST `main`). Textual conflicts:
+`frontend/CMakeLists.txt`, `frontend/src/gl_present.hpp`, `frontend/src/main.cpp`, `runtime/src/melon_platform.cpp`.
+Almost all of it is engine code (`runtime/`, `third_party/`, `frontend/main.cpp`, `menu.cpp`), so with the current layout
+every piece would have to be copied into PH by hand: this is the strongest reason to do Phase 2 before Phase 3.
+
+| # | Piece | Main files | Engine/game | Size |
+|---|---|---|---|---|
+| 56a | Europe speed: `vblank_wake_lead` (ARM7 runs two lines before a VBlank wakes the halted ARM9) + EU dump with decrypted secure area | `runtime.cpp`, `runtime_internal.hpp`, `known_roms.cpp`, `game.json`, `st-common.ps1` | engine + ST data | S |
+| 56b | macOS: arm64 Mach-O fibers, Intel x86-64 context switch, dylib link | `fiber.cpp`, `frontend/CMakeLists.txt` | engine (PH already has the arm64 half) | S |
+| 56c | Microphone: blow = synthetic square wave the game's breath detector accepts; sample input = recording; `ST_MIC_DEBUG` | `melon_platform.cpp`, `pad_input.hpp`, `main.cpp` | engine | S |
+| 56d | Smooth 3D v2: object pairing by hash/shape/place, camera blended as a turn, billboards, sprites at 60, Free mode on its own clock (`display_fps`), VSync, pacing | `gx_match` (+1216), `gx_stream` (+457), `gl_between`, `runtime.cpp`, `main.cpp`, `menu.cpp`, `tests/test_gx*.cpp`, `tools/*_report.py` | engine | XL |
+| 56e | Smooth camera cuts (`same_place`, `camera_look_between`), `ST_FAKE_CUT` | `gx_match`, `gx_stream`, `runtime.cpp` | engine, needs 56d | M |
+| 56f | Cinema bars and depth of field (`FfccPost3DHook`, `gl_cinema.cpp` +414) | `gl_cinema.*`, `third_party/CMakeLists.txt`, menu | engine | L |
+| 56g | Two-screen 3D on one screen; title screen steady | `gx_stream`, `layout.hpp`, `gl_present` | engine + ST | M |
+| 56h | Free camera (`Runtime::set_view_offset`, numpad) | `runtime.hpp`, `main.cpp` | engine (PC-only input) | S |
+| 56i | Warp (stable UV) fixes, widescreen HUD tweaks | `ffcc_stable_uv.inc`, `third_party/CMakeLists.txt` | engine (+ ST HUD parameter) | M |
+| 56j | Train gamepad controls (lever, whistle, right stick view), Android switch | `st_train.hpp`, `st_hooks.cpp`, `st_pad.cpp`, `StMenu/StInput/GameActivity` | ST game | S |
+| 56k | Fan voice acting (`st_voice`, `tools/voice_pack.py`) | `st_voice.*`, `st_text.cpp`, `main.cpp` | engine mixer + ST matcher | M |
+| 56l | Cutscene launcher (`ST_CUTSCENE`, debug) | `st_cutscene.cpp` | ST game, debug | S |
+| 56m | PC: silent while unfocused; debug tools (`--gx-probe`, `--gx-dump`, traces, `winshot`) | `main.cpp`, `tools/` | engine | S |
+
+Risks:
+- **Defaults that change behaviour** (the PR says "every option is off or as before ... except where noted"):
+  `smooth_cuts = true`, `cinema_bars = 1` (cutscenes), `cinema_dof = 1` (cutscenes) are on by default; PC mute while
+  unfocused is always on (some players run it in a window beside other apps: make it a setting). Proposal: cuts, bars
+  and DOF default Off until play-tested on both games and on a phone; opt-in.
+- `vblank_wake_lead` runs for every game and ROM (not EU-only): changes timing for ST USA and for PH. Needs a PH and ST
+  USA regression (frame pacing, `--perf-log`, a long play script) before it lands.
+- The microphone rewrite replaces the white noise for every game: PH's blowing (candles, dust, the Wind Temple) must be
+  re-tested.
+- **Europe-only addresses**: train controls and the cutscene launcher have Europe rev 0 addresses only (`0x020AF780`,
+  `0x02071000`, `0x027E09A4`, the lever states `0x02138F..`); gate them on the release and add USA / EU1 later through
+  the `Addresses` table, or hide the option elsewhere.
+- **Untested platforms**: Android builds of the branch, the USA ROM and EU rev 1. DOF is OpenGL-only (not GLES, not
+  Compute): the Android menu must hide it. Free mode and VSync on Android (Swappy, Phase 5) are not covered.
+- **PC-only features needing an Android switch**: interp Free / display fps, smooth cuts, bars, DOF, VSync, voice
+  acting (pack in the data folder), mute-unfocused (Android: on pause already). Only train controls has its Android
+  switch in the PR.
+- **Overlap with Vizpok**: 56d and Vizpok's 60 fps pairing both rewrite `gx_match.cpp` from the same base. Pick one
+  base (see 2.4).
+- Voice acting: the PR keeps ROM text and recordings out of the repository (data folder only). Keep that rule;
+  `tools/voice_pack.py` uses faster-whisper (optional dev tool, not a runtime dependency).
+- Size: +1216 lines in one matcher. Needs its unit tests (`test_gx`, `test_gx_jitter`) in CI on both games.
+
+### 2.3 PH issue #39 (Vizpok): PC UI fork
+
+Fork `Vizpok/phantom-hourglass-recomp`, branch `pc-improvements` (`cc3bfcd`), from `8b85adf` (before v0.3.0): 9 commits
+ahead, 95 behind PH `main`, 77 files, +13300 / -581. No PR yet: the issue asks for one PR per area. Read through the
+GitHub API only; nothing was downloaded or run from the issue's comments.
+
+| # | Piece | Main files | Engine/PH/PC | Size |
+|---|---|---|---|---|
+| 39a | 60 fps pairing v2: objects paired by place, camera loads/copies kept whole, skinned models, texture-matrix wrap, 20 Hz scenes, `Dual3D` | `gx_match` (+711), `gx_stream`, `dual_3d.hpp`, `tests/test_gx.cpp` (+816), `tests/gx_pairs.cpp` | engine | L |
+| 39b | Widescreen: 4:3 projection squeezed in the geometry engine (touches, culling, 2D agree); pause veil, cutscene bars, door circle span the width; `ph_camera_planes/test` | `third_party/CMakeLists.txt`, `ph_hooks.cpp` | engine + PH hooks | M |
+| 39c | Europe hooks (AZEP camera, 7 HD text hooks), `kOamMgrEurope`, evenly spaced HD letters (`hd_layout.hpp`) | `config/azep/hooks.txt`, `ph_text.cpp`, `hd_layout.hpp`, `tests/test_layout.cpp` | PH game | S |
+| 39d | Dynamic screens: layout follows the scene (`settle_auto_view`, `views_for`), right click swaps | `runtime.cpp` (frame signals), `layout.hpp`, `main.cpp` | engine (+ Android) | M |
+| 39e | Mouse edge (`Stylus`), stick and stylus take turns (`TouchTurns`) | `stylus.hpp`, `touch_turns.hpp`, tests | engine, PC | S |
+| 39f | VSync on, `SoundFade`, atomic file writes | `gl_present`, `sound_fade.hpp`, `file_write.hpp` | engine | S |
+| 39g | Game pause on Esc; autosaves every 5 min, off-thread (`on_state_taken`) | `game_pause.hpp`, `autosave.hpp`, `runtime.hpp`, `savestate.cpp` | engine | M |
+| 39h | Controls page (keyboard, mouse, gamepad; three views) | `controls.*`, `controls_page.*` (+1299), `test_controls.cpp` | engine, PC | L |
+| 39i | Frames round the screens, drawn console shader (+1465) | `console_shader.hpp`, `frame_colors.hpp`, `layout.hpp` | engine, PC | L |
+| 39j | Showcase with progress from ROM and save; hourglass sand | `rom_sprites.*`, `sand_glass.hpp`, `main.cpp` | PH game, PC | M |
+| 39k | Spanish menus + 67 achievements | `tr.hpp`, `achievements_es.hpp`, `font8x8_ext_latin.h` | engine i18n + PH strings | M |
+| 39l | Icon of its own (`tools/hourglass`) | `app.ico`, tools | PH | S, optional |
+
+Risks:
+- **Performance** (measured by the maintainer on 2026-11-30): median fine, but 1% lows 59.7 -> 58.0 (GPU) and
+  59.8 -> 55.4 (Compute), unpaced headroom 428.6 -> 368.1 fps (-14%). Phones have far less headroom. Each piece must be
+  measured on its own with `--perf-log` before it lands; the console shader and 39a are the first suspects.
+- **PC-only, no Android side**: 39d, 39e (n/a on touch), 39g, 39h, 39i, 39j, 39k. The phone menus are Java. Each needs
+  its Android equivalent (or an explicit "not on phone" decision) in the same round.
+- **Untested**: Europe dump only, up to the Temple of Wind; the USA dump not played; Android not tested; ST not
+  touched (but 39a, 39b, 39f, 39g are engine code and reach ST: ST must be play-tested too).
+- **Defaults**: VSync on by default (changes pacing; ST #56 also adds VSync: one setting), right click swaps screens
+  (could clash with a mouse mapping in the controls page), autosaves on (writes files every five minutes: needs a
+  setting and a slot limit).
+- `rom_sprites` reads pictures from the player's ROM at run time: fine (nothing from the ROM in the repository), keep
+  the `check_no_game_data.py` gate.
+- The fork deletes the README's phone screenshots: not to be taken.
+- Overlaps: 39a with 56d (the matcher), 39b with 56i (widescreen patches), 39f VSync with 56d, 39d with ST's two-screen
+  3D (56g) and the existing dual display.
+
+### 2.4 The one decision these three force: which interpolation
+
+56d (ST, +1216 in `gx_match`) and 39a (PH, +711) both rewrite the same file from the same base (it is identical in
+both games today). They solve partly the same problems (pairing by place, camera as a turn) and partly different ones
+(56d: Free mode, billboards, sprites, slow-machine pacing; 39a: skinned models, texture-matrix wrap, 20 Hz scenes,
+dual 3D). Merging both line by line is not realistic.
+
+Proposal: **56d is the base** (it is a PR now, has Free mode which closes ST #26, the jitter test, and the pacing
+work); 39a's fixes are then ported on top as separate commits, each with its test from `tests/test_gx.cpp` and its PH
+scene from `gx_pairs.cpp`. Both authors are asked to review the other's half. Measure both games before and after
+each (scenes smoothed, matrices that jump, cost per frame, 1% low).
+
+---
+
+## 3. How the two games share one engine
+
+### 3.1 Options
+
+| | Monorepo (both games in one repo) | Engine repo as a git submodule | Engine repo as a git subtree |
+|---|---|---|---|
+| Public repos, issues, releases, stars | lost or redirected for one game | **kept** | kept |
+| One change reaches both games | one PR | engine PR + a bump in each game (can be automated) | engine PR + `subtree pull` in each |
+| Drift possible | no | only by pinning an old commit (visible) | yes: edits in the game copy are easy and silent |
+| Contributor setup | one clone | `--recursive` (already needed for melonDS) | one clone |
+| CI | one matrix | engine CI builds both games ROM-free; game CI as today | as today |
+| Cost of moving | high (history, links, NDS Manager, update checker URLs in the apps) | medium | medium |
+
+### 3.2 Recommendation: an engine repository, as a submodule of each game
+
+A new repository `dguillot-gh/nds-recomp-engine` (name to choose), mounted at `engine/` in both games, holding:
+
+- `recompiler/`, `runtime/`, `common/` (without the ROM table), `third_party/` (melonDS submodule + the ffcc patches),
+  `cmake/`, `tools/` (shared), the engine tests;
+- `frontend/` as a library (`ntr_frontend`): the SDL app, menus, layout, presenter, launcher, optimizer, bug report,
+  logs, perf log, input, second display, Android bridge;
+- `android/engine/`: an Android library module (package `com.ntrrecomp.engine`) with the shared Java (`DsPad`,
+  `DualDisplay`, `FpsBadge`, `PadMap`, `BugReport`, `GameBuilder`, `GameOptimizer`, `OptimizeService`, `UpdateCheck`,
+  `LauncherLook`, the common parts of `GameActivity`, `LauncherActivity`, the menu and the input class);
+- the build CLI from PR #47, reading a `game.json` given by the game.
+
+Each game repository keeps: `engine/` (submodule), `game/` (hooks, actions, stick, text, pad, temple / train /
+cutscene / voice, achievements, `config/<code>/`, the ROM table, assets: icon, launcher art, fonts if any),
+`android/app/` (applicationId, the game's menu pages, resources), `game.json`, docs, README, releases, CI that calls the
+engine's build.
+
+Why not a monorepo: two public repositories with their own issues, contributors, releases, update-check URLs inside
+shipped apps and NDS Manager entries; a submodule keeps all of that and still gives one engine. The melonDS submodule
+already makes `--recursive` the norm. Why not a subtree: it brings the silent drift back, the thing this epic removes.
+Fallback if the submodule turns out painful for contributors: the same layout with `engine/` as a subtree, and a CI
+check that fails when `engine/` differs from the pinned engine commit.
+
+Parity rule, enforced: both games' `engine/` point at the same engine commit on `main` (a CI job in each game compares
+with the other game's pin; a release needs both bumped).
+
+### 3.3 The game-specific interface
+
+What the engine asks of a game (one C++ header, `engine/frontend/include/ntr/game.hpp`, plus `game.json` and the Java
+equivalent):
+
+```cpp
+namespace ntr::game {
+struct Info {                         // from game.json at build time (generated header)
+    const char* title;                // "Phantom Hourglass"
+    const char* short_name;           // "ph": env prefix, log names, data folder
+    const char* exe_name;             // "PhantomHourglass"
+    const char* build_label;          // replaces PH_BUILD_LABEL / ST_BUILD_LABEL
+    const char* github_repo;          // update check, bug report
+};
+const Info& info();
+const KnownRom* known_roms(size_t& count);        // the ROM table (common/src/known_roms.cpp today)
+bool select_release(const std::string& code, int revision);
+void* find_hook(const char* name);                // hooks.txt names
+void set_wide_extra(int extra);
+// Per-frame and input services the frontend calls (today ph::/st:: functions called from main.cpp):
+void on_frame(GameFrame&);                        // actions, stick, pad, text, HUD (game decides)
+void set_buttons(uint32_t held, uint32_t pressed);
+HudProfile hud_profile();                         // the HUD sides patch's per-game constants (third_party)
+// Optional features, each a capability the menus ask about (achievements, train controls, voice, cutscenes...):
+const Feature* features(size_t& count);           // name, PC/Android visibility, settings key, default
+}
+```
+
+Java: the engine module defines `GameConfig` (the package's own `BuildConfig` values, menu pages to add) and the
+native methods move to `com.ntrrecomp.engine.NativeInput`, so the JNI names are the same for both games (or
+`RegisterNatives` in `JNI_OnLoad`). The game's `PhMenu`/`StMenu` become pages added to the shared menu.
+
+Names: one namespace `ntr::` for the engine (already used by the runtime), the game code keeps `ph::`/`st::`. Env vars:
+engine ones `NTR_*` with the old `PH_*`/`ST_*` still read for one release. Settings files keep their names and keys
+(players' settings and saves must survive: the data folder layout does not change).
+
+### 3.4 Migration order (each step leaves both games building and playable)
+
+1. Reconcile the drift in place, in both repositories (no move yet): take the union of the drifted engine files so
+   `runtime/`, `recompiler/`, `common/rom.hpp`, `third_party/` become byte-identical after name mapping (ABI 4).
+2. Introduce the game interface inside each repo: move `ph::`/`st::` calls in `main.cpp`/`menu.cpp` behind
+   `ntr::game::`, and the `PH_`/`ST_` names behind generated `game_info.hpp`. Now `frontend/` is identical after
+   mapping, except `game/`.
+3. Create the engine repository from PH's tree (keeps history of the engine files via `git filter-repo --path`), add it
+   as `engine/` in PH, delete the copies. PH builds from `engine/`.
+4. Same in ST (pointing at the same engine commit). Delete ST's copies.
+5. Android: engine library module + game app modules, PH then ST.
+6. CI: engine repo builds both games ROM-free; each game's CI checks out its submodule; the parity check.
+
+---
+
+## 4. Phases 1 to 5
+
+Sizes: S under a day, M one to three days, L a week, XL more. "Test" always includes: CI build (Windows exe, Android
+shell APK, Linux), unit tests, and a play script from a save state on PC and phone for the areas touched.
+
+### Phase 1: build system (PR #47)
+
+Done first because every later phase builds with it, and generalising it now saves porting it to ST later.
+
+| # | Item | Depends on | Size | Test |
+|---|---|---|---|---|
+| 1.1 | Ask CyrosX to rebase on PH `main` (conflict `tests/CMakeLists.txt`; keep the Linux AppImage job and CI unit tests) and to split the PR: A metadata+install, B CLI, C/D CI and script removal, E Android, F docs | - | S (review) | PR CI green on Windows, Linux, macOS |
+| 1.2 | Land A (CMake metadata, `InstallGame`, `ValidateLocalGame`, SDL version from metadata) | 1.1 | M | Windows release + Android shell built by CI; first-run game build on Windows from the PC launcher; existing saves and settings found |
+| 1.3 | Land B (the Python CLI) beside the PowerShell scripts, which become thin wrappers calling it | 1.2 | M | each `.ps1` path in the README still works; `python scripts/ph.py build/package/android/smoke` on Windows (CI) |
+| 1.4 | Generalise the CLI: `scripts/build.py` + `game.json` (no `ph` in the code); check NDS Manager still reads `game.json` | 1.3 | M | the CLI's 48 tests + a test with ST's `game.json` |
+| 1.5 | Same CLI in ST (copy for now; it moves to the engine in Phase 2): ST's ROM variants (`release-dpad/clean/eur`, `bps_patch.py`) as `game.json` data | 1.4 | M | ST CI: Windows exe, Android shell; first-run build with clean, D-pad and EU dumps |
+| 1.6 | CI rewrite (D), Android `ndkVersion` from `game.json` (E), docs (F); remove the `.ps1` wrappers one release later | 1.5 | S | both games' release workflow on a `build-*` tag (asked first) |
+
+Done when: both games build with the same CLI and presets on CI, the old entry points still work for a release.
+
+### Phase 2: shared engine
+
+| # | Item | Depends on | Size | Test |
+|---|---|---|---|---|
+| 2.1 | Runtime and recompiler reconciliation: ABI 4 (ST's 8 probes + `rom_sha1`, PH's `game_code`), ST's jump-table and deferred hooks into PH, PH's macOS fiber into ST. Two branches (one per repo), same diff | Phase 1 | M | both games recompiled from every known dump (CI: recompiler on synthetic tests; local: one `--jobs 1` build per game); difftest; a play script per game |
+| 2.2 | `third_party/CMakeLists.txt`: one file; ST's patches gated by flags the game sets (`ffcc_join_screens`, `FfccWideExtra` follow-scene), `HudProfile` instead of `ph_bar`/`st_hanging` in the shared string; `MELONDS_DIR`; `NTR_GLES_SHADERS` | 2.1 | M | widescreen in both games: HUD sides (PH bottom bar left; ST horn cord, lever, menu right), cutscene letterbox, two-screen 3D in ST; GLES shaders check |
+| 2.3 | `common/`: ST's `rom.hpp` (size, revision, CRC fallback) in both; ROM tables move to the game | 2.1 | S | ROM detection with every dump in both tables (unit test with hashes only) |
+| 2.4 | Frontend: `ntr::game` interface; `main.cpp`, `menu.cpp`, `gl_present`, `layout.hpp` reconciled (PH: achievements page as a game feature, mouse wheel; ST: 16:10, `hold_wide`, two-screen layout); `PH_BUILD_LABEL`/`ST_BUILD_LABEL` -> generated `game_info.hpp` | 2.2 | L | every menu page on PC in both games; widescreen modes; second display; bug report; launcher; perf log same as before (1% low within noise) |
+| 2.5 | Create the engine repository (history kept for engine paths), mount as `engine/` in PH, delete PH's copies | 2.4 | M | PH CI identical artefacts (exe size, test count); a fresh `--recursive` clone builds |
+| 2.6 | Same in ST, same engine commit | 2.5 | M | ST CI; a fresh clone builds |
+| 2.7 | Android: `engine` library module (shared Java, native class `com.ntrrecomp.engine.NativeInput` or `RegisterNatives`), game app modules (`applicationId` unchanged: `com.phrecomp.ph`, `com.strecomp.st`, so updates install over the old app and keep saves) | 2.6 | L | install over the previous release on a phone: saves, settings, launcher art; every menu page; dual display; controller; on-device build |
+| 2.8 | CI: engine repo builds both games ROM-free; parity check in each game; Dependabot-style bump PRs | 2.6 | S | a dummy engine change reaches both games through the bump PRs |
+
+Done when: the engine exists once; PH and ST differ only in `game/`, `android/app/`, `game.json` and docs.
+
+### Phase 3: PR #56 pieces (closes ST #26)
+
+All engine pieces land once in the engine and reach both games; each is a PR into the engine (or the ST game) cut
+from jeremie84tr's branch, credited to them (co-author or their own PRs, as they prefer).
+
+| # | Item | Depends on | Size | Test |
+|---|---|---|---|---|
+| 3.1 | 56b macOS (Intel fibers, dylib link; arm64 already in) + a macOS CI job | Phase 2 | S | CI macOS build of both games; intro and title on an Apple Silicon and an Intel Mac (contributors) |
+| 3.2 | 56c microphone (square-wave blow, sample input, `NTR_MIC_DEBUG`) | Phase 2 | S | ST: Spirit Flute, duet; PH: every blow (candles, dust, Wind Temple); phone: the Blow button |
+| 3.3 | 56a `vblank_wake_lead` + EU dump with decrypted secure area | Phase 2 | S | ST EU full speed (30 steps/s); ST USA and PH USA/EU: no change in pacing (`--perf-log` 1% low, a long play script, audio sync) |
+| 3.4 | 56d smooth 3D v2 (60 fps + Free + VSync + pacing) as the interpolation base (2.4) | 3.3 | XL | `test_gx`, `test_gx_jitter` in CI; both games: the maintainer's interpolation metrics (scenes smoothed, matrices that jump, cost) and 1% low on PC and a mid phone; Free at 120/144 Hz on PC. **Closes ST #26** |
+| 3.5 | 56e smooth camera cuts, **default Off** | 3.4 | M | ST and PH cutscenes and room changes; fades stay cuts |
+| 3.6 | 56g two-screen 3D on one screen, title screen steady | 3.4 | M | ST opening, Tower of Spirits; PH title and shops (two-screen scenes) unchanged |
+| 3.7 | 56i Warp fixes and widescreen HUD tweaks | Phase 2 (2.2) | M | ST castle from the train, Whirlwind; PH Warp scenes |
+| 3.8 | 56f cinema bars and DOF, **default Off**, OpenGL-only DOF hidden where not available (GLES, Compute) | 3.4 | L | both games' cutscenes; cost per frame; phone: bars work, DOF hidden |
+| 3.9 | 56h free camera (PC numpad; phone: none, documented) and 56m (mute when unfocused as a setting, default off; debug tools) | 3.4 | S | PC |
+| 3.10 | ST game: 56j train controls (EU rev 0; USA/EU1 addresses as follow-up issue, option hidden for them), 56l cutscene launcher (debug, EU rev 0 only) | Phase 2 | S | ST EU on the train with an Xbox and a Nintendo-layout pad; Android switch |
+| 3.11 | 56k voice acting: engine mixer hook + ST matcher (`st_voice`); PH can use it later | 3.4 | M | ST prologue with a pack in the data folder; no pack = no change; `check_no_game_data.py` |
+| 3.12 | Android parity for every menu entry added by 3.4-3.11 (`StMenu`/`PhMenu` pages via the shared menu) | each item | M | phone menu shows each setting, saved and applied |
+
+Done when: ST #26 closed; every option of #56 is in both games (where it applies) on PC and phone, defaults as before.
+
+### Phase 4: PH #39 PC UI, with Android parity
+
+Vizpok is asked (as in the 2026-11-30 comment) for small PRs, now against the engine. Engine fixes first.
+
+| # | Item | Depends on | Size | Test |
+|---|---|---|---|---|
+| 4.1 | 39a pairing fixes ported onto 3.4's matcher, one commit per fix, each with its test | 3.4 | L | `test_gx` + `gx_pairs` scenes; PH walk metrics (scenes smoothed, matrices that jump); ST train; cost per frame and 1% low (the -14% headroom must not come back) |
+| 4.2 | 39b widescreen squeeze (touches, culling, 2D) + pause veil, bars, door circle | Phase 2 (2.2), 3.7 | M | PH and ST widescreen: touch accuracy, cutscenes, doors; phone 16:9 and 21:9 |
+| 4.3 | 39c PH Europe hooks and HD text spacing | Phase 2 | S | PH EU: HD text, camera; USA unchanged |
+| 4.4 | 39f VSync (one setting with 3.4's), sound fade, atomic writes | 3.4 | S | tearing; settings file survives a kill |
+| 4.5 | 39g game pause on Esc; autosaves (setting, default off, slot limit) + Android (pause on the back key already; autosave toggle) | Phase 2 | M | both games; phone |
+| 4.6 | 39d dynamic screens + right click swap (PC); Android: the same auto layout as a layout choice | 4.2 | M | PH sea/map/menus; ST train/map; phone portrait and landscape; dual display untouched |
+| 4.7 | 39e mouse edge, stick/stylus turns (PC only; phone n/a) | Phase 2 | S | PC |
+| 4.8 | 39h controls page (PC) and Android's pad editor kept in step (same `button_map` data) | Phase 2 | L | rebind keyboard, mouse, gamepad; phone pad editor reads the same map |
+| 4.9 | 39i frames and console shader (PC + Android: the same frame choice on the phone's spare space) | 4.6 | L | cost measured (suspect for the 1% low drop); phone |
+| 4.10 | 39j showcase (PH game feature; ST equivalent as a follow-up), 39k translations as an engine string table (`tr`), Spanish first | 4.8 | M | PH showcase from a save; Spanish menus PC and phone; achievements in Spanish |
+
+Done when: every #39 piece is in, each on PC and phone (or marked "PC only" with a reason in the menu docs), and the
+1% low and headroom are within noise of today's.
+
+### Phase 5: graphics extras
+
+| # | Item | Depends on | Size | Test |
+|---|---|---|---|---|
+| 5.1 | Upscaler pass in the presenter: AMD FSR 1 (EASU + RCAS, MIT) on PC and GLES; Snapdragon GSR on Adreno (one pass, same slot) | Phase 2 (2.4) | M | PC and Adreno/Mali phones: picture, cost per frame; off by default |
+| 5.2 | Texture filters for ST #25: xBRZ / HQnx on 2D layers and 3D textures (melonDS texture cache hook, scaled on upload) | Phase 2 | L | ST and PH: text, sprites, 3D textures; cost and memory on a phone; **closes ST #25** |
+| 5.3 | Lossless Scaling detection, ST #27: find why it misses the window (borderless vs exclusive, swap chain); offer a "windowed fullscreen" mode it accepts; document | Phase 2 | S | Windows with Lossless Scaling; **closes ST #27** |
+| 5.4 | Android Frame Pacing (Swappy) for the GLES swap, with Free mode's own clock | 3.4 | M | phone pacing log (`tools/display_report.py`), 60/90/120 Hz screens |
+
+---
+
+## 5. Recommended order and first step
+
+1. Phase 1 (build system), because every later step builds with it: 1.1 -> 1.6.
+2. Phase 2 (shared engine), before any of #56 or #39 lands, so their engine code is written once.
+3. Phase 3 (#56), with 3.4 as the interpolation base.
+4. Phase 4 (#39), its matcher fixes ported onto 3.4.
+5. Phase 5 (graphics extras), independent items, any order.
+
+Phase 2.1 to 2.3 (reconciling the drift in place) touch no file #47 touches and can start in parallel with Phase 1.
+
+**First concrete step:** comment on PH PR #47 asking CyrosX to rebase on `main` (one conflict, `tests/CMakeLists.txt`;
+keep the Linux AppImage job and CI unit tests), to keep thin `.ps1` wrappers for one release, and to split it into the
+pieces of section 2.1 (A metadata/install first), and mention that the CLI will become the shared engine's (so `game.json`
+driven, not `ph`-named). In parallel, start item 2.1 on a branch in each repository: ABI 4 runtime/recompiler
+reconciliation.
