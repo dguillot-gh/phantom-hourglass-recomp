@@ -514,6 +514,46 @@ engine ones `NTR_*` with the old `PH_*`/`ST_*` still read for one release. Setti
 Sizes: S under a day, M one to three days, L a week, XL more. "Test" always includes: CI build (Windows exe, Android
 shell APK, Linux), unit tests, and a play script from a save state on PC and phone for the areas touched.
 
+### Testing: every phase, every item
+
+Every item in every phase passes these gates before it is merged, and every phase ends with a test build that
+players can try before a release. No item skips a gate because it "only touches the engine": in this project the
+engine is what both games run on.
+
+#### The gates
+
+| # | Gate | What it checks | Where | When |
+|---|---|---|---|---|
+| G1 | **CI build** | Windows exe, Android shell APK, Linux (both games; ST gets PH's Linux job in 2.8), later macOS | GitHub Actions (`windows-exe.yml`, run by hand on the branch) | every branch, every push before merge |
+| G2 | **Unit tests** | `tests/` (`test_common`, `test_gx`, `test_input`, `test_button_map`, `test_actions`, ...) plus the item's own new tests | CI (same run) | every branch |
+| G3 | **Same engine** | `engine/` tree hash equal in both repositories (after 2.8); before that, `runtime/` and `recompiler/` byte-identical after name mapping (a script in `tools/`) | CI | every branch from 2.1 on |
+| G4 | **Recompile diff** | the recompiler's output for every dump on hand (PH USA clean/D-pad/patched, Europe; ST USA clean/D-pad/QoL, Europe rev 0/1), old vs new: functions, hooks placed, warnings, and a diff of the generated C. Expected changes listed in the PR; anything else is a bug | maintainer's PC, from the player's own ROMs (nothing leaves the machine) | every item touching `recompiler/`, `common/`, `config/` or the ABI |
+| G5 | **Difftest** | generated code against the interpreter on the same input (`tests/difftest`) | PC | recompiler items |
+| G6 | **Play scripts** | scripted runs from save states (`--input-script`, screenshots compared with the last release's) per game and per region, each renderer (OpenGL, Compute, Software; GLES shaders on PC) | PC | every item; the item's own areas plus a fixed set (title, field, a dungeon room, a menu, a cutscene, sea / train) |
+| G7 | **Performance** | `--perf-log`: median fps, 1% low, unpaced headroom, cost per frame, against `main` on the same PC and phone; a drop beyond noise (±1%) needs a reason in the PR or a fix | PC + phone | every item touching runtime, presenter, interpolation, renderer |
+| G8 | **Phone** | install over the previous build (saves and settings kept), the first-run game build on the phone (recompiler + TinyCC, then the clang build), play scripts, perf log, a 30-minute session for heat (thermal status) | **Pixel 8** (main test phone) and the Moto G Stylus 2025 (low end) | every item; every phase's test build |
+| G9 | **Parity** | each new setting is on PC and phone (or marked PC only with a reason), same default | both | every item adding a setting |
+| G10 | **Manual play** | the maintainer plays the areas the item touches, both games, a USA and a Europe dump | PC + phone | every item before merge |
+| G11 | **Test build** | a `fastcc-*`-style test build of each game (installs beside the release on phones) handed to testers; their reports fixed or ticketed before the release | testers | end of every phase |
+
+#### What each phase adds to them
+
+| Phase | Extra tests |
+|---|---|
+| 1 Build system | first-run build on a clean Windows machine (no tools installed) from the README's steps, with the `.ps1` wrappers and with the Python CLI; NDS Manager still reads `game.json`; the Android shell APK's on-device build; CI on Windows, Linux, macOS |
+| 2 Shared engine | G3 on every item; G4 for 2.1-2.3 (every dump, both games); 2.5/2.6: build artefacts identical to before the move (exe and APK contents, test count); 2.7: install over the last release on the Pixel 8 (saves, settings, launcher art kept); 2.8: a deliberate engine difference makes the check fail, a sync PR clears it; 2.9-2.11: an update without generator changes builds nothing, a module after a cached rebuild is byte-identical to a clean build; 2.12: a local backup run lists no ROM or game files |
+| 3 PR #56 | `test_gx`, `test_gx_jitter`; interpolation metrics (scenes smoothed, matrices that jump, cost) on both games; Free mode at 120/144 Hz on PC and 120 Hz on the Pixel 8; ST USA and EU rev 1 for every piece (the PR tested EU rev 0 only); PH regression for `vblank_wake_lead` and the microphone (every blow in PH) |
+| 4 PH #39 | the -14% headroom and 1% low measurements of 2026-11-30, per piece, on PC and the Pixel 8; ST play scripts for every engine piece (the fork never ran ST); each Android counterpart on the Pixel 8 |
+| 5 Graphics extras | picture comparisons (screenshots) per filter and upscaler; cost per frame on the Pixel 8 (Adreno is not in it: GSR on a Snapdragon phone if one is available) and the Moto; Lossless Scaling on Windows; Swappy pacing log on the Pixel 8 at 60/120 Hz |
+
+#### Item 2.1 (ABI 4), the first to go through them
+
+G1/G2 CI on `engine/abi4` (both repositories). G3: `runtime/` and `recompiler/` byte-identical (done). G4: PH and ST
+dumps recompiled with `main`'s recompiler and the branch's; expected changes: PH hooks placed on functions found
+late (those that warned "hook target is not a known function" before), the extra overlay probes, `game_code` and
+`rom_sha1` in the game info table. G6/G10 on PC. G8 on the Pixel 8: install the branch's shell APK, let it build the
+game on the phone (both compilers), play scripts and a short session in both games.
+
 ### Phase 1: build system (PR #47)
 
 Done first because every later phase builds with it, and generalising it now saves porting it to ST later.
