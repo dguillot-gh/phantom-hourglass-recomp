@@ -43,11 +43,12 @@ bool load_game_module(const std::filesystem::path& path, ntr::GameCode& code, st
         SDL_UnloadObject(lib);
         return false;
     }
+    code.game_code = info->game_code ? info->game_code : "";
+    rom_sha1 = info->rom_sha1 ? info->rom_sha1 : "";
     code.functions = info->functions;
     code.function_count = info->function_count;
     code.overlays = info->overlays;
     code.overlay_count = info->overlay_count;
-    rom_sha1 = info->rom_sha1 ? info->rom_sha1 : "";
     return true;  // (never unloaded: the game's code runs until exit)
 }
 

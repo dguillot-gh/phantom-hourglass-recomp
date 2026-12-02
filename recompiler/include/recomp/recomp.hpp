@@ -73,6 +73,7 @@ struct Config {
 struct Program {
     std::vector<Module> modules;  // indexed by position; use find_module() for ids
     Config config;
+    std::string game_code; // the ROM header's game code, written into the module
     std::string rom_sha1;  // the ROM's SHA-1 (hex), written into the module so it only runs with that ROM
 
     const Module* find_module(int id) const;

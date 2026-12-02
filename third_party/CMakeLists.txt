@@ -139,9 +139,9 @@ ffcc_patch(gpu_gl_src GPU_OpenGL.cpp "namespace melonDS\n{\n"
 # between the screens every frame (Spirit Tracks' two-screen 3D) changes it again in its VBlank handler, before the
 # frame is handed over, so GPU.ScreenSwap then is the next frame's.
 ffcc_patch(gpu_gl_src GPU_OpenGL.cpp "    FinalPassConfig.uScreenSwap[line] = GPU.ScreenSwap;\n"
-  "    FinalPassConfig.uScreenSwap[line] = GPU.ScreenSwap;\n    if (line == 191) FfccDrawnScreenSwap = GPU.ScreenSwap; // st patch\n")
+  "    FinalPassConfig.uScreenSwap[line] = GPU.ScreenSwap;\n    if (line == 191) FfccDrawnScreenSwap = GPU.ScreenSwap; // ffcc patch\n")
 ffcc_patch(gpu_gl_src GPU_OpenGL.cpp "extern int FfccWideExtra; // ffcc patch\n"
-  "extern int FfccWideExtra; // ffcc patch\nint FfccDrawnScreenSwap = -1; // st patch: GPU.ScreenSwap at the frame's last line (-1: none yet)\n")
+  "extern int FfccWideExtra; // ffcc patch\nint FfccDrawnScreenSwap = -1; // ffcc patch: GPU.ScreenSwap at the frame's last line (-1: none yet)\n")
 ffcc_write_patched(gpu_gl_src ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/GPU_OpenGL.cpp)
 
 # GPU2D_OpenGL.cpp: the compositor reads the 3D layer's middle 256 pixels when that texture is wider.
