@@ -6,11 +6,14 @@ import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
 import android.os.Build;
 import android.os.Bundle;
+import android.hardware.input.InputManager;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.view.WindowManager;
 
 import org.libsdl.app.SDLActivity;
@@ -154,6 +157,19 @@ public class GameActivity extends SDLActivity {
         PhInput.nativeSetSmooth(prefs.getBoolean("smooth", false));
         PhInput.nativeSetHdText(prefs.getBoolean("hd_text", false));
         PhInput.nativeSetSubtitles(prefs.getBoolean("subtitles", false));
+        PhInput.nativeSetPadPlay(prefs.getBoolean("pad_play", true));
+        // The Controls setting, and the touch controls back when the last controller goes away (Auto).
+        PhInput.nativeSetPadMode(prefs.getInt("pad_mode", 0));
+        pad.setMode(prefs.getInt("pad_mode", 0));
+        final InputManager inputs = (InputManager) getSystemService(INPUT_SERVICE);
+        if (inputs != null) inputs.registerInputDeviceListener(new InputManager.InputDeviceListener() {
+            @Override public void onInputDeviceAdded(int id) { }
+            @Override public void onInputDeviceChanged(int id) { }
+            @Override public void onInputDeviceRemoved(int id) {
+                if (pad != null && !controllerConnected()) pad.controllerGone();
+            }
+        }, null);
+        PhInput.nativeSetPadMap(PadMap.parse(prefs.getString(PadMap.PREF, null)).toString());
         PhInput.nativeSetFps(false);  // (the phone's counter is the FpsBadge, not drawn in the picture)
         setFpsShown(prefs.getBoolean("fps", false));
         PhInput.nativeSetStretch(prefs.getBoolean("stretch", false));
@@ -164,6 +180,83 @@ public class GameActivity extends SDLActivity {
         PhInput.nativeSetWide(wideMode);
         if (portrait()) pad.setScreen(PhInput.SCREEN_BOTH);
         dual = new DualDisplay(this, prefs);
+        clearBarBackgrounds();
+        hideSystemBars();
+        // Some devices (the Odin 2 Portal's taskbar) still show the bars when the game's surface is first laid out,
+        // and keep the picture above them until the app is left and reopened: hide them again once SDL has started,
+        // and whenever they come back without a swipe.
+        final View decor = getWindow().getDecorView();
+        decor.postDelayed(this::hideSystemBars, 500);
+        decor.postDelayed(this::hideSystemBars, 1500);
+        // Some (the Odin Portal, Spirit Tracks #55) still keep a navigation bar over the bottom of the picture after
+        // that, until the screen turns or the app is left and reopened: then show the bars and hide them again, as
+        // those do.
+        for (int ms : new int[] {2000, 4000, 7000}) decor.postDelayed(this::rehideIfCovered, ms);
+        screenLog("start");
+        decor.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if (r - l != or - ol || b - t != ob - ot) screenLog("layout");
+        });
+        if (mSurface != null) {
+            mSurface.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+                if (r - l != or - ol || b - t != ob - ot) screenLog("surface");
+            });
+        }
+        if (Build.VERSION.SDK_INT >= 30) {
+            decor.setOnApplyWindowInsetsListener((v, insets) -> {
+                screenLog("insets");
+                if (hasWindowFocus() && insets.isVisible(WindowInsets.Type.navigationBars())) {
+                    v.removeCallbacks(rehide);
+                    v.postDelayed(rehide, 2500);  // (a swipe shows them for a moment: give that time first)
+                }
+                return v.onApplyWindowInsets(insets);
+            });
+        }
+    }
+
+    private final Runnable rehide = this::hideSystemBars;
+
+    /* What the screen did (for "Report a bug" from the game's menu): the display, the window, SDL's surface and the
+     * system bars, at start and on every change. Kept in this process (the game's) only. */
+    private static final StringBuilder SCREEN_LOG = new StringBuilder();
+    private static final long T0 = android.os.SystemClock.uptimeMillis();
+
+    static synchronized String screenLog() { return SCREEN_LOG.toString(); }
+
+    @SuppressWarnings("deprecation")
+    private void screenLog(String why) {
+        final StringBuilder l = new StringBuilder();
+        l.append(String.format(java.util.Locale.US, "%6.1f s %-8s", (android.os.SystemClock.uptimeMillis() - T0) / 1000.0, why));
+        final android.util.DisplayMetrics real = new android.util.DisplayMetrics();
+        getWindowManager().getDefaultDisplay().getRealMetrics(real);
+        l.append(" display ").append(real.widthPixels).append('x').append(real.heightPixels);
+        final View decor = getWindow().getDecorView();
+        l.append(", window ").append(decor.getWidth()).append('x').append(decor.getHeight());
+        if (Build.VERSION.SDK_INT >= 30) {
+            final android.graphics.Rect b = getWindowManager().getCurrentWindowMetrics().getBounds();
+            l.append(" at ").append(b.toShortString());
+        }
+        if (mSurface != null) l.append(", surface ").append(mSurface.getWidth()).append('x').append(mSurface.getHeight());
+        if (Build.VERSION.SDK_INT >= 30) {
+            final WindowInsets in = decor.getRootWindowInsets();
+            if (in != null) {
+                l.append(", nav ").append(in.isVisible(WindowInsets.Type.navigationBars()) ? "shown " : "hidden ")
+                        .append(in.getInsets(WindowInsets.Type.navigationBars()))
+                        .append(", status ").append(in.isVisible(WindowInsets.Type.statusBars()) ? "shown" : "hidden")
+                        .append(", taskbar-ish ").append(in.getInsets(WindowInsets.Type.tappableElement()));
+            }
+        }
+        l.append(", ui flags 0x").append(Integer.toHexString(decor.getSystemUiVisibility()))
+                .append(", window flags 0x").append(Integer.toHexString(getWindow().getAttributes().flags));
+        if (isInMultiWindowMode()) l.append(", multi-window");
+        if (hasWindowFocus()) l.append(", focused");
+        synchronized (GameActivity.class) {
+            if (SCREEN_LOG.length() < 24 * 1024) SCREEN_LOG.append(l).append("\n");
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
         hideSystemBars();
     }
 
@@ -182,29 +275,135 @@ public class GameActivity extends SDLActivity {
     @Override
     public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
+        screenLog(focused ? "focus" : "unfocus");
         if (focused) hideSystemBars();
         else if (pad != null) pad.releaseAll();
     }
 
+    /* If a system bar does stay up, the picture shows through it: not a black strip over the bottom of the game. */
+    @SuppressWarnings("deprecation")
+    private void clearBarBackgrounds() {
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+        getWindow().setStatusBarColor(android.graphics.Color.TRANSPARENT);
+        getWindow().setNavigationBarColor(android.graphics.Color.TRANSPARENT);
+        if (Build.VERSION.SDK_INT >= 29) {
+            getWindow().setStatusBarContrastEnforced(false);
+            getWindow().setNavigationBarContrastEnforced(false);
+        }
+    }
+
+    /* True while a system bar, or a window or surface smaller than the screen, still takes part of it. */
+    @SuppressWarnings("deprecation")
+    private boolean barsCover() {
+        final android.util.DisplayMetrics real = new android.util.DisplayMetrics();
+        getWindowManager().getDefaultDisplay().getRealMetrics(real);
+        final View decor = getWindow().getDecorView();
+        if (decor.getHeight() > 0 && (decor.getWidth() < real.widthPixels || decor.getHeight() < real.heightPixels))
+            return true;
+        if (mSurface != null && mSurface.getHeight() > 0
+                && (mSurface.getWidth() < real.widthPixels || mSurface.getHeight() < real.heightPixels))
+            return true;
+        if (Build.VERSION.SDK_INT >= 30) {
+            final WindowInsets in = decor.getRootWindowInsets();
+            return in != null && in.isVisible(WindowInsets.Type.navigationBars());
+        }
+        return false;
+    }
+
+    /* The bars shown and hidden again (what turning the screen does) while one still covers part of the screen. */
+    @SuppressWarnings("deprecation")
+    private void rehideIfCovered() {
+        if (isFinishing() || !hasWindowFocus() || isInMultiWindowMode() || !barsCover()) return;
+        screenLog("covered");
+        android.util.Log.i("PHGame", "screen: still covered after the start: showing and hiding the bars again");
+        if (Build.VERSION.SDK_INT >= 30) {
+            final WindowInsetsController c = getWindow().getInsetsController();
+            if (c != null) c.show(WindowInsets.Type.systemBars());
+        } else {
+            getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+        }
+        getWindow().getDecorView().postDelayed(this::hideSystemBars, 150);
+    }
+
     @SuppressWarnings("deprecation")
     private void hideSystemBars() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            // The Android 11+ way: the old flags below alone don't always hide a large-screen taskbar.
+            getWindow().setDecorFitsSystemWindows(false);
+            final WindowInsetsController c = getWindow().getInsetsController();
+            if (c != null) {
+                c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                c.hide(WindowInsets.Type.systemBars());
+            }
+        }
         getWindow().getDecorView().setSystemUiVisibility(
                 View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY |
                 View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION |
                 View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
     }
 
-    /* A gamepad or keyboard drives the game through SDL; the touch controls step aside until the screen is touched. */
+    /* A gamepad or keyboard drives the game through SDL; the touch controls step aside until the screen is touched.
+     * Select + Start (either first) opens or closes the menu, as on PC; while it is open the controller drives it. */
+    private boolean startDown, selectDown;
+    private int menuStickDirection;  // the stick's or hat's last direction in the menu (-1, 0, +1)
+
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
-        if (pad != null && event.getKeyCode() != KeyEvent.KEYCODE_BACK && fromController(event)) pad.hideForController();
+        final boolean controller = fromController(event);
+        if (pad != null && event.getKeyCode() != KeyEvent.KEYCODE_BACK && controller) pad.hideForController();
+        if (controller && menu != null) {
+            final int key = event.getKeyCode();
+            final boolean down = event.getAction() == KeyEvent.ACTION_DOWN;
+            final boolean start = key == KeyEvent.KEYCODE_BUTTON_START, select = key == KeyEvent.KEYCODE_BUTTON_SELECT;
+            if (start) startDown = down;
+            if (select) selectDown = down;
+            if (down && event.getRepeatCount() == 0 && ((start && selectDown) || (select && startDown))) {
+                if (menu.isOpen()) menu.close();
+                else menu.open();
+                // (the game gets it too: Select held with Start there is never a Select tap, the Collection)
+                return super.dispatchKeyEvent(event);
+            }
+            if (key == KeyEvent.KEYCODE_BUTTON_THUMBL && down && event.getRepeatCount() == 0 && !menu.isOpen() && pad != null)
+                pad.swapScreens();  // L3: the other screen, as on PC
+            if (menu.isOpen()) {
+                // (key ups still reach the game too, so a button held when the menu opened is let go there)
+                if (!down) super.dispatchKeyEvent(event);
+                if (start || select) return true;
+                return menu.onControllerKey(event);
+            }
+        }
         return super.dispatchKeyEvent(event);
     }
 
     @Override
     public boolean dispatchGenericMotionEvent(MotionEvent event) {
         if (pad != null && event.isFromSource(InputDevice.SOURCE_JOYSTICK)) pad.hideForController();
+        if (menu != null && menu.isOpen() && event.isFromSource(InputDevice.SOURCE_JOYSTICK)) {
+            final float y = Math.abs(event.getAxisValue(MotionEvent.AXIS_HAT_Y)) > 0.5f
+                    ? event.getAxisValue(MotionEvent.AXIS_HAT_Y) : event.getAxisValue(MotionEvent.AXIS_Y);
+            final float x = Math.abs(event.getAxisValue(MotionEvent.AXIS_HAT_X)) > 0.5f
+                    ? event.getAxisValue(MotionEvent.AXIS_HAT_X) : event.getAxisValue(MotionEvent.AXIS_X);
+            final float v = Math.abs(y) >= Math.abs(x) ? y : x;
+            final int direction = v > 0.5f ? 1 : v < -0.5f ? -1 : 0;
+            if (direction != menuStickDirection) {
+                menuStickDirection = direction;
+                menu.onControllerMove(direction);
+            }
+            return true;
+        }
         return super.dispatchGenericMotionEvent(event);
+    }
+
+    /** A gamepad or joystick is connected (a handheld's own controls count). */
+    private static boolean controllerConnected() {
+        for (int id : InputDevice.getDeviceIds()) {
+            final InputDevice d = InputDevice.getDevice(id);
+            if (d == null || d.isVirtual()) continue;
+            final int s = d.getSources();
+            if ((s & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
+                    || (s & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK) return true;
+        }
+        return false;
     }
 
     private static boolean fromController(KeyEvent event) {

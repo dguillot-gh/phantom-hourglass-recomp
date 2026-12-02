@@ -242,7 +242,10 @@ bool RuntimeImpl::load_state_now(std::string& error) {
         melon_len = u32(unpacked.size());
     }
 
-    // The cartridge's save memory stays as it is: the state's copy would roll back the player's own save.
+    // The cartridge's save memory comes back with the state: the game's RAM holds what it knows of its save (which
+    // copy is current, the files' contents), and a save memory from another moment makes its next save a mix of
+    // both, which it then calls corrupted. (The player's file changes only when the game saves after this:
+    // WriteNDSSave, kept by the frontend once beforehand.) On failure the console and the save memory are put back.
     auto& slot = nds->NDSCartSlot;
     std::vector<u8> sram;
     if (slot.GetSaveMemory()) sram.assign(slot.GetSaveMemory(), slot.GetSaveMemory() + slot.GetSaveMemoryLength());
@@ -265,7 +268,6 @@ bool RuntimeImpl::load_state_now(std::string& error) {
         nds->ARM9ClockShift = shift_now;
         return error = "melonDS could not load the save state", false;
     }
-    keep_sram();
     loading_state = false;
 
     for (u32& v : cpu.r) v = r.u32v();
