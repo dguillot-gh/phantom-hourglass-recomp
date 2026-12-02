@@ -236,43 +236,96 @@ each (scenes smoothed, matrices that jump, cost per frame, 1% low).
 
 ## 3. How the two games share one engine
 
-### 3.1 Options
+### 3.1 What is shared, whatever the repository structure
 
-| | Monorepo (both games in one repo) | Engine repo as a git submodule | Engine repo as a git subtree |
-|---|---|---|---|
-| Public repos, issues, releases, stars | lost or redirected for one game | **kept** | kept |
-| One change reaches both games | one PR | engine PR + a bump in each game (can be automated) | engine PR + `subtree pull` in each |
-| Drift possible | no | only by pinning an old commit (visible) | yes: edits in the game copy are easy and silent |
-| Contributor setup | one clone | `--recursive` (already needed for melonDS) | one clone |
-| CI | one matrix | engine CI builds both games ROM-free; game CI as today | as today |
-| Cost of moving | high (history, links, NDS Manager, update checker URLs in the apps) | medium | medium |
+The goal is fixed: **both games build from the exact same engine code every time; only game-specific parts differ.**
+The split below holds for every option in 3.2; only where `engine/` lives and how it reaches each game changes.
 
-### 3.2 Recommendation: an engine repository, as a submodule of each game
-
-A new repository `dguillot-gh/nds-recomp-engine` (name to choose), mounted at `engine/` in both games, holding:
+The engine (an `engine/` folder):
 
 - `recompiler/`, `runtime/`, `common/` (without the ROM table), `third_party/` (melonDS submodule + the ffcc patches),
-  `cmake/`, `tools/` (shared), the engine tests;
+  `cmake/`, shared `tools/`, the engine tests;
 - `frontend/` as a library (`ntr_frontend`): the SDL app, menus, layout, presenter, launcher, optimizer, bug report,
   logs, perf log, input, second display, Android bridge;
 - `android/engine/`: an Android library module (package `com.ntrrecomp.engine`) with the shared Java (`DsPad`,
   `DualDisplay`, `FpsBadge`, `PadMap`, `BugReport`, `GameBuilder`, `GameOptimizer`, `OptimizeService`, `UpdateCheck`,
   `LauncherLook`, the common parts of `GameActivity`, `LauncherActivity`, the menu and the input class);
-- the build CLI from PR #47, reading a `game.json` given by the game.
+- the build CLI from PR #47, reading the game's `game.json`.
 
-Each game repository keeps: `engine/` (submodule), `game/` (hooks, actions, stick, text, pad, temple / train /
-cutscene / voice, achievements, `config/<code>/`, the ROM table, assets: icon, launcher art, fonts if any),
-`android/app/` (applicationId, the game's menu pages, resources), `game.json`, docs, README, releases, CI that calls the
-engine's build.
+Each game: `game/` (hooks, actions, stick, text, pad, temple / train / cutscene / voice, achievements,
+`config/<code>/`, the ROM table, assets: icon, launcher art), `android/app/` (applicationId, the game's menu pages,
+resources), `game.json`, docs, README.
 
-Why not a monorepo: two public repositories with their own issues, contributors, releases, update-check URLs inside
-shipped apps and NDS Manager entries; a submodule keeps all of that and still gives one engine. The melonDS submodule
-already makes `--recursive` the norm. Why not a subtree: it brings the silent drift back, the thing this epic removes.
-Fallback if the submodule turns out painful for contributors: the same layout with `engine/` as a subtree, and a CI
-check that fails when `engine/` differs from the pinned engine commit.
+Android package names are not affected by any option: the apps keep `com.phrecomp.ph` and `com.strecomp.st` as their
+applicationId (updates install over the old app and keep saves); only the shared Java moves to the library's own
+package.
 
-Parity rule, enforced: both games' `engine/` point at the same engine commit on `main` (a CI job in each game compares
-with the other game's pin; a release needs both bumped).
+### 3.2 Repository structure: the options (decision on hold)
+
+The maintainer has put this choice on hold. The three options are compared here without a pick. Phases 1 and 2.1-2.4
+(section 4) are the same for all three: the choice only matters from item 2.5 on.
+
+- **A. Separate engine repository + submodules.** A new repository (for example `dguillot-gh/nds-recomp-engine`)
+  holds `engine/`; PH and ST mount it as a git submodule at `engine/`, pinned to a commit.
+- **B. Monorepo.** One repository with `engine/`, `games/ph/`, `games/st/`; separate tags and releases per game
+  (`ph-v0.5.0`, `st-v0.3.0`). One of today's repositories becomes it (renamed), the other is archived.
+- **C. Two repositories, identical `engine/` folders kept in sync by a script.** Each game keeps a full `engine/`
+  folder; `tools/sync_engine.py` copies one to the other (as a commit on a branch, opened as a PR); a CI check in both
+  repositories fails when `engine/` differs from the other repository's `main` (compared as a tree hash, the
+  `ENGINE_VERSION` file names the source commit).
+
+#### Day-to-day work
+
+| | A. Engine repo + submodules | B. Monorepo | C. Two repos + sync script and CI check |
+|---|---|---|---|
+| "Same engine every time" guaranteed by | both games pin the same engine commit; a CI check in each compares with the other's pin | structure: there is only one `engine/` | the CI check; between a merge and the sync the two can differ (the check then fails, red until synced) |
+| An engine change | engine PR, then a pin bump PR in each game (can be automated) | one PR | PR in one game, then the sync PR in the other |
+| A game-only change | PR in that game, as today | PR touching only `games/<game>/` | PR in that game, as today |
+| Testing an engine change on both games before merge | engine CI must build both games (it checks out both game repos) | one CI run builds both | the sync PR's CI tests the other game, after the first is merged |
+| CI | three pipelines; the engine's builds both games ROM-free | one pipeline with path filters (`engine/**` builds both, `games/st/**` only ST) | two pipelines as today, plus the diff check |
+| Releases and tags | per game repo as today | per-game tag prefixes; release notes and the update checks must filter by prefix | as today |
+| Clone and build | `git clone --recursive` (already needed for melonDS); a submodule bump is an extra step | one clone, larger | one clone, as today |
+| Solo maintainer's overhead | bump PRs; three repos to watch; submodule state confusion (detached HEAD, forgotten bump) | lowest: one repo, one PR, one issue tracker | sync PRs after every engine change; easy to forget, but the CI check catches it |
+| Risk of silent drift | low (a stale pin is visible and checked) | none | low while the check runs; a hand edit in one copy is caught, not prevented |
+
+#### Contributors, forks and the open PRs
+
+| | A | B | C |
+|---|---|---|---|
+| A contributor's engine change (like most of ST #56, Vizpok's 39a/39b/39f/39g) | PR against the engine repo (a new fork for them), then the bumps; or a PR to a game repo that the maintainer moves to the engine | PR against the monorepo (a new fork for them) | PR against either game repo, as today; the maintainer syncs it to the other |
+| Existing forks (jeremie84tr's ST fork, Vizpok's PH fork, CyrosX's PH fork) | still valid for game-only changes; engine work must be re-pointed at `engine/` paths and the engine repo | the forked repository either becomes the monorepo (its forks stay forks, paths move to `games/<game>/` and `engine/`) or is archived (its forks are orphaned; contributors re-fork) | stay valid; only paths move into `engine/` |
+| PR #47 (PH, build system) | lands in PH (Phase 1, before the move); its CLI moves to the engine repo in 2.5 | lands in PH before the move, as for A | lands in PH; its CLI is copied by the first sync |
+| PR #56 (ST, 4 conflicts today) | engine pieces re-opened against the engine repo; ST pieces (train, cutscenes, voice matcher) against ST | re-opened against the monorepo; if ST is the archived side, the PR is closed and re-opened by its author | re-opened against ST as today, then synced to PH |
+| Vizpok's fork (95 behind, asked for small PRs) | engine pieces against the engine repo, PH pieces (Europe hooks, showcase) against PH | small PRs against the monorepo | small PRs against PH as already asked, synced to ST |
+| Where a contributor files an engine bug | engine repo (a third tracker) or either game repo, moved by the maintainer | one tracker with labels per game | either game repo; the maintainer labels it `engine` |
+
+#### One-time migration costs
+
+| | A | B | C |
+|---|---|---|---|
+| New repositories | one (the engine) | none (one existing repository renamed into the monorepo) | none |
+| Issues and their history | stay in each game repo; engine issues can be transferred to the engine repo (GitHub "Transfer issue" keeps comments; same owner, so allowed) | the archived repo's open issues transferred to the monorepo (history kept); its closed issues and PRs stay readable in the archive; labels `ph`/`st` added by hand or script | none |
+| Stars, watchers, forks count | kept on both game repos | the renamed one keeps its own; the archived one's cannot be moved | kept |
+| Old links | none break | the renamed repo redirects; the archived repo's links still open (read-only) | none break |
+| Releases and tags | none | the archived repo's releases stay downloadable; new tags need a game prefix; existing `v0.x.y` tags of the merged repo clash with the other game's (re-tag or keep the old names for history only) | none |
+| Update check in shipped apps (`UpdateCheck.java` lists `repos/<repo>/releases`; the PC launcher likewise) | none | apps already installed keep asking the old repository: renamed one redirects (but would see the other game's releases unless the check filters by tag prefix: needs a release of the check first); archived one never sees a new release, so its last release there must say where to go | none |
+| NDS Manager (reads `scripts/game.json` from each repo) | path changes inside the repos only | its entries must point at `games/<game>/game.json` in the monorepo | none |
+| Git history of engine files | kept in the engine repo with `git filter-repo --path` (a copy of the history; the game repos keep the original) | one repo's history kept as is; the other merged in (`git merge --allow-unrelated-histories` under `games/<game>/`) | kept as is in both |
+| Android | the library module comes in as a submodule path in Gradle | one Gradle build with two app modules | the library module is a plain folder in each |
+| Effort (rough) | M: create, extract, two submodule swaps, CI | L: history merge, issue transfer, update-check release first, NDS Manager, tag scheme | S: the sync script, the CI check, the `engine/` move in each repo |
+
+#### What each option asks of the maintainer afterwards
+
+- **A**: learn and teach the submodule flow (bump after each engine merge, `--recursive`), watch three repos. The engine
+  has its own issues and PRs; the game repos stay where players report.
+- **B**: one place for everything; most of the cost is the one-time move (update check, issues, tags, NDS Manager).
+  One of today's two public pages becomes an archive pointing to the monorepo.
+- **C**: nothing changes for players and contributors; the maintainer runs the sync after every engine merge (or a bot
+  opens the sync PR). The two copies are identical by check, not by structure.
+
+`git subtree` (an engine repository pulled into each game as a subtree) was also considered: it has A's extra repository
+and C's copies, and its push-back step is easy to get wrong, so it is not listed as a separate option. It could replace
+the sync script in C if the engine ever gets its own repository.
 
 ### 3.3 The game-specific interface
 
@@ -317,11 +370,16 @@ engine ones `NTR_*` with the old `PH_*`/`ST_*` still read for one release. Setti
 2. Introduce the game interface inside each repo: move `ph::`/`st::` calls in `main.cpp`/`menu.cpp` behind
    `ntr::game::`, and the `PH_`/`ST_` names behind generated `game_info.hpp`. Now `frontend/` is identical after
    mapping, except `game/`.
-3. Create the engine repository from PH's tree (keeps history of the engine files via `git filter-repo --path`), add it
-   as `engine/` in PH, delete the copies. PH builds from `engine/`.
-4. Same in ST (pointing at the same engine commit). Delete ST's copies.
+3. Move the engine files under `engine/` in PH, as the chosen structure has it (A: an engine repository made from
+   PH's engine paths with `git filter-repo --path`, mounted as a submodule; B: PH's tree becomes the monorepo's
+   `engine/` + `games/ph/`; C: a plain `engine/` folder). PH builds from `engine/`.
+4. Same in ST, from the same engine code (A: the same commit; B: ST merged in under `games/st/`; C: the first sync).
+   Delete ST's copies.
 5. Android: engine library module + game app modules, PH then ST.
-6. CI: engine repo builds both games ROM-free; each game's CI checks out its submodule; the parity check.
+6. CI: both games built from every engine change (A: the engine repository's CI; B: path filters; C: the sync PR's
+   CI) and the "same engine" check (A: same pin; C: same tree hash; B: not needed).
+
+Steps 1, 2 and 5 are the same for every structure and can start before the decision.
 
 ---
 
@@ -353,10 +411,10 @@ Done when: both games build with the same CLI and presets on CI, the old entry p
 | 2.2 | `third_party/CMakeLists.txt`: one file; ST's patches gated by flags the game sets (`ffcc_join_screens`, `FfccWideExtra` follow-scene), `HudProfile` instead of `ph_bar`/`st_hanging` in the shared string; `MELONDS_DIR`; `NTR_GLES_SHADERS` | 2.1 | M | widescreen in both games: HUD sides (PH bottom bar left; ST horn cord, lever, menu right), cutscene letterbox, two-screen 3D in ST; GLES shaders check |
 | 2.3 | `common/`: ST's `rom.hpp` (size, revision, CRC fallback) in both; ROM tables move to the game | 2.1 | S | ROM detection with every dump in both tables (unit test with hashes only) |
 | 2.4 | Frontend: `ntr::game` interface; `main.cpp`, `menu.cpp`, `gl_present`, `layout.hpp` reconciled (PH: achievements page as a game feature, mouse wheel; ST: 16:10, `hold_wide`, two-screen layout); `PH_BUILD_LABEL`/`ST_BUILD_LABEL` -> generated `game_info.hpp` | 2.2 | L | every menu page on PC in both games; widescreen modes; second display; bug report; launcher; perf log same as before (1% low within noise) |
-| 2.5 | Create the engine repository (history kept for engine paths), mount as `engine/` in PH, delete PH's copies | 2.4 | M | PH CI identical artefacts (exe size, test count); a fresh `--recursive` clone builds |
-| 2.6 | Same in ST, same engine commit | 2.5 | M | ST CI; a fresh clone builds |
+| 2.5 | **Needs the structure decision (3.2).** PH's engine files under `engine/` per the chosen option (A: engine repository + submodule; B: monorepo layout; C: folder + `tools/sync_engine.py`); delete PH's copies | 2.4 + decision | A: M, B: L, C: S | PH CI identical artefacts (exe size, test count); a fresh clone builds |
+| 2.6 | Same in ST, from the same engine code (A: same commit; B: merged in under `games/st/`, open issues transferred, update check filtering by tag prefix released first; C: first sync) | 2.5 | A: M, B: L, C: S | ST CI; a fresh clone builds; B: an installed app still finds its updates |
 | 2.7 | Android: `engine` library module (shared Java, native class `com.ntrrecomp.engine.NativeInput` or `RegisterNatives`), game app modules (`applicationId` unchanged: `com.phrecomp.ph`, `com.strecomp.st`, so updates install over the old app and keep saves) | 2.6 | L | install over the previous release on a phone: saves, settings, launcher art; every menu page; dual display; controller; on-device build |
-| 2.8 | CI: engine repo builds both games ROM-free; parity check in each game; Dependabot-style bump PRs | 2.6 | S | a dummy engine change reaches both games through the bump PRs |
+| 2.8 | CI: every engine change builds both games ROM-free; the "same engine" check (A: same pin + bump PRs; B: path filters; C: tree-hash check + sync PRs) | 2.6 | S | a dummy engine change reaches both games, and a deliberate difference makes the check fail |
 
 Done when: the engine exists once; PH and ST differ only in `game/`, `android/app/`, `game.json` and docs.
 
@@ -416,7 +474,8 @@ Done when: every #39 piece is in, each on PC and phone (or marked "PC only" with
 ## 5. Recommended order and first step
 
 1. Phase 1 (build system), because every later step builds with it: 1.1 -> 1.6.
-2. Phase 2 (shared engine), before any of #56 or #39 lands, so their engine code is written once.
+2. Phase 2 (shared engine), before any of #56 or #39 lands, so their engine code is written once. Items 2.1-2.4 and
+   2.7 do not depend on the repository structure (3.2, on hold); 2.5, 2.6 and 2.8 wait for that decision.
 3. Phase 3 (#56), with 3.4 as the interpolation base.
 4. Phase 4 (#39), its matcher fixes ported onto 3.4.
 5. Phase 5 (graphics extras), independent items, any order.
