@@ -566,6 +566,14 @@ change. Engine code (Java build classes, `game_builder.cpp`, `pc_optimizer.cpp`,
 
 Order of value: 2.9 alone removes most rebuilds (9 of the last 11 releases). 2.10 + 2.11 shorten the rest.
 
+Everything built from the ROM stays on the player's device: the ROM, the generated C, the objects, the cache and the
+module are never uploaded or shared (bug reports carry text only: versions, settings, logs). One gap found while
+checking this: both apps have `android:allowBackup="true"` with no backup rules, so Android's device-to-device transfer
+(and cloud backup, when under its 25 MB limit) may copy `files/` including `rom/` and `game/`. Item 2.12 (S, any
+time): backup rules (`dataExtractionRules` for Android 12+, `fullBackupContent` before) that keep saves and settings
+and exclude `rom/`, `game/`, the generated C, the objects and the cache. Test: `adb shell bmgr backupnow` with a
+local transport, then list what was backed up.
+
 ### Phase 3: PR #56 pieces (closes ST #26)
 
 All engine pieces land once in the engine and reach both games; each is a PR into the engine (or the ST game) cut
