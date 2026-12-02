@@ -654,7 +654,7 @@ engine is what both games run on.
 | # | Gate | What it checks | Where | When |
 |---|---|---|---|---|
 | G1 | **CI build** | Windows exe, Android shell APK, Linux (both games), later macOS | GitHub Actions (`windows-exe.yml`, run by hand on the branch) | every branch, every push before merge |
-| G2 | **Unit tests** | `tests/` (`test_common`, `test_gx`, `test_input`, `test_button_map`, `test_actions`, ...) plus the item's own new tests | CI (same run) | every branch |
+| G2 | **Unit tests, PC and Android** | **Every item adds unit tests for what it changes, on each side it touches.** Engine and PC code (C++): `tests/` (`test_common`, `test_gx`, `test_input`, `test_button_map`, `test_actions`, ...), run by CTest. Android's own Java: JVM tests in `android/app/src/test` (JUnit 4, `gradlew :app:testDebugUnitTest`; the first is `ReleasePickTest`, stage S0), with the logic kept in plain-Java classes so it tests without a phone. Build CLI (PR 47): `scripts/tests` (Python `unittest`). The engine's C++ is the same code on the phone, so its CTest run covers Android too | CI: C++ tests in the Windows job (to add: the Linux job), JVM tests in the Android job before the APK is built, Python tests in `build-tools.yml` | every branch |
 | G3 | **Same engine** | until the move (stage S2): `runtime/` and `recompiler/` byte-identical in both repositories after name mapping (a script in `tools/`); after it, structural (one `engine/`) | CI | every branch from 2.1 on |
 | G4 | **Recompile diff** | the recompiler's output for every dump on hand (PH USA clean/D-pad/patched, Europe; ST USA clean/D-pad/QoL, Europe rev 0/1), old vs new: functions, hooks placed, warnings, and a diff of the generated C. Expected changes listed in the PR; anything else is a bug | maintainer's PC, from the player's own ROMs (nothing leaves the machine) | every item touching `recompiler/`, `common/`, `config/` or the ABI |
 | G5 | **Difftest** | generated code against the interpreter on the same input (`tests/difftest`) | PC | recompiler items |
@@ -664,6 +664,10 @@ engine is what both games run on.
 | G9 | **Parity** | each new setting is on PC and phone (or marked PC only with a reason), same default | both | every item adding a setting |
 | G10 | **Manual play** | the maintainer plays the areas the item touches, both games, a USA and a Europe dump | PC + phone | every item before merge |
 | G11 | **Test build** | a `fastcc-*`-style test build of each game (installs beside the release on phones) handed to testers; their reports fixed or ticketed before the release | testers | end of every phase |
+
+Unit tests are the first gate an item meets, so code is written to be testable: game logic and choices in plain
+classes and functions (no SDL, OpenGL, JNI or Android types), the platform glue thin around them. Where a piece cannot
+be unit tested (drawing, the phone's installer), the item says which play script or phone check covers it instead.
 
 #### What each phase adds to them
 
