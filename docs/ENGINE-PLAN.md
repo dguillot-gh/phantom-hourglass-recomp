@@ -43,7 +43,7 @@ means the files are the same once those names are mapped.
 | `scripts/` | 0 | 0 | 11 | 6 | 1 | Same scripts, names and ROM variants differ |
 | `tools/` | 10 | 0 | 8 | 0 | 1 | Engine tools; `bps_patch.py` ST-only |
 | `tests/` | 4 | 1 | 3 | 1 | 0 | Engine tests + game tests |
-| `.github/workflows/windows-exe.yml` | | | 1 | | | Drifted: PH has the Linux AppImage job and CI unit tests |
+| `.github/workflows/build.yml` | | | 1 | | | Drifted: PH has the Linux AppImage job and CI unit tests |
 | `CMakePresets.json` | | | 1 | | | PH: `macos-release`; ST: `release-dpad/clean/eur` |
 
 ### 1.2 File by file (the parts that matter)
@@ -113,7 +113,7 @@ move plus a reconciliation of ~15 drifted files, not a rewrite.
 ### 2.1 PH PR #47 (CyrosX): build system
 
 70 files, +2462 / -1747, 6 commits, base `ac7047c` (48 commits behind PH `main`). `git merge-tree` shows one textual
-conflict (`tests/CMakeLists.txt`); `windows-exe.yml`, `frontend/CMakeLists.txt`, `main.cpp`, `third_party/CMakeLists.txt`
+conflict (`tests/CMakeLists.txt`); `build.yml`, `frontend/CMakeLists.txt`, `main.cpp`, `third_party/CMakeLists.txt`
 auto-merge but need a look.
 
 | Piece | Files | Size |
@@ -121,7 +121,7 @@ auto-merge but need a look.
 | A. CMake metadata and install: `cmake/GameMetadata.cmake`, `BuildMetadata.cmake`, `InstallGame.cmake`, `ValidateLocalGame.cmake.in`, `WriteArtifactStamp.cmake`; SDL version from metadata | cmake/, CMakeLists, third_party | M |
 | B. Python CLI `scripts/ph.py` + `scripts/phbuild/` (setup, desktop, android, device, roms, smoke, ci) and its 48 tests | scripts/ | L |
 | C. Removal of the PowerShell scripts (`1-INSTALL-TOOLS.ps1` ... `RUN-ANDROID.ps1`, `ph-common.ps1`, `ci-build.ps1`) and the `.sh` builders | scripts/ | M (deletes) |
-| D. CI: `build-tools.yml`, `windows-exe.yml` calling the CLI; ROM-free Windows/Linux/macOS matrix | .github | S |
+| D. CI: `build-tools.yml`, `build.yml` calling the CLI; ROM-free Windows/Linux/macOS matrix | .github | S |
 | E. Android: `build.gradle` reads `ndkVersion` from `scripts/game.json`; comment updates | android/ | S |
 | F. Docs: README, `PH-PORT.md`, `HANDOVER.md`, `BUILD_BASELINE.md`; Ruff fixes in `tools/*.py` | docs, tools | S |
 
@@ -653,7 +653,7 @@ engine is what both games run on.
 
 | # | Gate | What it checks | Where | When |
 |---|---|---|---|---|
-| G1 | **CI build** | Windows exe, Android shell APK, Linux (both games), later macOS | GitHub Actions (`windows-exe.yml`, run by hand on the branch) | every branch, every push before merge |
+| G1 | **CI build** | Windows exe, Android shell APK, Linux (both games), later macOS | GitHub Actions (`build.yml`, run by hand on the branch) | every branch, every push before merge |
 | G2 | **Unit tests, PC and Android** | **Every item adds unit tests for what it changes, on each side it touches.** Engine and PC code (C++): `tests/` (`test_common`, `test_gx`, `test_input`, `test_button_map`, `test_actions`, ...), run by CTest. Android's own Java: JVM tests in `android/app/src/test` (JUnit 4, `gradlew :app:testDebugUnitTest`; the first is `ReleasePickTest`, stage S0), with the logic kept in plain-Java classes so it tests without a phone. Build CLI (PR 47): `scripts/tests` (Python `unittest`). The engine's C++ is the same code on the phone, so its CTest run covers Android too | CI: C++ tests in the Windows job (to add: the Linux job), JVM tests in the Android job before the APK is built, Python tests in `build-tools.yml` | every branch |
 | G3 | **Same engine** | until the move (stage S2): `runtime/` and `recompiler/` byte-identical in both repositories after name mapping (a script in `tools/`); after it, structural (one `engine/`) | CI | every branch from 2.1 on |
 | G4 | **Recompile diff** | the recompiler's output for every dump on hand (PH USA clean/D-pad/patched, Europe; ST USA clean/D-pad/QoL, Europe rev 0/1), old vs new: functions, hooks placed, warnings, and a diff of the generated C. Expected changes listed in the PR; anything else is a bug | maintainer's PC, from the player's own ROMs (nothing leaves the machine) | every item touching `recompiler/`, `common/`, `config/` or the ABI |
