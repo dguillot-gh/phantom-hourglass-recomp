@@ -24,7 +24,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * a notification; TinyCC builds it instead when this fails). clang and lld come in the APK's native library folder, the only place
  * Android lets an app run programs from:
  * - libllvm.so: one program holding both ("libllvm.so clang ...", "libllvm.so ld.lld ...";
- *   scripts/ph.py device-llvm), or
+ *   scripts/build.py device-llvm), or
  * - libclang_exe.so + liblld_exe.so plus their shared libraries (a prebuilt clang, e.g. Termux's).
  * Nothing is downloaded. The C stays in files/opt (GameBuilder) until this has run.
  */

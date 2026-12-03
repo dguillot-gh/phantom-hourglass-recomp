@@ -13,6 +13,7 @@ from .core import (
     game_dir,
     host_preset,
     msvc_environment,
+    prefix,
     safe_destination,
     tool,
 )
@@ -30,8 +31,8 @@ def build(args, runner):
         runner.run(['git', '-C', REPO, 'submodule', 'update', '--init', '--depth', '1', '--', 'third_party/melonDS'])
     if args.tests and not args.preset:
         preset += '-tests'
-    command = [cmake, '--preset', preset, f'-DPH_ROM={rom.path if rom else ""}',
-               f'-DPH_CLI_PRESET={preset}']
+    command = [cmake, '--preset', preset, f'-D{prefix().upper()}_ROM={rom.path if rom else ""}',
+               f'-D{prefix().upper()}_CLI_PRESET={preset}']
     if args.tests and args.preset:
         # An explicit custom preset may not have a project-specific -tests variant.
         command.append('-DFFCC_BUILD_TESTS=ON')
@@ -48,7 +49,7 @@ def build(args, runner):
         build_preset += '-generate'
     command = [cmake, '--build', '--preset', build_preset, '--parallel', args.jobs]
     if args.generate_only and build_preset == preset:
-        command += ['--target', 'ph_generate']
+        command += ['--target', f'{prefix()}_generate']
     runner.run(command)
     if args.tests and not args.generate_only:
         runner.run(['ctest', '--preset', preset])
@@ -65,7 +66,7 @@ def build(args, runner):
 
 
 def read_artifacts(directory):
-    manifests = list(Path(directory).glob('ph-artifacts-*.json'))
+    manifests = list(Path(directory).glob(f'{prefix()}-artifacts-*.json'))
     if len(manifests) != 1:
         raise BuildError(f'Expected one CMake artifact manifest in {directory}; configure first.')
     try:
@@ -87,7 +88,7 @@ def validate_local_rom(artifacts, rom):
 def validate_built_module(artifacts):
     module = Path(artifacts['module'])
     try:
-        stamp = json.loads(Path(str(module) + '.ph-build.json').read_text(encoding='utf-8'))
+        stamp = json.loads(Path(f'{module}.{prefix()}-build.json').read_text(encoding='utf-8'))
         with module.open('rb') as source:
             digest = hashlib.file_digest(source, 'sha256').hexdigest()
         if (stamp['romSha1'] != artifacts['romSha1'] or
@@ -102,7 +103,7 @@ def package(args, runner, selected_rom=None):
     destination = safe_destination(game_dir(args))
     public = getattr(args, 'public', False) or getattr(args, 'runtime_only', False)
     rom = None if public else selected_rom or find_rom(args.rom, args.region, env=runner.env)
-    artifacts = read_artifacts(directory) if list(directory.glob('ph-artifacts-*.json')) else None
+    artifacts = read_artifacts(directory) if list(directory.glob(f'{prefix()}-artifacts-*.json')) else None
     if artifacts is None and not runner.dry_run:
         raise BuildError(f'Build first: no artifact manifest in {directory}')
     if artifacts:
@@ -138,7 +139,7 @@ def package(args, runner, selected_rom=None):
         (destination / 'portable.txt').write_text('Keep settings and saves beside the game.\n', encoding='utf-8')
         info = {'executable': executable, 'module': module, 'romCode': rom.code if rom else '',
                 'romSha1': rom.sha1 if rom else '', 'public': public}
-        (destination / '.ph-package.json').write_text(json.dumps(info, indent=2) + '\n', encoding='utf-8')
+        (destination / f'.{prefix()}-package.json').write_text(json.dumps(info, indent=2) + '\n', encoding='utf-8')
         launcher = ('#!/usr/bin/env python3\nimport subprocess\nimport sys\nfrom pathlib import Path\n'
                     'root = Path(__file__).resolve().parent\n' + f'command = [str(root / {executable!r})]\n')
         if rom:
@@ -155,7 +156,7 @@ def package(args, runner, selected_rom=None):
 
 def package_info(directory):
     try:
-        data = json.loads((Path(directory) / '.ph-package.json').read_text(encoding='utf-8'))
+        data = json.loads((Path(directory) / f'.{prefix()}-package.json').read_text(encoding='utf-8'))
         for key in ('executable', 'module'):
             name = data[key]
             if not isinstance(name, str) or (name and (Path(name).name != name or '/' in name or '\\' in name or name in ('.', '..'))):

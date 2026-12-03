@@ -33,7 +33,7 @@ add_custom_command(
 
 # ---- Android: the game's C comes from a PC build (recomp_generated), compiled here for the phone ----
 if(ANDROID)
-  set(PH_GENERATED_DIR "" CACHE PATH "The recomp_generated folder of a PC build (scripts/ph.py build --generate-only)")
+  set(PH_GENERATED_DIR "" CACHE PATH "The recomp_generated folder of a PC build (scripts/build.py build --generate-only)")
   if(PH_SHELL)
     # The shell APK: no game inside. libphbuild = the recompiler + TinyCC (LGPL, kept in its own library), which build
     # files/game/libph_game.so on the phone from the player's ROM (android_build.cpp).
@@ -44,7 +44,7 @@ if(ANDROID)
     target_compile_options(phbuild PRIVATE -O2)
     target_link_libraries(phbuild PRIVATE ntr_recomp ntr_common log)
   elseif(NOT EXISTS "${PH_GENERATED_DIR}/func_table.c")
-    message(FATAL_ERROR "PH_GENERATED_DIR must be a PC build's recomp_generated folder (run scripts/ph.py build --generate-only first)")
+    message(FATAL_ERROR "PH_GENERATED_DIR must be a PC build's recomp_generated folder (run scripts/build.py build --generate-only first)")
   endif()
   if(NOT PH_SHELL)
     file(GLOB PH_GEN_SHARDS CONFIGURE_DEPENDS "${PH_GENERATED_DIR}/funcs_*.c")

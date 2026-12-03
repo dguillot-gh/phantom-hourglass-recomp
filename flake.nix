@@ -152,7 +152,7 @@
             # SDL3 and the other shared libraries need to be found when running the built program.
             export LD_LIBRARY_PATH="${pkgs.lib.makeLibraryPath (runtimeLibs pkgs)}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
             echo "Phantom Hourglass Recomp: nix develop ready."
-            echo "Build with: python3 scripts/ph.py build --rom /roms/your-dump.nds --game-dir ../games/PhantomHourglass"
+            echo "Build with: python3 scripts/build.py build --rom /roms/your-dump.nds --game-dir ../games/PhantomHourglass"
           '';
         };
       });

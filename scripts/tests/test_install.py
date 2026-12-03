@@ -14,10 +14,10 @@ from unittest.mock import patch
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from phbuild.cli import parser
-from phbuild.core import REPO, BuildError, Runner
-from phbuild.desktop import package, read_artifacts, validate_built_module
-from phbuild.roms import Rom
+from ntrbuild.cli import parser
+from ntrbuild.core import REPO, BuildError, Runner
+from ntrbuild.desktop import package, read_artifacts, validate_built_module
+from ntrbuild.roms import Rom
 
 
 @unittest.skipUnless(shutil.which('cmake') and shutil.which('ninja'), 'CMake and Ninja required')
@@ -61,7 +61,7 @@ class InstallTests(unittest.TestCase):
         if public:
             argv += ['--public']
         args = parser().parse_args(argv)
-        with patch('phbuild.desktop.find_rom', return_value=self.rom), redirect_stdout(io.StringIO()):
+        with patch('ntrbuild.desktop.find_rom', return_value=self.rom), redirect_stdout(io.StringIO()):
             package(args, Runner(log_dir=self.root / 'logs'))
         return destination
 

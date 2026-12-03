@@ -20,6 +20,25 @@ class BuildError(Exception):
     pass
 
 
+def game():
+    # The game this checkout builds: scripts/game.json, validated.
+    from .roms import load_game
+    return load_game(REPO / 'scripts/game.json')
+
+
+def prefix(data=None):
+    return (data or game())['cli']['prefix']
+
+
+def env_name(name, data=None):
+    # PH_ROM, ST_ROM, ...
+    return f'{prefix(data).upper()}_{name}'
+
+
+def stem(data=None):
+    return (data or game())['cli']['stem']
+
+
 def stamp():
     return datetime.now(UTC).strftime('%Y%m%d-%H%M%S-%f')
 
@@ -84,7 +103,7 @@ def build_dir(args, *, dry_run=False):
         return Path(args.build_dir).expanduser().resolve()
     preset = args.preset or host_preset()
     key = hashlib.sha256(preset.encode('utf-8')).hexdigest()
-    metadata = REPO / 'build/.ph-presets' / f'{key}.json'
+    metadata = REPO / 'build' / f'.{prefix()}-presets' / f'{key}.json'
     if not metadata.is_file() and dry_run:
         # Display-only placeholder: never pretend a user preset uses a guessed path.
         return REPO / 'build' / f'[CMake resolves {key[:12]}]'
@@ -100,17 +119,17 @@ def build_dir(args, *, dry_run=False):
         return directory.resolve()
     except (OSError, ValueError, KeyError, TypeError) as exc:
         raise BuildError(f'No usable CMake build metadata for preset {preset!r}; '
-                         'configure with scripts/ph.py build first, or specify --build-dir.') from exc
+                         'configure with scripts/build.py build first, or specify --build-dir.') from exc
 
 
 def game_dir(args):
-    return Path(getattr(args, 'game_dir', None) or os.environ.get('PH_GAME_DIR') or
-                WORKSPACE / 'games/PhantomHourglass').expanduser().resolve()
+    return Path(getattr(args, 'game_dir', None) or os.environ.get(env_name('GAME_DIR')) or
+                WORKSPACE / 'games' / stem()).expanduser().resolve()
 
 
 def tools_cache(env):
-    if env.get('PH_TOOLS_CACHE'):
-        return Path(env['PH_TOOLS_CACHE']).expanduser().resolve()
+    if env.get(env_name('TOOLS_CACHE')):
+        return Path(env[env_name('TOOLS_CACHE')]).expanduser().resolve()
     shared = WORKSPACE.parent / 'recomp-backups/tools-cache'
     return shared if shared.is_dir() else WORKSPACE / 'tools-cache'
 
@@ -119,7 +138,7 @@ def tool(name, runner):
     found = shutil.which(name, path=runner.env.get('PATH'))
     if found or runner.dry_run:
         return found or name
-    raise BuildError(f'{name} not found on PATH. Run: python scripts/ph.py doctor')
+    raise BuildError(f'{name} not found on PATH. Run: python scripts/build.py doctor')
 
 
 def cmake_version(runner):

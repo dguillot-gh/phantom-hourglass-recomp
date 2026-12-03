@@ -4,7 +4,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from phbuild.smoke import smoke_test
+from ntrbuild.smoke import smoke_test
 
 
 class DryRunner:
@@ -32,7 +32,7 @@ class SmokeRendererTests(unittest.TestCase):
                                    save=None, timeout=120, gles=False, strict_gpu=True)
             runner = DryRunner()
             info = {'executable': 'game', 'module': 'module', 'romCode': 'azep'}
-            with patch('phbuild.smoke.package_info', return_value=info):
+            with patch('ntrbuild.smoke.package_info', return_value=info):
                 smoke_test(args, runner)
             software, gpu = runner.commands[:2]
             self.assertEqual(software[software.index('--renderer') + 1], 'software')

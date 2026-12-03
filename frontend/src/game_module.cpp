@@ -39,7 +39,7 @@ bool load_game_module(const std::filesystem::path& path, ntr::GameCode& code, st
     api.find_hook = &ph::find_hook;
     const NtrGameInfo* info = load(&api);
     if (!info || info->abi != NTR_ABI_VERSION) {
-        error = path.string() + " was built for another version of this program: rebuild it (python scripts/ph.py build)";
+        error = path.string() + " was built for another version of this program: rebuild it (python scripts/build.py build)";
         SDL_UnloadObject(lib);
         return false;
     }

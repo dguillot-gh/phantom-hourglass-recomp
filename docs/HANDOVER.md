@@ -12,9 +12,9 @@ You have **full access** on the home PC. Earlier work happened on a locked-down 
 that restriction does **not** apply to you. You are expected to:
 
 - **Build** the PC game and the Android APK yourself (the scripts in `scripts/`, CMake, Gradle).
-- **Run** the PC game, including scripted test runs (`python3 scripts/ph.py smoke-test`) and manual runs with command-line options.
+- **Run** the PC game, including scripted test runs (`python3 scripts/build.py smoke-test`) and manual runs with command-line options.
 - **Install** the APK on the owner's phone (a Google Pixel 8, Android, USB debugging on) with
-  `python3 scripts/ph.py android install` or `adb install`.
+  `python3 scripts/build.py android install` or `adb install`.
 - **Read the phone's log** over adb and **take screenshots** of the phone screen (`adb exec-out screencap -p`), and
   look at them to judge rendering.
 - Edit, commit and push to this repository.
@@ -82,11 +82,11 @@ All scripts take `-DryRun`. Run from the workspace with `powershell -NoProfile -
 
 | Script | Does |
 |---|---|
-| `python3 scripts/ph.py build --tests --game-dir ../games/PhantomHourglass` | Configure, build, test and package desktop |
-| `python3 scripts/ph.py smoke-test` | Isolated screenshots and save-state checks |
-| `python3 scripts/ph.py android build` | Gradle APK from generated C; `--shell` for ROM-free app |
-| `python3 scripts/ph.py android install` | Install APK and ROM; preserve phone saves |
-| `python3 scripts/ph.py android install` | installs the APK, pushes the ROM into the app, a save only if the phone has none |
+| `python3 scripts/build.py build --tests --game-dir ../games/PhantomHourglass` | Configure, build, test and package desktop |
+| `python3 scripts/build.py smoke-test` | Isolated screenshots and save-state checks |
+| `python3 scripts/build.py android build` | Gradle APK from generated C; `--shell` for ROM-free app |
+| `python3 scripts/build.py android install` | Install APK and ROM; preserve phone saves |
+| `python3 scripts/build.py android install` | installs the APK, pushes the ROM into the app, a save only if the phone has none |
 
 PC program options (`PhantomHourglass.exe <rom> ...`): `--renderer software|gpu|compute`, `--scale 2|4|6|8`,
 `--wide`, `--textures pixels|smooth|sharp|xbr`, `--fixes 0-3`, `--continue`, `--data-dir D`, `--save-file F`,
