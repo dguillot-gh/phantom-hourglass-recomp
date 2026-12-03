@@ -61,6 +61,8 @@ struct Hook {
     bool instead = false;     // call it on entry; it returns nonzero if it did the call, 0 to run the recompiled body
     bool at = false;          // call it before the instruction at `addr` (inside whichever function has it); it
                               // returns nonzero to skip that instruction (it did that work itself), 0 to run it
+    bool expect = false;      // only if the instruction there (the entry's, or addr's for `at`) is expect_op:
+    uint32_t expect_op = 0;   // a hook for one release's code is then left out of a build made from a patched ROM
 };
 
 struct Config {
@@ -69,9 +71,10 @@ struct Config {
 };
 
 struct Program {
-    std::string game_code;
     std::vector<Module> modules;  // indexed by position; use find_module() for ids
     Config config;
+    std::string game_code; // the ROM header's game code, written into the module
+    std::string rom_sha1;  // the ROM's SHA-1 (hex), written into the module so it only runs with that ROM
 
     const Module* find_module(int id) const;
     const Module* module_by_name(const std::string& name) const;

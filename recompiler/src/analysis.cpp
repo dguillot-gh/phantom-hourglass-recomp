@@ -207,11 +207,18 @@ Analysis analyze(const Program& program) {
         out.functions[i].encrypted = s.dsprot;
         out.functions[i].extent = s.size;
     }
+    // A hook on a function that is not listed (e.g. one a ROM patch added) is placed once discovery has found it,
+    // below. Only `before` and `instead` hooks can wait: a `replace` hook changes how the function is explored.
+    std::vector<const Hook*> later;
     for (const Hook& h : program.config.hooks) {
-        if (h.at) continue;  // (placed once the bodies are known, below)
+        if (h.at || h.expect) {  // (placed once every body is known: below)
+            later.push_back(&h);
+            continue;
+        }
         auto it = out.index.find({h.module, h.addr});
         if (it == out.index.end()) {
-            out.warnings.push_back("hook target is not a known function: " + hex(h.addr));
+            if (h.instead || h.before) later.push_back(&h);
+            else out.warnings.push_back("hook target is not a known function: " + hex(h.addr));
             continue;
         }
         Function& f = out.functions[it->second];
@@ -232,13 +239,40 @@ Analysis analyze(const Program& program) {
     size_t known = out.functions.size();
     for (size_t i = 0; i < known; i++) b.explore(i);
     drain();
-    // "at" hooks: on the instruction, in every function whose body has it (a shared tail is in several).
-    for (const Hook& h : program.config.hooks) {
-        if (!h.at) continue;
-        bool placed = false;
-        for (Function& f : out.functions)
-            if (f.module == h.module && f.instrs.count(h.addr)) f.hook_at[h.addr] = h.replacement, placed = true;
-        if (!placed) out.warnings.push_back("'at' hook is not on a known instruction: " + hex(h.addr));
+    for (const Hook* h : later) {
+        if (h->at) {  // every function whose body holds the instruction (a body may run on into another's code)
+            int placed = 0, differs = 0;
+            for (Function& f : out.functions) {
+                if (f.module != h->module) continue;
+                auto in = f.instrs.find(h->addr);
+                if (in == f.instrs.end()) continue;
+                if (h->expect && in->second.op != h->expect_op) {
+                    differs++;
+                    continue;
+                }
+                f.hook_at[h->addr] = h->replacement;
+                placed++;
+            }
+            if (differs && !placed)
+                out.warnings.push_back("hook left out (other code at " + hex(h->addr) + "): " + h->replacement);
+            else if (!placed)
+                out.warnings.push_back("hook target is not a known instruction: " + hex(h->addr));
+            continue;
+        }
+        auto it = out.index.find({h->module, h->addr});
+        if (it == out.index.end()) {
+            out.warnings.push_back("hook target is not a known function: " + hex(h->addr));
+            continue;
+        }
+        Function& f = out.functions[it->second];
+        if (h->expect) {
+            auto in = f.instrs.find(h->addr);
+            if (in == f.instrs.end() || in->second.op != h->expect_op) {
+                out.warnings.push_back("hook left out (other code at " + hex(h->addr) + "): " + h->replacement);
+                continue;
+            }
+        }
+        (h->instead ? f.hook_instead : f.hook_before) = h->replacement;
     }
     out.discovered = out.functions.size() - seeds;
     return out;

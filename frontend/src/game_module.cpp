@@ -21,7 +21,7 @@ std::filesystem::path default_module_path() {
 #endif
 }
 
-bool load_game_module(const std::filesystem::path& path, ntr::GameCode& code, std::string& error) {
+bool load_game_module(const std::filesystem::path& path, ntr::GameCode& code, std::string& rom_sha1, std::string& error) {
     SDL_SharedObject* lib = SDL_LoadObject(path.string().c_str());
     if (!lib) {
         error = "cannot load the game module " + path.string() + ": " + SDL_GetError();
@@ -44,6 +44,7 @@ bool load_game_module(const std::filesystem::path& path, ntr::GameCode& code, st
         return false;
     }
     code.game_code = info->game_code ? info->game_code : "";
+    rom_sha1 = info->rom_sha1 ? info->rom_sha1 : "";
     code.functions = info->functions;
     code.function_count = info->function_count;
     code.overlays = info->overlays;
