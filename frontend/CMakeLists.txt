@@ -72,7 +72,7 @@ if(ANDROID)
 
   # SDL's Android activity loads the program as libmain.so and calls its SDL_main.
   add_library(main SHARED src/main.cpp src/game_module.cpp src/st_hooks.cpp src/st_stick.cpp src/st_pad.cpp src/st_text.cpp
-              ${ST_HD_FONT_SRC} src/png.cpp src/android_bridge.cpp src/second_display.cpp src/gl_present.cpp src/gles_compat.cpp src/log_file.cpp src/perf_log.cpp src/button_map.cpp src/st_actions.cpp)
+              ${ST_HD_FONT_SRC} src/png.cpp src/android_bridge.cpp src/second_display.cpp src/gl_present.cpp src/gles_compat.cpp src/log_file.cpp src/perf_log.cpp src/cpu_info.cpp src/button_map.cpp src/st_actions.cpp)
   target_include_directories(main PRIVATE src ${CMAKE_SOURCE_DIR}/third_party/stb)
   target_compile_options(main PRIVATE -O2)
   target_link_libraries(main PRIVATE ntr_runtime ntr_common SDL3::SDL3-static android log EGL
