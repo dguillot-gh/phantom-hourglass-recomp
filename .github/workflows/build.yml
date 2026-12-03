@@ -110,10 +110,33 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      # The NDK (~700 MB) and CMake kept between runs: a download from Google's servers sometimes arrives corrupt
+      # ("Error reading Zip content"), which failed the job before any of our code ran.
+      - name: Android SDK folder
+        run: echo "ANDROID_SDK_DIR=$ANDROID_HOME" >> "$GITHUB_ENV"
+      - name: NDK + CMake cache
+        id: ndk-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ env.ANDROID_SDK_DIR }}/ndk/28.2.13676358
+            ${{ env.ANDROID_SDK_DIR }}/cmake/3.31.6
+          key: android-ndk-28.2.13676358-cmake-3.31.6-${{ runner.os }}
       - name: NDK + CMake
+        if: steps.ndk-cache.outputs.cache-hit != 'true'
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" "cmake;3.31.6" > /dev/null
+          # Up to 3 tries: a corrupt download is thrown away and fetched again.
+          for try in 1 2 3; do
+            if "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" "cmake;3.31.6" > /dev/null &&
+               [ -f "$ANDROID_HOME/ndk/28.2.13676358/source.properties" ] && [ -x "$ANDROID_HOME/cmake/3.31.6/bin/cmake" ]; then
+              exit 0
+            fi
+            echo "::warning::NDK/CMake download failed (try $try of 3)"
+            rm -rf "$ANDROID_HOME/ndk/28.2.13676358" "$ANDROID_HOME/cmake/3.31.6"
+            sleep $((try * 20))
+          done
+          exit 1
       - name: SDL source
         run: git clone --depth 1 -b release-3.4.18 https://github.com/libsdl-org/SDL.git "$RUNNER_TEMP/sdl3-src"
       - name: Phone clang + lld for the optimised game build (GameOptimizer.java)
