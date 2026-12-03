@@ -1968,6 +1968,7 @@ int main(int argc, char** argv) {
         return error_box(rom_path.string() + " is not a supported Spirit Tracks dump (USA: clean, D-pad, or D-pad + QoL; "
                          "Europe: Rev 0 or Rev 1).\nSHA-1 " +
                          rom_sha1), 1;
+    st::set_ptbr_glyph_remap(known->region && std::strstr(known->region, "PT-BR") != nullptr);
     ntr::GameCode code;
     std::string error, module_rom;
     if (!st::load_game_module(module_path, code, module_rom, error)) return error_box(error), 1;

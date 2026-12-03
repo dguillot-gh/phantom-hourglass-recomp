@@ -36,6 +36,7 @@ struct HdGlyph {
 
 void set_hd_text_enabled(bool enabled);
 bool hd_text_enabled();
+void set_ptbr_glyph_remap(bool enabled);
 
 // Initialized stb_truetype handle for the embedded HD font (nullptr if init failed).
 const stbtt_fontinfo* hd_font_info();
