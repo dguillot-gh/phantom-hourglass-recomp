@@ -1,6 +1,6 @@
 // ntr-recomp CLI: recompile the ARM9 code of a user-supplied ROM to C.
 //
-//   ntr-recomp --rom game.nds --config frontend/config/bkie --out build/recomp_generated [--report report.txt]
+//   ntr-recomp --rom game.nds --config frontend/config/<code> --out build/recomp_generated [--report report.txt]
 #include <chrono>
 #include <cstdio>
 #include <cstring>
