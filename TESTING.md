@@ -111,7 +111,7 @@ the GPU at ~670 MHz at 4x, against ~1.2 GHz and 257 MHz at 2x).
   that box closes; after that they stay at the edges.
 - **HD text in older save states:** a state saved before HD text was kept with states brings its boxes back empty
   until their next page.
-- **Analog stick on a clean-ROM build** (`-Variant clean`): none yet. A stick for the stock game, without the D-pad
+- **Analog stick on a clean-ROM build** (`--variant clean`): none yet. A stick for the stock game, without the D-pad
   patch, is in progress.
 - **Software renderer:** the bottom of the screen flickers on phones (seen 2026-11-03); OpenGL and Compute are not
   affected. The minimap's cutscene hiding needs a GPU renderer.
@@ -120,6 +120,7 @@ the GPU at ~670 MHz at 4x, against ~1.2 GHz and 257 MHz at 2x).
 
 ## For contributors
 
-The unit tests need no ROM: after building, run `ctest --preset release`. `scripts\4-TEST.ps1` also plays the game for
-a minute as a smoke test. On a phone, `adb logcat -s strecomp` shows the game's log. Before a pull request that touches
+The unit tests need no ROM: `python3 scripts/build.py build --tests` runs them, and `cmake --workflow --preset
+tools-check` runs the build CLI's alone. `python3 scripts/build.py smoke-test` also plays the game for a minute on
+scratch copies of the save. On a phone, `adb logcat -s strecomp` shows the game's log. Before a pull request that touches
 settings, menus or the on-screen controls, check both the PC menu and the Android menu, in landscape and portrait.

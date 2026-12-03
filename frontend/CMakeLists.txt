@@ -1,17 +1,7 @@
 # Spirit Tracks: the recompiled game (st_game, from the player's ROM) and the program (SpiritTracks).
-# The recompiler's config from the ROM's header: game code at 0x0C (BKIE = USA, BKIP = Europe) and, for Europe, the ROM
-# version at 0x1E (Revision 0: config/bkip, Revision 1: config/bkip1; their overlays differ).
-set(ST_CONFIG_CODE "bkie")
-if(ST_ROM AND EXISTS "${ST_ROM}")
-  file(READ "${ST_ROM}" ST_ROM_CODE_HEX OFFSET 12 LIMIT 4 HEX)
-  file(READ "${ST_ROM}" ST_ROM_VERSION_HEX OFFSET 30 LIMIT 1 HEX)
-  if(ST_ROM_CODE_HEX STREQUAL "424b4950")      # BKIP (Europe)
-    if(ST_ROM_VERSION_HEX STREQUAL "00")
-      set(ST_CONFIG_CODE "bkip")
-    else()
-      set(ST_CONFIG_CODE "bkip1")
-    endif()
-  endif()
+# ST_CONFIG_CODE (the recompiler's config: bkie, bkip, or bkip1 for Europe Revision 1, whose overlays differ) is picked
+# from scripts/game.json by the root project, after it checked the ROM.
+if(ST_ROM)
   message(STATUS "Spirit Tracks config: ${ST_CONFIG_CODE}")
 endif()
 set(ST_CONFIG ${CMAKE_CURRENT_SOURCE_DIR}/config/${ST_CONFIG_CODE})
@@ -47,7 +37,7 @@ add_custom_command(
 
 # ---- Android: the game's C comes from a PC build (recomp_generated), compiled here for the phone ----
 if(ANDROID)
-  set(ST_GENERATED_DIR "" CACHE PATH "The recomp_generated folder of a PC build (2-BUILD.ps1)")
+  set(ST_GENERATED_DIR "" CACHE PATH "The recomp_generated folder of a PC build (scripts/build.py build --generate-only)")
   if(ST_SHELL)
     # The shell APK: no game inside. libstbuild = the recompiler + TinyCC (LGPL, kept in its own library), which build
     # files/game/libst_game.so on the phone from the player's ROM (android_build.cpp).
@@ -58,7 +48,7 @@ if(ANDROID)
     target_compile_options(stbuild PRIVATE -O2)
     target_link_libraries(stbuild PRIVATE ntr_recomp ntr_common log)
   elseif(NOT EXISTS "${ST_GENERATED_DIR}/func_table.c")
-    message(FATAL_ERROR "ST_GENERATED_DIR must be a PC build's recomp_generated folder (run 2-BUILD.ps1 first)")
+    message(FATAL_ERROR "ST_GENERATED_DIR must be a PC build's recomp_generated folder (run scripts/build.py build --generate-only first)")
   endif()
   file(GLOB ST_GEN_SHARDS CONFIGURE_DEPENDS "${ST_GENERATED_DIR}/funcs_*.c")
   if(NOT ST_SHELL)
@@ -104,11 +94,14 @@ if(ST_ROM)
     DEPENDS ntr-recomp ${ST_CONFIG}/functions.txt ${ST_CONFIG}/hooks.txt ${ST_CONFIG}/regions.txt "${ST_ROM}"
     COMMENT "Recompiling the game's code from your ROM"
     VERBATIM)
-  # Only the C (what the Android build needs): cmake --build --preset release --target ph_generate
-  add_custom_target(ph_generate DEPENDS ${ST_GEN_SOURCES} ${ST_GEN_DIR}/funcs.h)
+  # Only the C (what the Android build needs): cmake --build --preset release --target st_generate
+  add_custom_target(st_generate DEPENDS ${ST_GEN_SOURCES} ${ST_GEN_DIR}/funcs.h)
 
   # A freestanding shared library: the runtime's services reach it through a table when it is loaded (ntr/recomp.h).
   add_library(st_game MODULE ${ST_GEN_SOURCES})
+  if(APPLE)
+    set_target_properties(st_game PROPERTIES SUFFIX ".dylib")
+  endif()
   target_include_directories(st_game PRIVATE ${ST_GEN_DIR} ${CMAKE_SOURCE_DIR}/runtime/include)
   target_compile_definitions(st_game PRIVATE NTR_GAME_MODULE=1)
   set_target_properties(st_game PROPERTIES
@@ -215,3 +208,5 @@ if(WIN32)
     target_link_options(SpiritTracks PRIVATE -mwindows)
   endif()
 endif()
+
+include(${PROJECT_SOURCE_DIR}/cmake/InstallGame.cmake)

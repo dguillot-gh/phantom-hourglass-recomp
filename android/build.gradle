@@ -1,4 +1,4 @@
-// Spirit Tracks for Android. Built by ..\..\5-BUILD-ANDROID.ps1 (it sets local.properties and copies SDL's Java).
+// Spirit Tracks for Android. Built by scripts/build.py android build (it sets local.properties and copies SDL's Java).
 buildscript {
     repositories {
         google()

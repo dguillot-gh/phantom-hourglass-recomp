@@ -1983,7 +1983,7 @@ int main(int argc, char** argv) {
     if (!module_known || std::string(module_known->game_code) != known->game_code ||
         module_known->revision != known->revision)
         return error_box(module_path.string() + " was built from a ROM this program does not know (SHA-1 " + module_rom +
-                         "): rebuild it (2-BUILD.ps1) from a Spirit Tracks (USA) dump."), 1;
+                         "): rebuild it (python scripts/build.py build) from a Spirit Tracks (USA) dump."), 1;
     SDL_Log("ROM: %s (%s); game built from %s", known->region, rom_sha1.c_str(), module_known->region);
     // A game built from a D-pad patched ROM plays Link with the patch's own code: then no Button actions here.
     // (ST_PAD_HOOKS_ON_PATCHED=1, for testing, as PH_PAD_HOOKS_ON_PATCHED in Phantom Hourglass: Button actions on a

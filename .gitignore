@@ -72,3 +72,6 @@ Thumbs.db
 dist/
 build_pkg.log
 smoke_linux.log
+
+# Local CMake presets
+/CMakeUserPresets.json

@@ -33,6 +33,15 @@ endif()
 option(FFCC_BUILD_TESTS "Build unit tests" ON)
 option(FFCC_BUILD_GAME "Build the runtime and game executable (needs the melonDS submodule)" ON)
 
+# The ROM is checked against scripts/game.json (SHA-1, header, region); its config folder comes from there too.
+include(cmake/GameMetadata.cmake)
+if(ST_ROM)
+  get_filename_component(ST_ROM "${ST_ROM}" ABSOLUTE BASE_DIR "${PROJECT_SOURCE_DIR}")
+endif()
+st_validate_rom("${ST_ROM}" ST_ROM_CODE ST_ROM_SHA1)
+st_rom_config("${ST_ROM_SHA1}" "${ST_ROM_CODE}" ST_CONFIG_CODE)
+include(cmake/BuildMetadata.cmake)
+
 add_subdirectory(common)
 option(ST_SHELL "Android: a shell APK that builds the game on the phone (recompiler + TinyCC inside, no game)" OFF)
 if(NOT ANDROID)  # (the phone build takes the game's C from a PC build: no recompiler or tools there)
@@ -50,4 +59,12 @@ endif()
 if(FFCC_BUILD_TESTS)
   enable_testing()
   add_subdirectory(tests)
+endif()
+
+# The build CLI's own tests (scripts/tests): Python, no ROM.
+if(FFCC_BUILD_TESTS AND NOT ANDROID)
+  find_package(Python3 3.12 REQUIRED COMPONENTS Interpreter)
+  add_test(NAME build_scripts COMMAND ${CMAKE_COMMAND} -E env PYTHONDONTWRITEBYTECODE=1
+           ${Python3_EXECUTABLE} -m unittest discover -s ${PROJECT_SOURCE_DIR}/scripts/tests -v)
+  set_tests_properties(build_scripts PROPERTIES WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}" LABELS "python;tooling")
 endif()

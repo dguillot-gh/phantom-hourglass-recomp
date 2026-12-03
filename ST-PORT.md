@@ -3,7 +3,7 @@
 Started 2026-10-12 as a copy of [phantom-hourglass-recomp](https://github.com/dguillot-gh/phantom-hourglass-recomp)
 (its state at e206c39, fresh history): the same FFCCEOT-Recomp engine (recompiler, runtime, melonDS glue; GPL-3.0,
 credited in NOTICE.md), the same program, menu, save states and Android app, with the Phantom Hourglass parts swapped
-for Spirit Tracks's. Build on the home PC with `scripts\RUN-ALL.ps1` (see `scripts\README.md`).
+for Spirit Tracks's. Build with `scripts/build.py` (see `scripts/README.md`).
 
 ## What changed from Phantom Hourglass
 
@@ -17,7 +17,7 @@ for Spirit Tracks's. Build on the home PC with `scripts\RUN-ALL.ps1` (see `scrip
 | Engine | `NTR_ABI_VERSION` 2: `NtrGameInfo.rom_sha1`, the SHA-1 of the ROM the module was recompiled from; the program takes any listed BKIE ROM with any listed module (below) |
 | Save | 8 Mbit flash (1 MB): melonDS's ROM list gives BKIE save type 7; the launcher imports 1 MB saves |
 | Names | SpiritTracks.exe, st_game.dll / libst_game.so, com.strecomp.st (StInput, StMenu), ST_* CMake variables, logcat tag strecomp |
-| Scripts | `-Variant qol|dpad|clean` (presets release / release-dpad / release-clean, game folders SpiritTracks / -DPad / -Clean), logs in `logs\spirit-tracks`, patched ROMs in `st-roms\`, APKs `SpiritTracks-<variant>-*.apk` |
+| Build CLI | `scripts/build.py --variant qol|dpad|clean|eur` (`variants` in `scripts/game.json`: game folders SpiritTracks / -DPad / -Clean / -Europe), patched ROMs in `work/st-roms/`, APKs `SpiritTracks-<variant>-latest.apk` |
 | Icon | railway tracks (`tools/gen_icon.py`) |
 
 ## Addresses (BKIE)
@@ -55,7 +55,7 @@ d0k3's *DPAD & QoL Hack v0.9c* (USA BPS, source CRC-32 38392357 = the clean dump
 file (94 MB): the header, the ARM9 (patch actions from 0x4000 on, and long target-only runs from 0x6AA42 on: a
 recompressed ARM9) and the file layout all change. The decomp's config describes the clean game, so:
 
-- the clean variant is the reference (`RUN-ALL.ps1 -Variant clean`);
+- the clean variant is the reference (`scripts/build.py build --variant clean`);
 - for the patched ones, check on the first build that the recompiler's report has no large rise in undefined
   instructions or discovered functions compared with the clean build, and that new hack code (if it sits outside the
   listed functions) is found (`recomp_report.txt` in each build folder). If needed, add the hack's functions to a
@@ -145,16 +145,16 @@ when a phone cannot run Compute (or with `--renderer opengl`). The temporary deb
   the hardware divider, the same scaling; HUD clusters at the wide edges), the 3D textures and 3D fixes options,
   landscape launcher layout, visible menu switches. Not ported: the analog stick (it reads PH's gPlayerControl; Spirit
   Tracks's touch state is not found yet: `frontend/src/st_stick.cpp` is off and the menus hide it) and PH's
-  `hud_sides` (PH's own HUD). Widescreen needs the generated C made again (2-BUILD: hooks.txt changed); an APK built
+  `hud_sides` (PH's own HUD). Widescreen needs the generated C made again (`scripts/build.py build`: hooks.txt changed); an APK built
   from the old generated C draws 16:9 without widening the 3D. (On the work PC, its security software deleted
   build
 elease
 ecompiler
-tr-recomp.exe when it was run; 2-BUILD at home builds it again.)
+tr-recomp.exe when it was run; `scripts/build.py build` at home builds it again.)
 
 ## Next
 
-1. First home build: `RUN-ALL.ps1` (D-pad + QoL), then `RUN-ALL.ps1 -Variant clean`; compare both `recomp_report.txt`.
+1. First home build: `build` (D-pad + QoL), then `build --variant clean`; compare both `recomp_report.txt`.
 2. (Done 2026-11-22: the D-pad-only ROM's SHA-1 is listed.)
-3. Android: `RUN-ANDROID.ps1`.
+3. Android: `scripts/build.py android build`.
 4. Screenshots for the README.

@@ -2,15 +2,16 @@ plugins {
     id 'com.android.application'
 }
 
-// The game's C comes from a PC build (2-BUILD.ps1: build/release/recomp_generated); SDL's source from the same build.
+// The game's C comes from a PC build (scripts/build.py build --generate-only: host build directory/recomp_generated); SDL's source from the same build.
 def repo = projectDir.parentFile.parentFile
+def gameMetadata = new groovy.json.JsonSlurper().parse(new File(repo, "scripts/game.json"))
 def slashes = { String p -> p.replace('\\', '/') }  // (CMake reads backslashes as escapes)
 def generated = slashes(project.findProperty('stGeneratedDir') ?: new File(repo, 'build/release/recomp_generated').path)
 def sdlSource = slashes(project.findProperty('stSdlSource') ?: new File(repo, 'build/release/_deps/sdl3-src').path)
-// The CMake that local.properties' cmake.dir points at (5-BUILD-ANDROID.ps1 passes its version): the project needs 3.28+.
+// The CMake that local.properties' cmake.dir points at (scripts/build.py android build passes its version): the project needs 3.28+.
 def cmakeVersion = project.findProperty('stCmakeVersion') ?: '3.31.6'
 def ninja = project.findProperty('stNinja')
-// The ROM the game's C was recompiled from (5-BUILD-ANDROID.ps1 passes it): the launcher takes only that ROM.
+// The ROM the game's C was recompiled from (scripts/build.py android build passes it, from the PC build): the launcher takes only that ROM.
 def romSha1 = project.findProperty('stRomSha1') ?: ''
 def romVariant = project.findProperty('stRomVariant') ?: 'USA'
 // Release builds (CI): one fixed key, so each new APK installs over the last one and keeps the player's saves.
@@ -30,7 +31,7 @@ def commit = project.findProperty('stCommit') ?: {
 android {
     namespace = "com.strecomp.st"
     compileSdkVersion 35
-    ndkVersion = "28.2.13676358"
+    ndkVersion = gameMetadata.build.ndkVersion
     defaultConfig {
         applicationId "com.strecomp.st"
         // -PstAppSuffix=.fastcc: a test build that installs beside the release app (own data, own name).
@@ -97,7 +98,7 @@ android {
         }
     }
     // -PstDeviceClang=<dir>: the phone clang + lld for the optimised game build (GameOptimizer.java), from
-    // tools/ondevice/fetch_termux_clang.py (lib*.so files) or build_device_llvm.sh (libllvm.so). They must sit
+    // tools/ondevice/fetch_termux_clang.py (lib*.so files) or scripts/build.py device-llvm (libllvm.so). They must sit
     // unpacked in the native library folder to run, hence the legacy (extracted) packaging.
     if (project.findProperty('stDeviceClang')) {
         def clangJni = layout.buildDirectory.dir('device-clang-jni').get().asFile
