@@ -28,7 +28,7 @@ std::string crc32_hex(uint32_t crc) {
 
 // Spirit Tracks (USA). The clean dump is the one the zeldaret/st decomp's config (frontend/config/bkie) describes. The
 // D-pad and D-pad + QoL patches (d0k3, Greiga Master / StraDaMa, v0.9c) are made from it by the build scripts
-// (tools/bps_patch.py). All three share one config and one recompiled game: the patches move no function starts. Their
+// (scripts/ntrbuild/bps.py). All three share one config and one recompiled game: the patches move no function starts. Their
 // ARM9 code differs only by the D-pad hack (12 new functions at 0x02044b00 and 7 changed ones), which a module built
 // from a patched ROM carries; the QoL hack is in the ARM7, which comes from the ROM, and the files are the same by path.
 // So a build plays any of them (main.cpp): the clean dump then gets the D-pad controls without the QoL changes.

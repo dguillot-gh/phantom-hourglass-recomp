@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Apply a BPS patch (beat format, as made by Flips/beat) to your own ROM, checking every checksum.
 
-    python tools/bps_patch.py <source.nds> <patch.bps> <output.nds>
-    python tools/bps_patch.py --info <patch.bps>
-    python tools/bps_patch.py --check <patched.nds> <patch.bps>     (is this the patch's output? exit 0 if so)
-    python tools/bps_patch.py --crc32 <file>                         (print its CRC-32, 8 hex digits)
+    python scripts/ntrbuild/bps.py <source.nds> <patch.bps> <output.nds>
+    python scripts/ntrbuild/bps.py --info <patch.bps>
+    python scripts/ntrbuild/bps.py --check <patched.nds> <patch.bps>     (is this the patch's output? exit 0 if so)
+    python scripts/ntrbuild/bps.py --crc32 <file>                         (print its CRC-32, 8 hex digits)
 
-Used by the build scripts to make the D-pad / D-pad + QoL variants of Spirit Tracks from your clean USA dump, in the
-workspace (never in the repository). The source and target CRC-32s stored in the patch are verified, so a wrong
+Used by the build CLI (a variant's "patch" in scripts/game.json: a patched build made from the player's own dump),
+in the workspace (never in the repository). The source and target CRC-32s stored in the patch are verified, so a wrong
 source ROM or a damaged patch stops with an error instead of producing a broken game. Standard library only.
 """
 from __future__ import annotations

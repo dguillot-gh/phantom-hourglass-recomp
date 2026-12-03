@@ -1,94 +1,158 @@
-# Building Spirit Tracks, step by step
+# Build tools: Python 3.12+ and CMake 3.28+
 
-The scripts build everything into the *workspace*: the folder that holds this repository (`st-recomp\`). Put your clean
-USA dump there (any file name; it is found by its SHA-1, `1f0921b5...`) and, for the D-pad versions, the patch folder
-`loz_st_dpad_qol-v0.9c\`. They only ever read the ROM and the patch. The workspace can be Phantom Hourglass's too:
-nothing here has the same name as its files.
+Run commands from the repository root. Use `python3` below, or `py -3.12` on Windows.
+The CLI uses only the Python standard library. Git, Ninja and a C/C++ toolchain are required.
+Windows uses clang-cl, lld-link and the Visual Studio C++ workload/Windows SDK; macOS uses Xcode
+Command Line Tools; Linux needs the SDL development dependencies (or `nix develop`).
 
-```
-workspace\
-  st-recomp\                 the repository (these scripts are in st-recomp\scripts)
-  roms\your-dump.nds         your clean USA ROM
-  roms\patches\loz_st_dpad_qol-v0.9c\ the D-pad / D-pad + QoL patches (BPS)
-  work\st-roms\              made by the scripts: the patched ROMs (yours only: do not share them)
-  games\SpiritTracks\        made by step 3: the game (D-pad + QoL), ready to play (do not share it: it contains the game)
-  games\SpiritTracks-DPad\, games\SpiritTracks-Clean\ the same for -Variant dpad / clean
-  apks\                      made by RUN-ANDROID: the phone app, SpiritTracks-<variant>-*.apk (the same)
-  logs\spirit-tracks\        every step's log, and the test's screenshots
+```text
+python3 scripts/build.py doctor
+python3 scripts/build.py setup --install --yes
+python3 scripts/build.py build --rom "/path/to/your dump.nds" --tests --game-dir ../games/SpiritTracks
+python3 scripts/build.py play
+python3 scripts/build.py smoke-test
 ```
 
-Run them from PowerShell, in order, or `RUN-ALL.ps1` for steps 1-4. Each one stops with a FAIL line if something is
-wrong; `logs\spirit-tracks\progress.log` has every step, `logs\spirit-tracks\<script>-<time>.log` the full output. Add
-`-DryRun` to any of them to check everything without installing or building anything.
+`setup` without installation flags only checks tools. System installation is explicit; Linux never runs sudo.
+Choose `--preset windows-release`, `linux-release`, or `macos-release` to override host detection.
+Windows `release`/`debug` preset aliases remain supported. `--clean` requests a fresh CMake configure,
+not recursive deletion. `--jobs N` controls build parallelism; `--generate-only` produces C for Android.
+`--gles` also builds the GLES test executable. Logs are in the parent workspace's `logs/` directory.
 
+## CMake owns build configuration
+
+`CMakePresets.json` owns the build directories, test variants and GLES configuration.
+`build --tests` selects the host's `-tests` preset. For custom `--preset` names, provide matching
+configure/build/test presets; `--tests` enables tests without inventing a custom preset name.
+For packaging a test build separately, select that same `--preset ...-tests` or pass `--build-dir`.
+CMake exports its resolved build directory under `build/.st-presets/`; Python does not parse
+preset inheritance or guess user-defined build directories. Older direct CMake builds can be
+used with `--build-dir`, or reconfigured with `-DST_CLI_PRESET=<preset-name>`.
+A dry-run for a not-yet-configured preset displays a placeholder, not a guessed build path.
+
+Both CMake and Python read `scripts/game.json`. Direct CMake configuration rejects unsupported
+ROM hashes or inconsistent headers. `cmake --install --component LocalGame` verifies the
+completed module's build stamp and current ROM/module hashes before copying it.
+Fixed on-device LLVM options live in `cmake/cache/`; Python supplies only paths and runs stages.
+
+## ROM metadata and selection
+
+`scripts/game.json` is the source for ROM hashes, descriptions, region aliases, selection priorities and tool
+versions. `roms` names each supported dump; `romMetadata` must have the
+same keys. No hashes are duplicated in Python code. Metadata is validated before ROM selection.
+An explicit `--rom` or `ST_ROM` never silently falls back; a conflicting `--region` fails.
+Automatic search checks direct `.nds` children only, sorts by priority then path, and never scans recursively.
+`ST_ROMS_DIR` is an OS-path-separator-separated list overriding search directories; `ST_REGION` selects a region.
+Europe Revision 1 dumps are recompiled with their own config (`frontend/config/bkip1`): `romMetadata`'s `config`.
+
+## Variants: D-pad + QoL, D-pad, clean, Europe
+
+Spirit Tracks has four builds, `--variant qol|dpad|clean|eur` (or `ST_VARIANT`; default `qol`). Each takes only its
+own ROMs (`variants[].roms` in `scripts/game.json`) and has its own game folder and APK name:
+
+| Variant | ROM | Game folder | APK |
+|---|---|---|---|
+| `qol` | USA with the D-pad + QoL patch v0.9c | `games/SpiritTracks` | `SpiritTracks-qol-latest.apk` |
+| `dpad` | USA with the D-pad patch v0.9c | `games/SpiritTracks-DPad` | `SpiritTracks-dpad-latest.apk` |
+| `clean` | USA, unpatched | `games/SpiritTracks-Clean` | `SpiritTracks-clean-latest.apk` |
+| `eur` | Europe (Revision 0 or 1, PT-BR) | `games/SpiritTracks-Europe` | `SpiritTracks-eur-latest.apk` |
+
+The patched builds are made from your clean USA dump when no patched dump is found: the CLI applies the patch
+(`scripts/ntrbuild/bps.py`, every CRC-32 checked) and keeps the result only if its SHA-1 is the variant's, in
+`../work/st-roms/` (never in the repository). Unzip the patch release (`loz_st_dpad_qol-v0.9c`) into the workspace,
+`roms/`, or `roms/patches/`. Each variant recompiles different code: switching variant reconfigures the build.
+
+```text
+python3 scripts/build.py build --variant clean
+python3 scripts/build.py package --variant clean
+python3 scripts/build.py android build --variant clean
 ```
-powershell -NoProfile -ExecutionPolicy Bypass -File st-recomp\scripts\RUN-ALL.ps1
+
+## Packaging and saves
+
+```text
+python3 scripts/build.py package --rom "/path/to/your dump.nds" --game-dir ../games/SpiritTracks
+python3 scripts/build.py build --runtime-only
+python3 scripts/build.py package --public --game-dir ../dist/SpiritTracks
 ```
 
-Every script takes `-Variant`: `qol` (the default: the D-pad + QoL patch), `dpad` (the D-pad patch only) or `clean` (the
-retail game). (A build plays any of the three ROMs; the variant decides which code it is made from: see the main README.) Each one is recompiled and built on its own (`build\release`, `build\release-dpad`,
-`build\release-clean`) into its own game folder, so they never mix. To check the original game as well:
+CMake installs `Runtime` (program/docs/licenses) separately from ROM-derived `LocalGame`.
+Public packages require a runtime-only build and an empty destination. Local packages include your ROM and
+must not be redistributed. A successful link records ROM identity and module SHA-256; packaging rejects
+stale/unverified modules. Use `--build-dir` with an existing custom build when packaging.
+The default game directory is `../games/SpiritTracks` (or `ST_GAME_DIR`).
+Existing saves and settings are preserved. `--save PATH` imports explicitly and never replaces a save.
+Packages include `play.py`; Windows also gets `PLAY.cmd`.
 
+Smoke tests use new scratch directories and copies of saves, not live game data. They check screenshots
+and a save-state round trip. GPU/GLES failures warn by default; `--strict-gpu` makes them fatal.
+Use `--gles` to require a GLES test run; build the GLES executable first.
+
+## Android
+
+Install JDK 17 and Android SDK command-line tools first. Set `JAVA_HOME` and `ANDROID_HOME`, or pass `--sdk`.
+`android setup --install` requests license acceptance and installs the pinned SDK/NDK packages; it does not
+bootstrap Android Studio or Java. Local signing secrets stay in environment variables, never command arguments.
+
+```text
+python3 scripts/build.py android setup --install
+python3 scripts/build.py build --rom "/path/to/your dump.nds" --generate-only
+python3 scripts/build.py android build
+python3 scripts/build.py android install --rom "/path/to/your dump.nds" --serial DEVICE_ID
+python3 scripts/build.py android build --shell
 ```
-powershell -NoProfile -ExecutionPolicy Bypass -File st-recomp\scripts\RUN-ALL.ps1 -Variant clean
+
+Normal APKs contain ROM-derived code and are private. Shell APKs contain no game code and build from an imported ROM
+on the phone. `--sdl-source`, `--generated-dir`, `--device-clang`, `--apk-dir` and `--cmake-version` override paths.
+APK outputs are in `../apks/`; use `--apk` to install a specific file. Installation requires exactly one authorized
+device unless `--serial`/`ANDROID_SERIAL` is set. Existing phone saves are never replaced. `--no-game` installs only the APK.
+`ST_KEYSTORE`, `ST_KEYSTORE_PASSWORD`, `ST_KEY_ALIAS`, `ST_KEY_PASSWORD` configure stable signing.
+`ST_TOOLS_CACHE` sets shared SDK/JDK/Gradle cache storage. `--gradle-property NAME=VALUE` passes non-secret settings.
+
+## CI and on-device LLVM
+
+`python3 scripts/build.py ci --rom PATH` generates C and builds a private Android APK. Upload is opt-in with
+`--release-repo OWNER/PRIVATE_REPO`; the CLI verifies that the repository is private before uploading.
+Pruning old `st-*` releases is separately opt-in via `--prune --keep N`.
+`--ci-properties` reads `ST_GRADLE_ARGS` for existing CI version/signing configuration.
+`python3 scripts/build.py device-llvm OUTPUT --work WORKDIR --jobs N` replaces the on-device LLVM shell build.
+An optional `--sha256` verifies the downloaded archive.
+
+## Tests and dry runs
+
+```text
+python3 -m unittest discover -s scripts/tests -v
+cmake --workflow --preset tools-check
+# Or individually: cmake --preset tools-check; cmake --build --preset tools-check;
+# ctest --preset tools-check (includes the Python tests, no separate duplicate run).
+python3 scripts/build.py build --runtime-only --dry-run
 ```
 
-| Step | What it does | Time |
-|---|---|---|
-| `1-INSTALL-TOOLS.ps1` | Installs Git, Python, CMake 3.28+, Ninja, LLVM and Visual Studio Build Tools (C++) with winget; skips what is there. Build Tools asks for admin once (about 3 GB). | 10-30 min, once |
-| `2-BUILD.ps1` | Makes the patched ROM from your dump (`tools\bps_patch.py`, checked by CRC-32) unless it is there, recompiles it to C and builds the game and the program (`-Clean` for a fresh build). Needs internet the first time (SDL3). The default variant also builds a test copy of the program with the phone's renderer. | 10-30 min the first time, then a minute |
-| `3-MAKE-GAME-FOLDER.ps1` | Makes `SpiritTracks\` (or `-DPad`, `-Clean`) with `PLAY.cmd`: the game, ready to play. Never overwrites the save there. | seconds |
-| `4-TEST.ps1` | Plays the game for about a minute by itself on a copy of the save (a save state is saved and loaded too, and the GPU renderers are tried) and takes screenshots into `logs\spirit-tracks\test-<variant>-<time>\`. | 2 min |
+Every command accepts `--dry-run`: no external commands, downloads, logs or filesystem mutations.
+Read-only validation still applies (for example an explicitly selected ROM must exist).
+Integration tests compile small synthetic C targets using the real install rules, without a game ROM.
+Windows/Android/device-LLVM end-to-end builds still need validation on their target environments.
 
-Then double-click `SpiritTracks\PLAY.cmd`. The game's own save is `SpiritTracks\data\saves\bkie.sav`: to carry on from
-a save you already have (from an emulator: 1 MB, the cartridge's 8 Mbit flash), put it there as `bkie.sav` before the
-first start, or put it in the workspace as `bkie.sav` (or any `.sav` with "Spirit" in its name) and step 3 copies it
-into each new game folder once.
+## Migration status
 
-## Android (after the PC build)
+Project-owned PowerShell and shell build entry points have been removed. Use this CLI on all hosts.
+Android still uses Gradle through its Java wrapper; no shell wrapper is required by the CLI.
+Target-platform end-to-end validation (Windows runtime, Android APK/device and full LLVM cross-build)
+remains separate from the ROM-free tests.
 
-```
-powershell -NoProfile -ExecutionPolicy Bypass -File st-recomp\scripts\RUN-ANDROID.ps1
-```
+## Scope and validation boundaries
 
-| Step | What it does |
-|---|---|
-| `ANDROID-TOOLS.ps1` | Uses the Java 17 and Android SDK you have (Android Studio's, `JAVA_HOME`, `ANDROID_HOME`), or installs them: Java with winget, the SDK (platform 35, NDK 28.2, adb, about 1.5 GB) into the tools folder. Shows Android's SDK licence for you to accept. Once. |
-| `5-BUILD-ANDROID.ps1` | Builds the APK into `apks\` from the PC build's C (the same `-Variant`: build it on the PC first). The APK takes only the ROM it was built from. |
-| `6-INSTALL-PHONE.ps1` | Installs it on the phone, copies the variant's ROM in (replacing another variant's), and a save only if the phone has none yet; opens the app. |
+This migration unifies build entry points; it does not claim measured first-build speedups
+or a toolchain-free first launch. Unity batching, cached toolchain provisioning, a graphical
+Windows setup application and CPack integration are separate follow-up work.
+A ROM-free runtime package alone cannot produce the ROM-derived game module.
 
-The phone needs USB debugging on (Settings, About phone: tap Build number seven times; then Developer options, USB
-debugging) and to be plugged in; accept the "Allow USB debugging?" prompt on it. Without the phone, `RUN-ANDROID.ps1
--NoPhone` builds the APK only: copy it to the phone and install it, and its start screen imports the ROM and a save.
+Public CI uses ROM-free tests and synthetic fixtures on Linux, macOS and Windows.
+The Windows jobs do not require a maintainer-owned Windows machine, but they do not
+replace a full local Windows game-build and gameplay test. Actual ROMs, generated game
+code, compiled game modules and game-containing APKs must remain out of public artifacts.
+Real-ROM validation is performed locally and reported separately from the synthetic tests.
 
-The tools folder is `ST_TOOLS_CACHE` (or `PH_TOOLS_CACHE`) if you set it, else `..\recomp-backups\tools-cache` beside the workspace, else
-`tools-cache` in the workspace. An optional `debug.keystore` there signs the APK (the same key on every PC, so an update
-installs over the app); without one Android's own debug key is used.
+## Build-time baseline
 
-## On the phone
-
-Touch the game directly: it is the stylus. The D-pad is on the left; the small buttons are the menu (≡), TOP (the top
-screen), ⟳ (portrait: both screens, like a DS held open), MIC (hold: blow into the microphone) and LID (close the DS).
-The menu switches every control on or off, adds A B X Y, L R and Start/Select, sets their opacity and size, and has
-the renderer (GPU for 2x-6x), the picture size, the FPS counter (drag it anywhere) and the save state slots.
-
-## What the scripts change on your PC
-
-The scripts are plain text in `scripts\`: read any of them before running it. Add `-DryRun` to any script to see what
-it would do without installing or building anything. Each one writes a log to `logs\spirit-tracks\` in the workspace (the folder
-that holds this repository).
-
-| Script | What it does | What it changes on your PC |
-|---|---|---|
-| `1-INSTALL-TOOLS.ps1` | Checks for the build tools; installs the missing ones with winget (Windows' package manager) | Installs Git, Python 3, CMake, Ninja, LLVM and Visual Studio 2022 Build Tools (C++ and the Windows SDK): ordinary programs, removable in Settings > Apps. Build Tools and the SDK ask for admin once. |
-| `ANDROID-TOOLS.ps1` | Uses the Java 17 and Android SDK you already have, or gets them | Java 17 (Microsoft OpenJDK, winget); Google's Android command-line tools and SDK parts (platform 35, NDK) into the tools folder. Shows Android's licence for you to accept. |
-| `2-BUILD.ps1` | Recompiles your ROM's code to C and compiles the game and the program | Reads your ROM, never changes it. Downloads melonDS and SDL3 from GitHub the first time. Writes only inside `st-recomp\build`. |
-| `3-MAKE-GAME-FOLDER.ps1` | Makes `games\SpiritTracks\` in the workspace: the game, ready to play | Copies the program and your ROM there; never overwrites a save. |
-| `4-TEST.ps1` | Plays the game by itself for about a minute and takes screenshots | Works on copies of your save, in the logs folder. |
-| `5-BUILD-ANDROID.ps1` | Builds the phone app (APK) into `apks\` | Gradle downloads Android libraries from Google and Maven Central the first time. |
-| `6-INSTALL-PHONE.ps1` | Installs the app on your phone over USB | Copies your ROM into the app, and a save only if the phone has none; never replaces a save on the phone. |
-| `RUN-ALL.ps1`, `RUN-ANDROID.ps1` | Run the steps above in order, stopping at the first that fails | Nothing more than the steps they run. |
-
-Nothing is uploaded or sent anywhere. Nothing is left running in the background or set to start with Windows, and
-no system settings are changed beyond what the installers above do themselves. Everything the build makes stays in the
-workspace and the tools folder.
+`tools/measure_game_build.py` measures a first build. This migration does not claim faster first builds.

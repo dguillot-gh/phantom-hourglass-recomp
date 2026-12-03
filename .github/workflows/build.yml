@@ -18,6 +18,9 @@ jobs:
       - uses: actions/checkout@v5
         with:
           submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: llvm-mingw 20261020 (UCRT, x86_64; the version the local builds use, newer libc++ breaks melonDS)
         env:
           GH_TOKEN: ${{ github.token }}
@@ -57,8 +60,7 @@ jobs:
           ctest --test-dir build/tests/tests --output-on-failure
       - name: Package
         run: |
-          mkdir -p out/SpiritTracks
-          cp build/ci/frontend/SpiritTracks.exe LICENSE NOTICE.md out/SpiritTracks/
+          python scripts/build.py package --public --build-dir build/ci --game-dir out/SpiritTracks
           # List the DLLs the exe imports, and fail if any compiler runtime DLL is still among them
           # (players' PCs don't have llvm-mingw, so the exe would not start for them).
           imports=$(llvm-objdump -p out/SpiritTracks/SpiritTracks.exe | grep "DLL Name" | sort -u || true)
@@ -80,6 +82,9 @@ jobs:
       - uses: actions/checkout@v5
         with:
           submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: Version and signing key
         id: version
         env:
@@ -110,6 +115,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+          cache: gradle  # (Gradle's downloads kept between runs: fewer requests to Maven Central)
       # The NDK (~700 MB) and CMake kept between runs: a download from Google's servers sometimes arrives corrupt
       # ("Error reading Zip content"), which failed the job before any of our code ran.
       - name: Android SDK folder
@@ -147,19 +153,8 @@ jobs:
           ST_KEY_ALIAS: ${{ secrets.ST_KEY_ALIAS }}
           ST_KEY_PASSWORD: ${{ secrets.ST_KEY_PASSWORD }}
         run: |
-          # SDL's Java side (SDLActivity etc.), copied in like scripts/5-BUILD-ANDROID.ps1 does
-          mkdir -p android/app/src/main/java/org/libsdl/app
-          cp "$RUNNER_TEMP"/sdl3-src/android-project/app/src/main/java/org/libsdl/app/*.java android/app/src/main/java/org/libsdl/app/
-          chmod +x android/gradlew
-          # The build itself, retried only when Maven Central answers 429 (a compile error fails at once).
-          set -o pipefail  # (gradlew's failure, not tee's success; this job's default shell lacks it)
-          for try in 1 2 3; do
-            if android/gradlew --no-daemon -p android :app:assembleDebug -PstShell -PstCmakeVersion=3.31.6 \
-                "-PstSdlSource=$RUNNER_TEMP/sdl3-src" "-PstDeviceClang=$RUNNER_TEMP/device-clang" $ST_GRADLE_ARGS \
-                "-PstKeystorePassword=$ST_KEYSTORE_PASSWORD" "-PstKeyAlias=$ST_KEY_ALIAS" "-PstKeyPassword=$ST_KEY_PASSWORD" 2>&1 | tee "$RUNNER_TEMP/gradle.log"; then break; fi
-            grep -q "status code 429" "$RUNNER_TEMP/gradle.log" && [ $try != 3 ] || exit 1
-            echo "::warning::Maven Central said 429 (try $try), retrying in $((try * 90)) s"; sleep $((try * 90))
-          done
+          python3 scripts/build.py android build --shell --ci-properties --cmake-version 3.31.6 \
+            --sdl-source "$RUNNER_TEMP/sdl3-src" --device-clang "$RUNNER_TEMP/device-clang"
           unzip -l android/app/build/outputs/apk/debug/app-debug.apk | grep -E "\.so$"
           "$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)"/apksigner verify --print-certs android/app/build/outputs/apk/debug/app-debug.apk | grep -i "SHA-256" || true
       - uses: actions/upload-artifact@v6

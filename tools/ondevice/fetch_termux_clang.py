@@ -5,7 +5,7 @@ Android runs an app's programs only from its native library folder, and packs on
 clang -> libclang_exe.so, lld -> liblld_exe.so, and the versioned library names they need (libz.so.1, ...) are
 renamed in the files themselves (libz1.so, ...). The programs find their libraries through LD_LIBRARY_PATH.
 Termux keeps only its newest packages: the versions used go to VERSION.txt. (The lean alternative, one clang+lld
-binary for AArch64 only, is tools/ondevice/build_device_llvm.sh.)
+binary for AArch64 only, is scripts/build.py device-llvm.)
   python3 tools/ondevice/fetch_termux_clang.py <out dir>
 """
 import io, os, sys, tarfile, urllib.request
