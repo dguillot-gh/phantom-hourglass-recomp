@@ -640,7 +640,7 @@ Engine PRs from the maintainer go the same way; with one maintainer step 3 can b
 
 ---
 
-## 4. Phases 1 to 5
+## 4. Phases 1 to 6
 
 Sizes: S under a day, M one to three days, L a week, XL more. "Test" always includes: CI build (Windows exe, Android
 shell APK, Linux), unit tests, and a play script from a save state on PC and phone for the areas touched.
@@ -680,6 +680,7 @@ be unit tested (drawing, the phone's installer), the item says which play script
 | 3 PR #56 | `test_gx`, `test_gx_jitter`; interpolation metrics (scenes smoothed, matrices that jump, cost) on both games; Free mode at 120/144 Hz on PC and 120 Hz on the Pixel 8; ST USA and EU rev 1 for every piece (the PR tested EU rev 0 only); PH regression for `vblank_wake_lead` and the microphone (every blow in PH) |
 | 4 PH #39 | the -14% headroom and 1% low measurements of 2026-11-30, per piece, on PC and the Pixel 8; ST play scripts for every engine piece (the fork never ran ST); each Android counterpart on the Pixel 8 |
 | 5 Graphics extras | picture comparisons (screenshots) per filter and upscaler; cost per frame on the Pixel 8 (Mali) and the Moto G (Adreno 710: the one phone for Snapdragon GSR); Lossless Scaling on Windows; Swappy pacing log on the Pixel 8 at 60/120 Hz |
+| 6 Without melonDS | every piece against the melonDS reference build (6.2): frames from the play scripts identical at native resolution (2D, 3D), audio within tolerance, saves interchangeable; both games, every region; cost per frame and 1% low on PC, the Pixel 8 and the Moto G no worse than before |
 
 #### Item 2.1 (ABI 4), the first to go through them
 
@@ -913,9 +914,34 @@ noise of today's in both modes.
 | 5.3 | Lossless Scaling detection, ST #27: find why it misses the window (borderless vs exclusive, swap chain); offer a "windowed fullscreen" mode it accepts; document | Phase 2 | S | Windows with Lossless Scaling; **closes ST #27** |
 | 5.4 | Android Frame Pacing (Swappy) for the GLES swap, with Free mode's own clock | 3.4 | M | phone pacing log (`tools/display_report.py`), 60/90/120 Hz screens |
 
+### Phase 6: without melonDS (after 1.0.0)
+
+Decided 2026-12-03, as a long-term phase. The recompiler turns the game's ARM9 code into native code; everything else
+the DS does still comes from melonDS (`third_party/melonDS`, all of `NDS.cpp`): the ARM7 (Nintendo's sound, touch and
+firmware code, run by melonDS's interpreter), the sound chip, the 2D and 3D graphics, DMA, timers, interrupts, the
+cartridge, the clock and the save chip, plus parts neither game uses (DSi, Wi-Fi, GBA slot, Action Replay, the DSi
+DSP). Phase 6 replaces it piece by piece, in the shared engine (so after Phase 2), with melonDS kept as the reference
+the new pieces are compared with. It gives real widescreen and high resolutions without patching melonDS, a simpler
+base for Phase 5's upscalers and filters, smaller and faster builds, and no melonDS patches to carry over updates. It
+does not change the licence (everything is GPL-3.0).
+
+| # | Item | Depends on | Size | Test |
+|---|---|---|---|---|
+| 6.1 | Drop what neither game uses from the build: DSi (`DSi*.cpp`, NAND, camera, NDMA), Wi-Fi, GBA slot, Action Replay, the DSi DSP (`teakra`, `DSP_HLE`), homebrew/R4/SD cartridge types | Phase 2 (2.2) | M | build size and compile time before and after; play scripts unchanged; test count unchanged |
+| 6.2 | Reference build: a test build that keeps melonDS for everything, and a comparison harness: frames from the play scripts (G6) and the sound output, new pieces against it | 6.1 | M | a deliberate one-pixel change in a renderer, and one in the mixer, are caught |
+| 6.3 | The simple hardware natively: DMA, timers, interrupts, cartridge reads, clock, save chip, SPI (touch screen, firmware settings) | 6.2 | L | frames identical to the reference; saves from today's builds load, and the other way round |
+| 6.4 | The ARM7: recompiled with the same recompiler (its binary is in every ROM), or its commands from the ARM9 handled directly (high-level) | 6.3 | XL | sound, touch, microphone (every blow in PH), clock in both games and every region, against the reference |
+| 6.5 | Sound: an own mixer driven by the sound commands, replacing melonDS's SPU | 6.4 | L | sound against the reference (within tolerance); latency on the Pixel 8 |
+| 6.6 | 2D renderer: background layers, sprites, rotation and scaling, windows, blending; OpenGL and GLES; replaces `GPU2D` | 6.3 | XL | every screen of both games identical to the reference at native resolution; the widescreen modes |
+| 6.7 | 3D renderer: built on the runtime's geometry-engine hooks (`gx_hook`, `gx_stream`); OpenGL and GLES; replaces `GPU3D` and the texture cache; Phase 3's interpolation and Phase 5's filters on top | 6.6 | XL | 3D scenes identical to the reference at 1x, then at higher resolutions; cost per frame and 1% low on PC, the Pixel 8 and the Moto G; interpolation as before |
+| 6.8 | melonDS out of the release builds (kept only in the reference build) | 6.5, 6.7 | M | the full matrix (S4); release size |
+
+Done when: no release build links melonDS, and the reference build still runs in CI for comparisons. Each piece ships
+as a normal 1.x release (minor version, both games); 2.0.0 when melonDS leaves the release builds (6.8).
+
 ### Version 1.0.0: when the plan is done
 
-Decided 2026-12-03. When Phases 1 to 5 are done, both games are released as **1.0.0**, together: `ph-v1.0.0` and
+Decided 2026-12-03. When Phases 1 to 5 are done (Phase 6 comes after), both games are released as **1.0.0**, together: `ph-v1.0.0` and
 `st-v1.0.0` in the combined repository (plain `v1.0.0` in each repository if the move has not happened yet). It is
 the first release where a player brings a plain dump and gets every feature, in both games, from one engine.
 
@@ -962,6 +988,7 @@ The 1.0.0 release PR (asked first, like every release):
 4. Phase 3 (#56), with item 3.4 (56d) as the interpolation base.
 5. Phase 4 (#39), its matcher fixes ported onto item 3.4.
 6. Phase 5 (graphics extras), independent items, any order.
+7. Phase 6 (without melonDS), after 1.0.0: 6.1 and 6.2 first, then 6.3 to 6.8 in order.
 
 Phase 2.1 to 2.3 (reconciling the drift in place) touch no file #47 touches and can start in parallel with Phase 1.
 
