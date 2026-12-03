@@ -14,7 +14,10 @@ if(NOT PH_GIT_COMMIT)
 elseif(PH_GIT_DIRTY)
   string(APPEND PH_GIT_COMMIT "-dirty")
 endif()
-set(PH_BUILD_LABEL "v${PROJECT_VERSION} (${PH_GIT_COMMIT})")
+# CI passes -DPH_VERSION from the release tag (v0.2.1 -> 0.2.1), so the exe says what the Release says; local builds
+# show the project's version.
+set(PH_VERSION "${PROJECT_VERSION}" CACHE STRING "Version the program shows (CI: the release tag)")
+set(PH_BUILD_LABEL "v${PH_VERSION} (${PH_GIT_COMMIT})")
 if(EXISTS ${CMAKE_SOURCE_DIR}/.git)
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/.git)
 endif()
