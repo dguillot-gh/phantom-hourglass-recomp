@@ -387,6 +387,8 @@ On the integration branch, after Phase 2.1-2.4 made the engines identical:
 - Per game: `ph-v0.5.0`, `st-v0.5.0` (each release carries only its game's exe and APK: `PhantomHourglass.apk`,
   `SpiritTracks.apk`). Suite: `suite-v1.0.0` (Phase 2L).
 - PH's existing `v0.x` tags and releases stay as they are (history). ST's stay in the archived ST repository.
+- Releases before the plan is done keep counting up from 0.x; when it is done, both games go to 1.0.0 together
+  ([Version 1.0.0](#version-100-when-the-plan-is-done)).
 
 #### The update check, shipped first (stage S0)
 
@@ -910,6 +912,34 @@ noise of today's in both modes.
 | 5.2 | Texture filters for ST #25: xBRZ / HQnx on 2D layers and 3D textures (melonDS texture cache hook, scaled on upload) | Phase 2 | L | ST and PH: text, sprites, 3D textures; cost and memory on a phone; **closes ST #25** |
 | 5.3 | Lossless Scaling detection, ST #27: find why it misses the window (borderless vs exclusive, swap chain); offer a "windowed fullscreen" mode it accepts; document | Phase 2 | S | Windows with Lossless Scaling; **closes ST #27** |
 | 5.4 | Android Frame Pacing (Swappy) for the GLES swap, with Free mode's own clock | 3.4 | M | phone pacing log (`tools/display_report.py`), 60/90/120 Hz screens |
+
+### Version 1.0.0: when the plan is done
+
+Decided 2026-12-03. When Phases 1 to 5 are done, both games are released as **1.0.0**, together: `ph-v1.0.0` and
+`st-v1.0.0` in the combined repository (plain `v1.0.0` in each repository if the move has not happened yet). It is
+the first release where a player brings a plain dump and gets every feature, in both games, from one engine.
+
+Why 1.0.0, and not a reset or a bigger number:
+
+- **Not a reset to 0.1.0.** PH's tags already run from `v0.1.0` to `v0.4.7` and ST's up to `v0.5.7`: the same names again
+  would clash with old tags and confuse players and bug reports, which go by the version the launcher shows. (The
+  Android update check would still install it: it compares the release's `versionCode:` line, which counts minutes
+  since 2026-01-01, not the name. The PC build has no update check.)
+- **Not 6.0.0 or similar.** 1.0.0 is above both games' last release, and 0.x to 1.0 says what changed: the first
+  complete release. A bigger number says nothing more.
+- **One line for both games.** From 1.0.0 on, an engine change that ships in both games bumps the minor version of
+  both together (1.1.0); a fix that touches one game bumps that game's patch version only (`ph-v1.1.1`). The suite
+  launcher keeps its own `suite-v*` line (Phase 2L).
+
+The 1.0.0 release PR (asked first, like every release):
+
+| Step | Check |
+|---|---|
+| `project(... VERSION 1.0.0 ...)` in the top-level `CMakeLists.txt` (each game's, or the one top-level file after the move): today PH says 0.1.0 and ST 0.2.0, so a local build shows an old version | a local build's launcher says v1.0.0 |
+| CI already takes the exe's, the AppImage's and the APK's version from the tag (`PH_VERSION` / `ST_VERSION`, versionName) | the Release's exe, AppImage and APK all say 1.0.0 |
+| Test build first (G11): a `fastcc-*`-style build of each game handed to testers | their reports fixed or ticketed |
+| Update path: a phone on the last 0.x release of each game (S0 or later) | it is offered 1.0.0 and installs it over the top, saves and settings kept (Pixel 8) |
+| Release notes: what 1.0.0 brings, per game, and that the ROM needs nothing but a plain dump | read before publishing |
 
 ---
 
