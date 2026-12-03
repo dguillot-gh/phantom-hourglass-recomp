@@ -27,3 +27,11 @@ add_test(NAME button_map COMMAND test_button_map)
 add_executable(test_actions test_actions.cpp ${PROJECT_SOURCE_DIR}/frontend/src/ph_actions.cpp)
 target_include_directories(test_actions PRIVATE ${PROJECT_SOURCE_DIR}/frontend/src ${PROJECT_SOURCE_DIR}/runtime/include)
 add_test(NAME actions COMMAND test_actions)
+
+# The CPU model in bug reports and the log (frontend/src/cpu_info.cpp): /proc/cpuinfo parsing, name tidying.
+add_executable(test_cpu_info test_cpu_info.cpp ${PROJECT_SOURCE_DIR}/frontend/src/cpu_info.cpp)
+target_include_directories(test_cpu_info PRIVATE ${PROJECT_SOURCE_DIR}/frontend/src)
+if(WIN32)
+  target_link_libraries(test_cpu_info PRIVATE advapi32)
+endif()
+add_test(NAME cpu_info COMMAND test_cpu_info)

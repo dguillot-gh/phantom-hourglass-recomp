@@ -134,7 +134,7 @@ endif()
 # ---- the program ----
 add_executable(PhantomHourglass src/main.cpp src/game_module.cpp src/ph_hooks.cpp src/ph_stick.cpp src/ph_temple.cpp src/ph_text.cpp
                ${PH_HD_FONT_SRC} src/png.cpp src/gl_present.cpp src/menu.cpp src/achievements.cpp
-               src/log_file.cpp src/perf_log.cpp src/bug_report.cpp src/button_map.cpp src/ph_actions.cpp src/ph_pad_hooks.cpp)
+               src/log_file.cpp src/perf_log.cpp src/bug_report.cpp src/cpu_info.cpp src/button_map.cpp src/ph_actions.cpp src/ph_pad_hooks.cpp)
 target_compile_definitions(PhantomHourglass PRIVATE "PH_BUILD_LABEL=\"${PH_BUILD_LABEL}\"")
 target_include_directories(PhantomHourglass PRIVATE src ${CMAKE_SOURCE_DIR}/third_party/stb)
 set_target_properties(PhantomHourglass PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})

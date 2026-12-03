@@ -12,6 +12,7 @@
 #include <iterator>
 #include <sstream>
 
+#include "cpu_info.hpp"
 #include "log_file.hpp"
 
 #ifdef _WIN32
@@ -123,6 +124,8 @@ fs::path write_bug_report(const BugReportInfo& info, std::string& error) {
     out << "ROM:      " << info.rom_code << " " << info.rom_release << ", SHA-1 " << info.rom_sha1 << "\n";
     out << "System:   " << os_name() << ", " << SDL_GetNumLogicalCPUCores() << " CPU threads, " << SDL_GetSystemRAM()
         << " MB RAM\n";
+    const std::string cpu = ntr::cpu_model();
+    out << "CPU:      " << (cpu.empty() ? "(not known)" : cpu) << "\n";
     const char* video = SDL_GetCurrentVideoDriver();
     out << "Display:  " << (video ? video : "?");
     if (const SDL_DisplayMode* m = SDL_GetCurrentDisplayMode(SDL_GetPrimaryDisplay()))
