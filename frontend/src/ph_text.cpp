@@ -49,6 +49,19 @@ struct PendingEntry {
 };
 
 std::atomic<bool> g_enabled{false};
+std::atomic<bool> g_ptbr_remap{false};
+
+uint16_t remap_codepoint(uint16_t ccode) {
+    if (!g_ptbr_remap.load(std::memory_order_relaxed)) return ccode;
+    // PT-BR translation patches overwrite the unused umlaut slots in the NFTR font with tilde vowels.
+    switch (ccode) {
+        case 0x00C4u: return 0x00C3u;  // Ä -> Ã
+        case 0x00D6u: return 0x00D5u;  // Ö -> Õ
+        case 0x00E4u: return 0x00E3u;  // ä -> ã
+        case 0x00F6u: return 0x00F5u;  // ö -> õ
+        default: return ccode;
+    }
+}
 std::mutex g_mutex;
 std::unordered_map<uint32_t, ObjCanvas> g_canvases;
 std::vector<PendingEntry> g_pending[2];  // indexed by 2D engine (0 = A, 1 = B)
@@ -200,6 +213,10 @@ bool hd_text_enabled() {
     return g_enabled.load(std::memory_order_relaxed);
 }
 
+void set_ptbr_glyph_remap(bool enabled) {
+    g_ptbr_remap.store(enabled, std::memory_order_relaxed);
+}
+
 const stbtt_fontinfo* hd_font_info() {
     return ensure_font();
 }
@@ -291,8 +308,9 @@ extern "C" int ph_text_draw_char(NtrCpu* c) {
     const stbtt_fontinfo* font = ph::ensure_font();
     if (!font) return 0;
 
-    const bool space = ph::is_whitespace(ccode);
-    if (!space && stbtt_FindGlyphIndex(font, int(ccode)) == 0) return 0;
+    const uint16_t render_code = ph::remap_codepoint(ccode);
+    const bool space = ph::is_whitespace(render_code);
+    if (!space && stbtt_FindGlyphIndex(font, int(render_code)) == 0) return 0;
 
     ph::NftrMetrics m;
     if (!ph::lookup_nftr_metrics(c, pFont, ccode, m)) return 0;
@@ -304,7 +322,7 @@ extern "C" int ph_text_draw_char(NtrCpu* c) {
         if (it == ph::g_canvases.end()) return 0;  // BG canvas or untracked canvas
         if (!space) {
             ph::RecordedGlyph g;
-            g.codepoint = ccode;
+            g.codepoint = render_code;
             g.x = static_cast<int16_t>(x + int32_t(m.left));
             g.y = static_cast<int16_t>(y);
             g.cell_h = m.cell_h > 0 ? m.cell_h : 16;
