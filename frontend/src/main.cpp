@@ -50,6 +50,7 @@
 #include <string>
 #include <vector>
 
+#include "cpu_info.hpp"
 #include "game_module.hpp"
 #include "layout.hpp"
 #include "log_file.hpp"
@@ -1904,6 +1905,8 @@ int main(int argc, char** argv) {
     if (!testing) {
         st::log::start(data_dir);
         std::fprintf(stderr, "%s, %s\n", kTitle, SDL_GetPlatform());
+        if (const std::string cpu = ntr::cpu_model(); !cpu.empty())
+            std::fprintf(stderr, "cpu: %s, %d threads\n", cpu.c_str(), SDL_GetNumLogicalCPUCores());
     }
 #ifdef __ANDROID__
     // A shell APK (built with -PstShell) carries no game: the recompiled game is copied beside the ROM instead
