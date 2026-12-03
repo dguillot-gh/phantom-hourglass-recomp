@@ -197,7 +197,10 @@ class Variants(unittest.TestCase):
         self.assertIn('does not apply', out.getvalue())
 
     def test_default_build_without_any_rom(self):
-        with self.assertRaisesRegex(BuildError, 'No supported ROM found'):
+        with self.assertRaisesRegex(BuildError, 'No ROM found: put your dump'):
+            self.find()
+        (self.roms / 'other.nds').write_bytes(self.other)
+        with self.assertRaisesRegex(BuildError, 'No build can be made'):
             self.find()
 
     def test_requested_variant_never_falls_back(self):

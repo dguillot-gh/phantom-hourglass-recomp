@@ -267,4 +267,8 @@ def find_rom(explicit=None, region=None, *, variant=None, data=None, directories
         return rom
     if len(skipped) == 1:
         raise skipped[0][1]
-    raise BuildError('No supported ROM found. Pass --rom PATH. ' + '; '.join(str(exc) for _, exc in skipped[-2:]))
+    if not explicit and not paths:
+        raise BuildError('No ROM found: put your dump (.nds) in one of ' + ', '.join(str(d) for d in dirs) +
+                         ', or pass --rom PATH.')
+    reasons = '; '.join(f"{v['label']}: {exc}" for v, exc in skipped)
+    raise BuildError(f'No build can be made from your ROM files. Pass --rom PATH. ({reasons})')
