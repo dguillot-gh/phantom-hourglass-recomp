@@ -5,10 +5,14 @@ Android runs an app's programs only from its native library folder, and packs on
 clang -> libclang_exe.so, lld -> liblld_exe.so, and the versioned library names they need (libz.so.1, ...) are
 renamed in the files themselves (libz1.so, ...). The programs find their libraries through LD_LIBRARY_PATH.
 Termux keeps only its newest packages: the versions used go to VERSION.txt. (The lean alternative, one clang+lld
-binary for AArch64 only, is tools/ondevice/build_device_llvm.sh.)
+binary for AArch64 only, is scripts/ph.py device-llvm.)
   python3 tools/ondevice/fetch_termux_clang.py <out dir>
 """
-import io, os, sys, tarfile, urllib.request
+import io
+import os
+import sys
+import tarfile
+import urllib.request
 
 REPO = "https://packages.termux.dev/apt/termux-main/"
 PKGS = ["clang", "lld", "libllvm", "libc++", "libffi", "libiconv", "libxml2", "zlib", "zstd"]
@@ -72,7 +76,8 @@ def main():
             f.write(b)
     with open(os.path.join(out, "VERSION.txt"), "w") as f:
         f.write("Termux packages (aarch64): " + ", ".join(f"{p} {pkgs[p]['Version']}" for p in PKGS) + "\n")
-    print(open(os.path.join(out, "VERSION.txt")).read().strip())
+    with open(os.path.join(out, "VERSION.txt")) as version_file:
+        print(version_file.read().strip())
 
 
 if __name__ == "__main__":

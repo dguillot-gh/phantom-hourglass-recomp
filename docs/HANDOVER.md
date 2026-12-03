@@ -12,9 +12,9 @@ You have **full access** on the home PC. Earlier work happened on a locked-down 
 that restriction does **not** apply to you. You are expected to:
 
 - **Build** the PC game and the Android APK yourself (the scripts in `scripts/`, CMake, Gradle).
-- **Run** the PC game, including scripted test runs (`4-TEST.ps1`) and manual runs with command-line options.
+- **Run** the PC game, including scripted test runs (`python3 scripts/ph.py smoke-test`) and manual runs with command-line options.
 - **Install** the APK on the owner's phone (a Google Pixel 8, Android, USB debugging on) with
-  `scripts/6-INSTALL-PHONE.ps1` or `adb install`.
+  `python3 scripts/ph.py android install` or `adb install`.
 - **Read the phone's log** over adb and **take screenshots** of the phone screen (`adb exec-out screencap -p`), and
   look at them to judge rendering.
 - Edit, commit and push to this repository.
@@ -25,7 +25,7 @@ Rules that still apply:
   save states. `tools/check_no_game_data.py` is the guard; run it before every commit. The repository is private and
   will be made public by the owner later; keep it publishable.
 - **Protect the saves.** The phone's save is `files/saves/azee.sav` inside the app; the PC's is
-  `games/PhantomHourglass/data/saves/azee.sav`. Never overwrite them; `6-INSTALL-PHONE.ps1` never replaces a phone save.
+  `games/PhantomHourglass/data/saves/azee.sav`. Never overwrite them; `android install` never replaces a phone save.
 - **Commit identity**: `dguillot-gh <dguillot90@gmail.com>`. Do not use any other email.
 - **Phone logs: filter to this app only** (the tags below). Do not dump the phone's whole log: other apps' data is private.
 
@@ -82,13 +82,11 @@ All scripts take `-DryRun`. Run from the workspace with `powershell -NoProfile -
 
 | Script | Does |
 |---|---|
-| `scripts/RUN-ALL.ps1` | 1-INSTALL-TOOLS, 2-BUILD, 3-MAKE-GAME-FOLDER, 4-TEST |
-| `scripts/2-BUILD.ps1 [-Clean] [-Jobs N] [-GenerateOnly]` | CMake presets `release` and `gles-test` (Ninja, clang-cl). Outputs `build/release/frontend/PhantomHourglass.exe` + `ph_game.dll`; regenerates the recompiled C when hooks/config change |
-| `scripts/3-MAKE-GAME-FOLDER.ps1` | `games/PhantomHourglass/` (never overwrites a save) |
-| `scripts/4-TEST.ps1` | ~1 min scripted runs (software, GPU 4x, gles-test), screenshots and logs in `logs/test-*`, save state slot test |
-| `scripts/RUN-ANDROID.ps1` | ANDROID-TOOLS, 5-BUILD-ANDROID, 6-INSTALL-PHONE |
-| `scripts/5-BUILD-ANDROID.ps1` | Gradle APK into `apks/` (runs `tools/check_gles_shaders.py` first) |
-| `scripts/6-INSTALL-PHONE.ps1` | installs the APK, pushes the ROM into the app, a save only if the phone has none |
+| `python3 scripts/ph.py build --tests --game-dir ../games/PhantomHourglass` | Configure, build, test and package desktop |
+| `python3 scripts/ph.py smoke-test` | Isolated screenshots and save-state checks |
+| `python3 scripts/ph.py android build` | Gradle APK from generated C; `--shell` for ROM-free app |
+| `python3 scripts/ph.py android install` | Install APK and ROM; preserve phone saves |
+| `python3 scripts/ph.py android install` | installs the APK, pushes the ROM into the app, a save only if the phone has none |
 
 PC program options (`PhantomHourglass.exe <rom> ...`): `--renderer software|gpu|compute`, `--scale 2|4|6|8`,
 `--wide`, `--textures pixels|smooth|sharp|xbr`, `--fixes 0-3`, `--continue`, `--data-dir D`, `--save-file F`,

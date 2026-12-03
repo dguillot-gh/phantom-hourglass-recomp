@@ -2,12 +2,13 @@ plugins {
     id 'com.android.application'
 }
 
-// The game's C comes from a PC build (2-BUILD.ps1: build/release/recomp_generated); SDL's source from the same build.
+// The game's C comes from a PC build (scripts/ph.py build --generate-only: host build directory/recomp_generated); SDL's source from the same build.
 def repo = projectDir.parentFile.parentFile
+def gameMetadata = new groovy.json.JsonSlurper().parse(new File(repo, "scripts/game.json"))
 def slashes = { String p -> p.replace('\\', '/') }  // (CMake reads backslashes as escapes)
 def generated = slashes(project.findProperty('phGeneratedDir') ?: new File(repo, 'build/release/recomp_generated').path)
 def sdlSource = slashes(project.findProperty('phSdlSource') ?: new File(repo, 'build/release/_deps/sdl3-src').path)
-// The CMake that local.properties' cmake.dir points at (5-BUILD-ANDROID.ps1 passes its version): the project needs 3.28+.
+// The CMake that local.properties' cmake.dir points at (scripts/ph.py android build passes its version): the project needs 3.28+.
 def cmakeVersion = project.findProperty('phCmakeVersion') ?: '3.31.6'
 def ninja = project.findProperty('phNinja')
 // -PphShell: a shell APK, without the recompiled game: the launcher builds it on the phone from the player's ROM
@@ -30,7 +31,7 @@ def commit = project.findProperty('phCommit') ?: {
 android {
     namespace = "com.phrecomp.ph"
     compileSdkVersion 35
-    ndkVersion = "28.2.13676358"
+    ndkVersion = gameMetadata.build.ndkVersion
     defaultConfig {
         applicationId "com.phrecomp.ph"
         // -PphAppSuffix=.fastcc: a test build that installs beside the release app (own data, own name).
@@ -93,7 +94,7 @@ android {
         }
     }
     // -PphDeviceClang=<dir>: the phone clang + lld for the optimised game build (GameOptimizer.java), from
-    // tools/ondevice/fetch_termux_clang.py (lib*.so files) or build_device_llvm.sh (libllvm.so). They must sit
+    // tools/ondevice/fetch_termux_clang.py (lib*.so files) or scripts/ph.py device-llvm (libllvm.so). They must sit
     // unpacked in the native library folder to run, hence the legacy (extracted) packaging.
     if (project.findProperty('phDeviceClang')) {
         def clangJni = layout.buildDirectory.dir('device-clang-jni').get().asFile

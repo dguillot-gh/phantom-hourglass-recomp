@@ -1,4 +1,4 @@
-// Phantom Hourglass for Android. Built by ..\..\5-BUILD-ANDROID.ps1 (it sets local.properties and copies SDL's Java).
+// Phantom Hourglass for Android. Built by scripts/ph.py android build (it sets local.properties and copies SDL's Java).
 buildscript {
     repositories {
         google()

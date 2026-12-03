@@ -9,7 +9,10 @@ those again with clang -O2 (GameOptimizer.java).
 Play (or run a benchmark) while it records. Several runs over different scenes can be merged by passing an existing
 hot.txt as <out>: names already there are kept.
 """
-import os, re, subprocess, sys
+import os
+import re
+import subprocess
+import sys
 
 adb, serial, pkg, secs, out = sys.argv[1:6]
 coverage = float(sys.argv[6]) if len(sys.argv) > 6 else 0.99
@@ -17,7 +20,7 @@ env = dict(os.environ, MSYS_NO_PATHCONV="1")
 
 
 def sh(cmd):
-    return subprocess.run([adb, "-s", serial, "shell", cmd], capture_output=True, text=True, env=env).stdout
+    return subprocess.run([adb, "-s", serial, "shell", cmd], capture_output=True, text=True, env=env, check=False).stdout
 
 
 data = "/data/local/tmp/ph-hot.data"
@@ -29,7 +32,7 @@ for line in rep.splitlines():
     if m and "libph_game" in m.group(2):
         rows.append((float(m.group(1)), m.group(3)))
         game_total += float(m.group(1))
-total_line = [l for l in rep.splitlines() if l.startswith("Event count") or l.startswith("Samples")]
+total_line = [l for l in rep.splitlines() if l.startswith(("Event count", "Samples"))]
 rows.sort(reverse=True)
 picked, acc = [], 0.0
 for pct, name in rows:
@@ -39,7 +42,8 @@ for pct, name in rows:
     acc += pct
 old = set()
 if os.path.exists(out):
-    old = {l.strip() for l in open(out) if l.strip() and not l.startswith("#")}
+    with open(out) as profile:
+        old = {line.strip() for line in profile if line.strip() and not line.startswith("#")}
 names = sorted(old | set(picked))
 with open(out, "w", newline="\n") as f:
     f.write("# Hot functions (C names): compiled again with clang -O2 on the device. From simpleperf profiles\n"

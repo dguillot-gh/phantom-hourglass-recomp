@@ -11,7 +11,7 @@ status or caution note; nothing here is promised.
   used by both lets an engine change land once; the game-specific hooks, configs and branding stay in each game.
   *Note: a one-time move, best done between feature pushes, after the open pull requests are merged.*
 - **Nix / Linux build and button-controls ROM support for Spirit Tracks.** Phantom Hourglass has `flake.nix`,
-  `build-linux.sh` and the Button controls patch ROM (Krutonium); porting them makes Spirit Tracks playable on Linux and
+  the Python build CLI and the Button controls patch ROM (Krutonium); porting them makes Spirit Tracks playable on Linux and
   the Steam Deck (which the 16:10 widescreen mode targets).
 - **Faster first builds.** Unity builds (`CMAKE_UNITY_BUILD`) for the generated C chunks and cached toolchains would cut
   the long first build. *Caution: bigger compile units need more memory per compiler process; keep batch sizes small

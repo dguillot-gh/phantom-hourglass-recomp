@@ -1,82 +1,134 @@
-# Building Phantom Hourglass, step by step
+# Build tools: Python 3.12+ and CMake 3.28+
 
-On Linux, use the Nix flake and `build-linux.sh` instead of the PowerShell steps below: [README-LINUX.md](README-LINUX.md).
+Run commands from the repository root. Use `python3` below, or `py -3.12` on Windows.
+The CLI uses only the Python standard library. Git, Ninja and a C/C++ toolchain are required.
+Windows uses clang-cl, lld-link and the Visual Studio C++ workload/Windows SDK; macOS uses Xcode
+Command Line Tools; Linux needs the SDL development dependencies (or `nix develop`).
 
-The scripts build everything into the *workspace*: the folder that holds this repository (`ph-recomp\`). Put your ROM in its
-`roms\` folder (any file name; it is found by its SHA-1; loose in the workspace works too). They only ever read the ROM.
-
-```
-workspace\
-  ph-recomp\                 the repository (these scripts are in ph-recomp\scripts)
-  roms\your-dump.nds         your ROM
-  games\PhantomHourglass\    made by step 3: the game, ready to play (do not share it: it contains the game)
-  apks\                      made by RUN-ANDROID: the phone app (the same)
-  logs\                      every step's log, and the test's screenshots
-```
-
-Run them from PowerShell, in order, or `RUN-ALL.ps1` for steps 1-4. Each one stops with a FAIL line if something is
-wrong; `logs\progress.log` has every step, `logs\<script>-<time>.log` the full output. Add `-DryRun` to any of them to
-check everything without installing or building anything.
-
-```
-powershell -NoProfile -ExecutionPolicy Bypass -File ph-recomp\scripts\RUN-ALL.ps1
+```text
+python3 scripts/ph.py doctor
+python3 scripts/ph.py setup --install --yes
+python3 scripts/ph.py build --rom "/path/to/your dump.nds" --tests --game-dir ../games/PhantomHourglass
+python3 scripts/ph.py play
+python3 scripts/ph.py smoke-test
 ```
 
-| Step | What it does | Time |
-|---|---|---|
-| `1-INSTALL-TOOLS.ps1` | Installs Git, Python, CMake 3.28+, Ninja, LLVM and Visual Studio Build Tools (C++) with winget; skips what is there. Build Tools asks for admin once (about 3 GB). | 10-30 min, once |
-| `2-BUILD.ps1` | Recompiles the ROM to C and builds the game and the program (`-Clean` for a fresh build). Needs internet the first time (SDL3). Also builds a test copy of the program with the phone's renderer. | 10-30 min the first time, then a minute |
-| `3-MAKE-GAME-FOLDER.ps1` | Makes `PhantomHourglass\` with `PLAY.cmd`: the game, ready to play. Never overwrites the save there. | seconds |
-| `4-TEST.ps1` | Plays the game for about a minute by itself on a copy of the save (a save state is saved and loaded too, and the GPU renderers are tried) and takes screenshots into `logs\test-<time>\`. | 2 min |
+`setup` without installation flags only checks tools. System installation is explicit; Linux never runs sudo.
+Choose `--preset windows-release`, `linux-release`, or `macos-release` to override host detection.
+Windows `release`/`debug` preset aliases remain supported. `--clean` requests a fresh CMake configure,
+not recursive deletion. `--jobs N` controls build parallelism; `--generate-only` produces C for Android.
+`--gles` also builds the GLES test executable. Logs are in the parent workspace's `logs/` directory.
 
-Then double-click `PhantomHourglass\PLAY.cmd`. The game's own save is `PhantomHourglass\data\saves\azee.sav`: to carry
-on from a save you already have (from an emulator, 512 KB), put it there as `azee.sav` before the first start.
+## CMake owns build configuration
 
-## Android (after the PC build)
+`CMakePresets.json` owns the build directories, test variants and GLES configuration.
+`build --tests` selects the host's `-tests` preset. For custom `--preset` names, provide matching
+configure/build/test presets; `--tests` enables tests without inventing a custom preset name.
+For packaging a test build separately, select that same `--preset ...-tests` or pass `--build-dir`.
+CMake exports its resolved build directory under `build/.ph-presets/`; Python does not parse
+preset inheritance or guess user-defined build directories. Older direct CMake builds can be
+used with `--build-dir`, or reconfigured with `-DPH_CLI_PRESET=<preset-name>`.
+A dry-run for a not-yet-configured preset displays a placeholder, not a guessed build path.
 
+Both CMake and Python read `scripts/game.json`. Direct CMake configuration rejects unsupported
+ROM hashes or inconsistent headers. `cmake --install --component LocalGame` verifies the
+completed module's build stamp and current ROM/module hashes before copying it.
+Fixed on-device LLVM options live in `cmake/cache/`; Python supplies only paths and runs stages.
+
+## ROM metadata and selection
+
+`scripts/game.json` is the source for ROM hashes, descriptions, region aliases, selection priorities and tool
+versions. The original `roms` mapping is retained for NDS Manager compatibility. `romMetadata` must have the
+same keys. No hashes are duplicated in Python code. Metadata is validated before ROM selection.
+An explicit `--rom` or `PH_ROM` never silently falls back; a conflicting `--region` fails.
+Automatic search checks direct `.nds` children only, sorts by priority then path, and never scans recursively.
+`PH_ROMS_DIR` is an OS-path-separator-separated list overriding search directories; `PH_REGION` selects a region.
+
+## Packaging and saves
+
+```text
+python3 scripts/ph.py package --rom "/path/to/your dump.nds" --game-dir ../games/PhantomHourglass
+python3 scripts/ph.py build --runtime-only
+python3 scripts/ph.py package --public --game-dir ../dist/PhantomHourglass
 ```
-powershell -NoProfile -ExecutionPolicy Bypass -File ph-recomp\scripts\RUN-ANDROID.ps1
+
+CMake installs `Runtime` (program/docs/licenses) separately from ROM-derived `LocalGame`.
+Public packages require a runtime-only build and an empty destination. Local packages include your ROM and
+must not be redistributed. A successful link records ROM identity and module SHA-256; packaging rejects
+stale/unverified modules. Use `--build-dir` with an existing custom build when packaging.
+The default game directory is `../games/PhantomHourglass` (or `PH_GAME_DIR`).
+Existing saves and settings are preserved. `--save PATH` imports explicitly and never replaces a save.
+Packages include `play.py`; Windows also gets `PLAY.cmd`.
+
+Smoke tests use new scratch directories and copies of saves, not live game data. They check screenshots
+and a save-state round trip. GPU/GLES failures warn by default; `--strict-gpu` makes them fatal.
+Use `--gles` to require a GLES test run; build the GLES executable first.
+
+## Android
+
+Install JDK 17 and Android SDK command-line tools first. Set `JAVA_HOME` and `ANDROID_HOME`, or pass `--sdk`.
+`android setup --install` requests license acceptance and installs the pinned SDK/NDK packages; it does not
+bootstrap Android Studio or Java. Local signing secrets stay in environment variables, never command arguments.
+
+```text
+python3 scripts/ph.py android setup --install
+python3 scripts/ph.py build --rom "/path/to/your dump.nds" --generate-only
+python3 scripts/ph.py android build
+python3 scripts/ph.py android install --rom "/path/to/your dump.nds" --serial DEVICE_ID
+python3 scripts/ph.py android build --shell
 ```
 
-| Step | What it does |
-|---|---|
-| `ANDROID-TOOLS.ps1` | Uses the Java 17 and Android SDK you have (Android Studio's, `JAVA_HOME`, `ANDROID_HOME`), or installs them: Java with winget, the SDK (platform 35, NDK 28.2, adb, about 1.5 GB) into the tools folder. Shows Android's SDK licence for you to accept. Once. |
-| `5-BUILD-ANDROID.ps1` | Builds the APK into `apks\` from the PC build's C. |
-| `6-INSTALL-PHONE.ps1` | Installs it on the phone, copies your ROM in, and a save only if the phone has none yet; opens the app. |
+Normal APKs contain ROM-derived code and are private. Shell APKs contain no game code and build from an imported ROM
+on the phone. `--sdl-source`, `--generated-dir`, `--device-clang`, `--apk-dir` and `--cmake-version` override paths.
+APK outputs are in `../apks/`; use `--apk` to install a specific file. Installation requires exactly one authorized
+device unless `--serial`/`ANDROID_SERIAL` is set. Existing phone saves are never replaced. `--no-game` installs only the APK.
+`PH_KEYSTORE`, `PH_KEYSTORE_PASSWORD`, `PH_KEY_ALIAS`, `PH_KEY_PASSWORD` configure stable signing.
+`PH_TOOLS_CACHE` sets shared SDK/JDK/Gradle cache storage. `--gradle-property NAME=VALUE` passes non-secret settings.
 
-The phone needs USB debugging on (Settings, About phone: tap Build number seven times; then Developer options, USB
-debugging) and to be plugged in; accept the "Allow USB debugging?" prompt on it. Without the phone, `RUN-ANDROID.ps1
--NoPhone` builds the APK only: copy it to the phone and install it, and its start screen imports the ROM and a save.
+## CI and on-device LLVM
 
-The tools folder is `PH_TOOLS_CACHE` if you set it, else `..\recomp-backups\tools-cache` beside the workspace, else
-`tools-cache` in the workspace. An optional `debug.keystore` there signs the APK (the same key on every PC, so an update
-installs over the app); without one Android's own debug key is used.
+`python3 scripts/ph.py ci --rom PATH` generates C and builds a private Android APK. Upload is opt-in with
+`--release-repo OWNER/PRIVATE_REPO`; the CLI verifies that the repository is private before uploading.
+Pruning old `ph-*` releases is separately opt-in via `--prune --keep N`.
+`--ci-properties` reads `PH_GRADLE_ARGS` for existing CI version/signing configuration.
+`python3 scripts/ph.py device-llvm OUTPUT --work WORKDIR --jobs N` replaces the on-device LLVM shell build.
+An optional `--sha256` verifies the downloaded archive.
 
-## On the phone
+## Tests and dry runs
 
-Touch the game directly: it is the stylus. The D-pad is on the left; the small buttons are the menu (≡), TOP (the top
-screen), ⟳ (portrait: both screens, like a DS held open), MIC (hold: blow into the microphone) and LID (close the DS).
-The menu switches every control on or off, adds A B X Y, L R and Start/Select, sets their opacity and size, and has
-the renderer (GPU for 2x-6x), the picture size, the FPS counter (drag it anywhere) and the save state slots.
+```text
+python3 -m unittest discover -s scripts/tests -v
+cmake --workflow --preset tools-check
+# Or individually: cmake --preset tools-check; cmake --build --preset tools-check;
+# ctest --preset tools-check (includes the Python tests, no separate duplicate run).
+python3 scripts/ph.py build --runtime-only --dry-run
+```
 
-## What the scripts do to your PC
+Every command accepts `--dry-run`: no external commands, downloads, logs or filesystem mutations.
+Read-only validation still applies (for example an explicitly selected ROM must exist).
+Integration tests compile small synthetic C targets using the real install rules, without a game ROM.
+Windows/Android/device-LLVM end-to-end builds still need validation on their target environments.
 
-The scripts are plain text in `scripts\`: read any of them before running it. Add `-DryRun` to any script to see what
-it would do without installing or building anything. Each one writes a log to `logs\` in the workspace (the folder
-that holds this repository).
+## Migration status
 
-| Script | What it does | What it changes on your PC |
-|---|---|---|
-| `1-INSTALL-TOOLS.ps1` | Checks for the build tools; installs the missing ones with winget (Windows' package manager) | Installs Git, Python 3, CMake, Ninja, LLVM and Visual Studio 2022 Build Tools (C++ and the Windows SDK): ordinary programs, removable in Settings > Apps. Build Tools and the SDK ask for admin once. |
-| `ANDROID-TOOLS.ps1` | Uses the Java 17 and Android SDK you already have, or gets them | Java 17 (Microsoft OpenJDK, winget); Google's Android command-line tools and SDK parts (platform 35, NDK) into the tools folder. Shows Android's licence for you to accept. |
-| `2-BUILD.ps1` | Recompiles your ROM's code to C and compiles the game and the program | Reads your ROM, never changes it. Downloads melonDS and SDL3 from GitHub the first time. Writes only inside `ph-recomp\build`. |
-| `3-MAKE-GAME-FOLDER.ps1` | Makes `games\PhantomHourglass\` in the workspace: the game, ready to play | Copies the program and your ROM there; never overwrites a save. |
-| `4-TEST.ps1` | Plays the game by itself for about a minute and takes screenshots | Works on copies of your save, in the logs folder. |
-| `5-BUILD-ANDROID.ps1` | Builds the phone app (APK) into `apks\` | Gradle downloads Android libraries from Google and Maven Central the first time. |
-| `6-INSTALL-PHONE.ps1` | Installs the app on your phone over USB | Copies your ROM into the app, and a save only if the phone has none; never replaces a save on the phone. |
-| `RUN-ALL.ps1`, `RUN-ANDROID.ps1` | Run the steps above in order, stopping at the first that fails | Nothing more than the steps they run. |
-| `ci-build.ps1` | For a build PC that makes the APK by itself on every push ([BUILD-PC.md](scripts/BUILD-PC.md)) | Uploads the APK to a private GitHub repository you name. No other script runs it. |
+Project-owned PowerShell and shell build entry points have been removed. Use this CLI on all hosts.
+Android still uses Gradle through its Java wrapper; no shell wrapper is required by the CLI.
+Target-platform end-to-end validation (Windows runtime, Android APK/device and full LLVM cross-build)
+remains separate from the ROM-free tests.
 
-Nothing is uploaded or sent anywhere (except by `ci-build.ps1`, which only runs when you start it on purpose). Nothing is left running in the background or set to start with Windows, and
-no system settings are changed beyond what the installers above do themselves. Everything the build makes stays in the
-workspace and the tools folder.
+## Scope and validation boundaries
+
+This migration unifies build entry points; it does not claim measured first-build speedups
+or a toolchain-free first launch. Unity batching, cached toolchain provisioning, a graphical
+Windows setup application and CPack integration are separate follow-up work.
+A ROM-free runtime package alone cannot produce the ROM-derived game module.
+
+Public CI uses ROM-free tests and synthetic fixtures on Linux, macOS and Windows.
+The Windows jobs do not require a maintainer-owned Windows machine, but they do not
+replace a full local Windows game-build and gameplay test. Actual ROMs, generated game
+code, compiled game modules and game-containing APKs must remain out of public artifacts.
+Real-ROM validation is performed locally and reported separately from the synthetic tests.
+
+## Build-time baseline
+
+See [methodology and reference results](../docs/BUILD_BASELINE.md). This migration does not claim faster first builds.
