@@ -931,6 +931,15 @@ Why 1.0.0, and not a reset or a bigger number:
   both together (1.1.0); a fix that touches one game bumps that game's patch version only (`ph-v1.1.1`). The suite
   launcher keeps its own `suite-v*` line (Phase 2L).
 
+Until then, each game keeps counting up from its last release:
+
+- **A phase, or a large piece of one, ships:** the minor version goes up (PH 0.4.7 -> 0.5.0, ST 0.5.7 -> 0.6.0).
+- **Fixes and small changes:** the patch version goes up, as today (0.5.0 -> 0.5.1).
+- **Engine changes that both games get** are released in both at the same time, though their numbers differ until
+  1.0.0.
+- **Every release PR** also sets `project(... VERSION ...)` in the game's `CMakeLists.txt` to the new number, so a
+  local build shows the same version as the Release (CI builds already take it from the tag).
+
 The 1.0.0 release PR (asked first, like every release):
 
 | Step | Check |
