@@ -56,7 +56,7 @@ def build_device_llvm(args, runner):
     def collect():
         out.mkdir(parents=True, exist_ok=True)
         shutil.copy2(cross / 'bin/llvm', out / 'llvm')
-        (out / 'VERSION.txt').write_text(f'LLVM {version}, AArch64, built by scripts/ph.py device-llvm\n', encoding='utf-8')
+        (out / 'VERSION.txt').write_text(f'LLVM {version}, AArch64, built by scripts/build.py device-llvm\n', encoding='utf-8')
     runner.action(f'Collect LLVM in {out}', collect)
     tag = {'Linux':'linux-x86_64','Darwin':'darwin-x86_64','Windows':'windows-x86_64'}[platform.system()]
     runner.run([ndk / f'toolchains/llvm/prebuilt/{tag}/bin/llvm-strip{suffix}', out / 'llvm'])

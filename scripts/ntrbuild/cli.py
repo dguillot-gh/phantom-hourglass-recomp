@@ -2,7 +2,7 @@ import argparse
 import os
 import sys
 
-from .core import BuildError, Runner
+from .core import BuildError, Runner, env_name, game, prefix
 
 
 def positive(value):
@@ -13,25 +13,25 @@ def positive(value):
 
 
 def parser():
-    top = argparse.ArgumentParser(description='Phantom Hourglass: CMake + Python 3.12+ build tools')
+    top = argparse.ArgumentParser(description=f"{game()['name']}: CMake + Python 3.12+ build tools")
     top.add_argument('--dry-run', action='store_true', help='no external commands, downloads or writes')
     commands = top.add_subparsers(dest='command', required=True)
     def common(p, rom=False, native=False, game=False):
         p.add_argument('--dry-run', action='store_true', default=argparse.SUPPRESS)
         if rom:
-            p.add_argument('--rom', help='explicit ROM path (or PH_ROM)')
-            p.add_argument('--region', help='region/alias from game.json (or PH_REGION)')
+            p.add_argument('--rom', help=f'explicit ROM path (or {env_name("ROM")})')
+            p.add_argument('--region', help=f'region/alias from game.json (or {env_name("REGION")})')
         if native:
             p.add_argument('--preset', help='OS-specific CMake preset (automatic by default)')
             p.add_argument('--build-dir', help='configured build directory (package/Android only)')
         if game:
-            p.add_argument('--game-dir', help='game folder (or PH_GAME_DIR)')
+            p.add_argument('--game-dir', help=f'game folder (or {env_name("GAME_DIR")})')
             p.add_argument('--save', help='explicit save import; existing saves are NEVER replaced')
     def android_options(p):
         for name in ('sdk','sdl-source','generated-dir','apk-dir','device-clang','cmake-version'):
             p.add_argument('--' + name)
         p.add_argument('--gradle-property', action='append', default=[], metavar='NAME=VALUE')
-        p.add_argument('--ci-properties', action='store_true', help='read PH_GRADLE_ARGS from CI environment')
+        p.add_argument('--ci-properties', action='store_true', help=f'read {env_name("GRADLE_ARGS")} from CI environment')
     p = commands.add_parser('doctor', help='read-only prerequisite checks'); common(p)
     p = commands.add_parser('setup', help='check or explicitly install desktop tools'); common(p)
     p.add_argument('--install', action='store_true'); p.add_argument('--yes', action='store_true')
@@ -63,9 +63,9 @@ def parser():
     p=commands.add_parser('ci',help='private ROM-containing Android build; upload is explicit')
     common(p,rom=True,native=True,game=True);android_options(p)
     p.add_argument('--jobs','-j',type=positive,default=os.cpu_count() or 1)
-    p.add_argument('--clean',action='store_true');p.add_argument('--rom-source',default=os.environ.get('PH_ROM_SOURCE'))
+    p.add_argument('--clean',action='store_true');p.add_argument('--rom-source',default=os.environ.get(env_name('ROM_SOURCE')))
     p.add_argument('--release-repo');p.add_argument('--sha',default='');p.add_argument('--keep',type=positive,default=5)
-    p.add_argument('--prune',action='store_true',help='explicitly remove older ph-* releases beyond --keep')
+    p.add_argument('--prune',action='store_true',help=f'explicitly remove older {prefix()}-* releases beyond --keep')
     return top
 
 

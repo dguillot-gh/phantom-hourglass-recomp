@@ -6,11 +6,11 @@ Windows uses clang-cl, lld-link and the Visual Studio C++ workload/Windows SDK; 
 Command Line Tools; Linux needs the SDL development dependencies (or `nix develop`).
 
 ```text
-python3 scripts/ph.py doctor
-python3 scripts/ph.py setup --install --yes
-python3 scripts/ph.py build --rom "/path/to/your dump.nds" --tests --game-dir ../games/PhantomHourglass
-python3 scripts/ph.py play
-python3 scripts/ph.py smoke-test
+python3 scripts/build.py doctor
+python3 scripts/build.py setup --install --yes
+python3 scripts/build.py build --rom "/path/to/your dump.nds" --tests --game-dir ../games/PhantomHourglass
+python3 scripts/build.py play
+python3 scripts/build.py smoke-test
 ```
 
 `setup` without installation flags only checks tools. System installation is explicit; Linux never runs sudo.
@@ -47,9 +47,9 @@ Automatic search checks direct `.nds` children only, sorts by priority then path
 ## Packaging and saves
 
 ```text
-python3 scripts/ph.py package --rom "/path/to/your dump.nds" --game-dir ../games/PhantomHourglass
-python3 scripts/ph.py build --runtime-only
-python3 scripts/ph.py package --public --game-dir ../dist/PhantomHourglass
+python3 scripts/build.py package --rom "/path/to/your dump.nds" --game-dir ../games/PhantomHourglass
+python3 scripts/build.py build --runtime-only
+python3 scripts/build.py package --public --game-dir ../dist/PhantomHourglass
 ```
 
 CMake installs `Runtime` (program/docs/licenses) separately from ROM-derived `LocalGame`.
@@ -71,11 +71,11 @@ Install JDK 17 and Android SDK command-line tools first. Set `JAVA_HOME` and `AN
 bootstrap Android Studio or Java. Local signing secrets stay in environment variables, never command arguments.
 
 ```text
-python3 scripts/ph.py android setup --install
-python3 scripts/ph.py build --rom "/path/to/your dump.nds" --generate-only
-python3 scripts/ph.py android build
-python3 scripts/ph.py android install --rom "/path/to/your dump.nds" --serial DEVICE_ID
-python3 scripts/ph.py android build --shell
+python3 scripts/build.py android setup --install
+python3 scripts/build.py build --rom "/path/to/your dump.nds" --generate-only
+python3 scripts/build.py android build
+python3 scripts/build.py android install --rom "/path/to/your dump.nds" --serial DEVICE_ID
+python3 scripts/build.py android build --shell
 ```
 
 Normal APKs contain ROM-derived code and are private. Shell APKs contain no game code and build from an imported ROM
@@ -87,11 +87,11 @@ device unless `--serial`/`ANDROID_SERIAL` is set. Existing phone saves are never
 
 ## CI and on-device LLVM
 
-`python3 scripts/ph.py ci --rom PATH` generates C and builds a private Android APK. Upload is opt-in with
+`python3 scripts/build.py ci --rom PATH` generates C and builds a private Android APK. Upload is opt-in with
 `--release-repo OWNER/PRIVATE_REPO`; the CLI verifies that the repository is private before uploading.
 Pruning old `ph-*` releases is separately opt-in via `--prune --keep N`.
 `--ci-properties` reads `PH_GRADLE_ARGS` for existing CI version/signing configuration.
-`python3 scripts/ph.py device-llvm OUTPUT --work WORKDIR --jobs N` replaces the on-device LLVM shell build.
+`python3 scripts/build.py device-llvm OUTPUT --work WORKDIR --jobs N` replaces the on-device LLVM shell build.
 An optional `--sha256` verifies the downloaded archive.
 
 ## Tests and dry runs
@@ -101,7 +101,7 @@ python3 -m unittest discover -s scripts/tests -v
 cmake --workflow --preset tools-check
 # Or individually: cmake --preset tools-check; cmake --build --preset tools-check;
 # ctest --preset tools-check (includes the Python tests, no separate duplicate run).
-python3 scripts/ph.py build --runtime-only --dry-run
+python3 scripts/build.py build --runtime-only --dry-run
 ```
 
 Every command accepts `--dry-run`: no external commands, downloads, logs or filesystem mutations.

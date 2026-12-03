@@ -59,7 +59,7 @@ jobs:
           ctest --test-dir build/tests/tests --output-on-failure
       - name: Package
         run: |
-          python scripts/ph.py package --public --build-dir build/ci --game-dir out/PhantomHourglass
+          python scripts/build.py package --public --build-dir build/ci --game-dir out/PhantomHourglass
           # List the DLLs the exe imports, and fail if any compiler runtime DLL is still among them
           # (players' PCs don't have llvm-mingw, so the exe would not start for them).
           imports=$(llvm-objdump -p out/PhantomHourglass/PhantomHourglass.exe | grep "DLL Name" | sort -u || true)
@@ -129,7 +129,7 @@ jobs:
           PH_KEY_ALIAS: ${{ secrets.PH_KEY_ALIAS }}
           PH_KEY_PASSWORD: ${{ secrets.PH_KEY_PASSWORD }}
         run: >-
-          python3 scripts/ph.py android build --shell --ci-properties
+          python3 scripts/build.py android build --shell --ci-properties
           --cmake-version 3.31.6 --sdl-source "$RUNNER_TEMP/sdl3-src"
           --device-clang "$RUNNER_TEMP/device-clang"
       - uses: actions/upload-artifact@v6

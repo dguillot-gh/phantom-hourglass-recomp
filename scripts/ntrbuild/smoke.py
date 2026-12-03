@@ -1,7 +1,7 @@
 import shutil
 from pathlib import Path
 
-from .core import REPO, WORKSPACE, BuildError, game_dir, stamp
+from .core import REPO, WORKSPACE, BuildError, game_dir, prefix, stamp
 from .desktop import package_info
 
 SOFTWARE = ['300 shot 01-logos.png', '900 shot 02-title.png', '960 touch 128,96 6',
@@ -15,8 +15,9 @@ GLES = ['600 shot gles-title-4x.png', '960 touch 128,96 6', '1500 shot gles-4x.p
 
 def smoke_test(args, runner):
     directory = game_dir(args)
-    if runner.dry_run and not (directory / '.ph-package.json').is_file():
-        runner.note(f'Would read {directory}/.ph-package.json; run software/GPU/GLES tests on scratch data only.')
+    package_file = f'.{prefix()}-package.json'
+    if runner.dry_run and not (directory / package_file).is_file():
+        runner.note(f'Would read {directory}/{package_file}; run software/GPU/GLES tests on scratch data only.')
         return
     data = package_info(directory)
     if not data['romCode'] or not data['module']:

@@ -132,13 +132,13 @@ Clone with `--recurse-submodules` (GitHub ZIP downloads omit melonDS).
 The same commands work on Windows, Linux and macOS; on Windows use `py -3.12` instead of `python3` if needed.
 
 ```text
-python3 scripts/ph.py doctor
-python3 scripts/ph.py build --rom "/path/to/your dump.nds" --tests --game-dir ../games/PhantomHourglass
-python3 scripts/ph.py play
+python3 scripts/build.py doctor
+python3 scripts/build.py build --rom "/path/to/your dump.nds" --tests --game-dir ../games/PhantomHourglass
+python3 scripts/build.py play
 ```
 
 `setup --install --yes` explicitly installs desktop tools on supported hosts; Linux can use `nix develop`.
-For Android use `python3 scripts/ph.py android build --shell` for the public, ROM-free app, or generate C first
+For Android use `python3 scripts/build.py android build --shell` for the public, ROM-free app, or generate C first
 with `build --rom PATH --generate-only` for a private game APK. `android install --serial DEVICE_ID` installs it.
 All commands accept `--dry-run`. Saves are preserved; local packages containing game data must not be redistributed.
 See [the complete build guide](scripts/README.md) for setup, packaging, ROM selection, Android and tests.
@@ -196,7 +196,7 @@ Or [open an issue](../../issues) yourself and include:
 Please don't attach your ROM or any game files.
 
 **For contributors:** run `python3 -m unittest discover -s scripts/tests -v` or build with `--tests`.
-`python3 scripts/ph.py smoke-test` checks a local game package using scratch data and copied saves. Before a PR that touches settings or menus, check both the PC menu and the Android menu and settings.
+`python3 scripts/build.py smoke-test` checks a local game package using scratch data and copied saves. Before a PR that touches settings or menus, check both the PC menu and the Android menu and settings.
 
 ## How it works
 

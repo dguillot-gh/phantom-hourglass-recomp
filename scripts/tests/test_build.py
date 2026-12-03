@@ -9,11 +9,11 @@ from unittest.mock import patch
 
 sys.dont_write_bytecode=True
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from phbuild.android import gradle, select_device
-from phbuild.cli import parser
-from phbuild.core import REPO, BuildError, Runner, copy_once, safe_destination
-from phbuild.desktop import package, validate_local_rom
-from phbuild.roms import find_rom, inspect_rom, load_game, normalize_region
+from ntrbuild.android import gradle, select_device
+from ntrbuild.cli import parser
+from ntrbuild.core import REPO, BuildError, Runner, copy_once, safe_destination
+from ntrbuild.desktop import package, validate_local_rom
+from ntrbuild.roms import find_rom, inspect_rom, load_game, normalize_region
 
 
 class BuildTests(unittest.TestCase):

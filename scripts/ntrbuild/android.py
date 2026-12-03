@@ -12,8 +12,11 @@ from .core import (
     BuildError,
     build_dir,
     cmake_version,
+    env_name,
     game_dir,
+    prefix,
     stamp,
+    stem,
     tool,
     tools_cache,
 )
@@ -109,32 +112,34 @@ def build_android(args, runner):
     runner.env.setdefault('GRADLE_USER_HOME', str(tools_cache(runner.env) / 'gradle'))
     wrapper = android / 'gradle/wrapper/gradle-wrapper.jar'
     base = [java, '-classpath', wrapper, 'org.gradle.wrapper.GradleWrapperMain', '--no-daemon', '-p', android]
-    properties = [f'-PphCmakeVersion={version}', f'-PphNinja={Path(ninja).as_posix()}',
-                  f'-PphGeneratedDir={generated.as_posix()}', f'-PphSdlSource={sdl.as_posix()}']
+    p = prefix()  # Gradle properties of the game's build.gradle: phShell, stShell, ...
+    properties = [f'-P{p}CmakeVersion={version}', f'-P{p}Ninja={Path(ninja).as_posix()}',
+                  f'-P{p}GeneratedDir={generated.as_posix()}', f'-P{p}SdlSource={sdl.as_posix()}']
     if args.shell:
-        properties.append('-PphShell')
+        properties.append(f'-P{p}Shell')
     if args.device_clang:
-        properties.append(f'-PphDeviceClang={Path(args.device_clang).resolve().as_posix()}')
+        properties.append(f'-P{p}DeviceClang={Path(args.device_clang).resolve().as_posix()}')
     for value in args.gradle_property:
         if 'password' in value.lower() or '=' not in value:
             raise BuildError('--gradle-property expects NAME=VALUE; pass signing passwords via environment.')
         properties.append('-P' + value)
     if args.ci_properties:
-        properties += shlex.split(runner.env.get('PH_GRADLE_ARGS', ''))
-    key = runner.env.get('PH_KEYSTORE')
+        properties += shlex.split(runner.env.get(env_name('GRADLE_ARGS'), ''))
+    key = runner.env.get(env_name('KEYSTORE'))
     cached_key = tools_cache(runner.env) / 'debug.keystore'
     if not key and cached_key.is_file():
         key = str(cached_key)
-        runner.env.setdefault('PH_KEYSTORE_PASSWORD', 'android')
-        runner.env.setdefault('PH_KEY_ALIAS', 'androiddebugkey')
-        runner.env.setdefault('PH_KEY_PASSWORD', 'android')
+        runner.env.setdefault(env_name('KEYSTORE_PASSWORD'), 'android')
+        runner.env.setdefault(env_name('KEY_ALIAS'), 'androiddebugkey')
+        runner.env.setdefault(env_name('KEY_PASSWORD'), 'android')
     if key:
-        properties.append(f'-PphKeystore={Path(key).resolve().as_posix()}')
-    for source_name, prop in [('PH_KEYSTORE_PASSWORD','phKeystorePassword'), ('PH_KEY_ALIAS','phKeyAlias'), ('PH_KEY_PASSWORD','phKeyPassword')]:
+        properties.append(f'-P{p}Keystore={Path(key).resolve().as_posix()}')
+    for source_name, prop in [(env_name('KEYSTORE_PASSWORD'), f'{p}KeystorePassword'), (env_name('KEY_ALIAS'), f'{p}KeyAlias'),
+                              (env_name('KEY_PASSWORD'), f'{p}KeyPassword')]:
         if runner.env.get(source_name):
             runner.env[f'ORG_GRADLE_PROJECT_{prop}'] = runner.env[source_name]
         elif key and not runner.dry_run:
-            raise BuildError(f'{source_name} is required with PH_KEYSTORE.')
+            raise BuildError(f'{source_name} is required with {env_name("KEYSTORE")}.')
     patched = native / 'third_party/melonds_patched/OpenGL_shaders'
     shaders = sorted((ndk / 'shader-tools').glob('**/glslc*')) if ndk.is_dir() else []
     if patched.is_dir() and shaders:
@@ -146,15 +151,15 @@ def build_android(args, runner):
     gradle(runner, base + [':app:assembleDebug'] + properties, android)
     apk = android / 'app/build/outputs/apk/debug/app-debug.apk'
     output = Path(args.apk_dir).expanduser().resolve() if args.apk_dir else WORKSPACE / 'apks'
-    stem = 'PhantomHourglass-shell' if args.shell else 'PhantomHourglass'
+    name = f'{stem()}-shell' if args.shell else stem()
     def collect():
         if not apk.is_file():
             raise BuildError(f'Gradle completed without {apk}')
         output.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(apk, output / f'{stem}-{stamp()}.apk')
-        shutil.copy2(apk, output / f'{stem}-latest.apk')
+        shutil.copy2(apk, output / f'{name}-{stamp()}.apk')
+        shutil.copy2(apk, output / f'{name}-latest.apk')
     runner.action(f'Collect {"public shell" if args.shell else "private game-containing"} APK in {output}', collect)
-    return output / f'{stem}-latest.apk'
+    return output / f'{name}-latest.apk'
 
 
 def select_device(output, requested=None):
@@ -183,7 +188,7 @@ def install_android(args, runner):
     if not adb.is_file():
         adb = tool('adb', runner)
     rom = None if args.no_game else find_rom(args.rom, args.region, env=runner.env)
-    apk = Path(args.apk).expanduser().resolve() if args.apk else WORKSPACE / 'apks/PhantomHourglass-latest.apk'
+    apk = Path(args.apk).expanduser().resolve() if args.apk else WORKSPACE / 'apks' / f'{stem()}-latest.apk'
     if not apk.is_file() and not runner.dry_run:
         raise BuildError(f'APK missing: {apk}')
     save = None
@@ -206,7 +211,7 @@ def install_android(args, runner):
             raise BuildError('Cannot safely determine whether app data exists; refusing to overwrite.')
         return answer == 'PRESENT'
     def push(source, destination, exclusive=False):
-        temp = '/data/local/tmp/ph-' + uuid.uuid4().hex + '.bin'
+        temp = f'/data/local/tmp/{prefix()}-' + uuid.uuid4().hex + '.bin'
         call(['push', source, temp])
         try:
             # noclobber makes the save write exclusive even if the game creates it concurrently.

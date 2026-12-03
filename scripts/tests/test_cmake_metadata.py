@@ -13,8 +13,8 @@ from unittest.mock import patch
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from phbuild.core import REPO, BuildError, build_dir
-from phbuild.roms import load_game
+from ntrbuild.core import REPO, BuildError, build_dir
+from ntrbuild.roms import load_game
 
 
 @unittest.skipUnless(shutil.which('cmake'), 'CMake required')
@@ -89,7 +89,7 @@ class MetadataTests(unittest.TestCase):
         result = subprocess.run(['cmake', '-S', str(source), '-B', str(directory),
                                  '-DPH_CLI_PRESET=custom-user-preset'], capture_output=True, text=True, check=False)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        with patch('phbuild.core.REPO', source):
+        with patch('ntrbuild.core.REPO', source):
             self.assertEqual(build_dir(SimpleNamespace(preset='custom-user-preset', build_dir=None)), directory)
 
     def test_user_preset_inheritance_is_resolved_by_cmake(self):
@@ -108,16 +108,16 @@ class MetadataTests(unittest.TestCase):
         result = subprocess.run(['cmake', '--preset', 'personal'], cwd=source,
                                 capture_output=True, text=True, check=False)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        with patch('phbuild.core.REPO', source):
+        with patch('ntrbuild.core.REPO', source):
             self.assertEqual(build_dir(SimpleNamespace(preset='personal', build_dir=None)), directory)
 
     def test_missing_preset_metadata_has_actionable_error(self):
-        with (patch('phbuild.core.REPO', self.root),
+        with (patch('ntrbuild.core.REPO', self.root),
               self.assertRaisesRegex(BuildError, '--build-dir')):
             build_dir(SimpleNamespace(preset='not-configured', build_dir=None))
 
     def test_unconfigured_preset_dry_run_writes_nothing(self):
-        with patch('phbuild.core.REPO', self.root):
+        with patch('ntrbuild.core.REPO', self.root):
             path = build_dir(SimpleNamespace(preset='not-configured', build_dir=None), dry_run=True)
         self.assertIn('CMake resolves', str(path))
         self.assertFalse((self.root / 'build').exists())
