@@ -1,6 +1,6 @@
 # Phantom Hourglass Recomp
 
-[![Build](https://github.com/dguillot-gh/phantom-hourglass-recomp/actions/workflows/windows-exe.yml/badge.svg?branch=main)](https://github.com/dguillot-gh/phantom-hourglass-recomp/actions/workflows/windows-exe.yml)
+[![Build](https://github.com/dguillot-gh/phantom-hourglass-recomp/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/dguillot-gh/phantom-hourglass-recomp/actions/workflows/build.yml)
 [![Latest release](https://img.shields.io/github/v/release/dguillot-gh/phantom-hourglass-recomp?include_prereleases&label=release)](https://github.com/dguillot-gh/phantom-hourglass-recomp/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/dguillot-gh/phantom-hourglass-recomp/total)](https://github.com/dguillot-gh/phantom-hourglass-recomp/releases)
 [![Open issues](https://img.shields.io/github/issues/dguillot-gh/phantom-hourglass-recomp)](https://github.com/dguillot-gh/phantom-hourglass-recomp/issues)
