@@ -50,6 +50,7 @@
 #include <string>
 #include <vector>
 
+#include "cpu_info.hpp"
 #include "achievements.hpp"
 #include "game_module.hpp"
 #include "layout.hpp"
@@ -1849,6 +1850,8 @@ int main(int argc, char** argv) {
     if (!testing) {
         ph::log::start(data_dir);
         std::fprintf(stderr, "%s, %s\n", kTitle, SDL_GetPlatform());
+        if (const std::string cpu = ntr::cpu_model(); !cpu.empty())
+            std::fprintf(stderr, "cpu: %s, %d threads\n", cpu.c_str(), SDL_GetNumLogicalCPUCores());
     }
 #ifdef __ANDROID__
     // A shell APK (built with -PphShell) carries no game: the game is built on the phone from the player's ROM into
