@@ -1,5 +1,5 @@
 {
-  "//": "Read by NDS Manager and scripts/ph.py. Keep the legacy roms hash-to-label map; romMetadata extends it with build selection data.",
+  "//": "Read by NDS Manager, CMake and scripts/build.py. Keep the legacy roms hash-to-label map; romMetadata extends it with build selection data.",
   "name": "Phantom Hourglass",
   "gameCode": "AZEE",
   "package": "com.phrecomp.ph",
@@ -29,6 +29,11 @@
     }
   ],
   "schemaVersion": 1,
+  "cli": {
+    "//": "The build CLI (scripts/build.py): prefix of its environment variables (PH_ROM), Gradle properties (phShell), CMake names (PH_ROM, ph_generate) and file names; stem of the exe, APK and default game folder.",
+    "prefix": "ph",
+    "stem": "PhantomHourglass"
+  },
   "regions": {
     "usa": {
       "gameCode": "AZEE",

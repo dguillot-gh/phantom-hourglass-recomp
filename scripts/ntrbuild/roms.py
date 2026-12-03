@@ -45,6 +45,11 @@ def load_game(path=None):
                 raise ValueError('priority must be a nonnegative integer')
         if not re.fullmatch(r'[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+', data['package']):
             raise ValueError('invalid Android package')
+        cli = data['cli']
+        if not re.fullmatch('[a-z][a-z0-9]{1,7}', cli['prefix']):
+            raise ValueError('cli.prefix must be 2-8 lowercase letters/digits')
+        if not re.fullmatch('[A-Za-z0-9][A-Za-z0-9_-]*', cli['stem']):
+            raise ValueError('invalid cli.stem')
         for field in ('romFile', 'saveFile'):
             if not re.fullmatch('[A-Za-z0-9_.-]+', data[field]) or data[field] in ('.', '..'):
                 raise ValueError(f'invalid {field}')
@@ -96,8 +101,9 @@ def inspect_rom(path, data, region=None):
 
 
 def search_dirs(data, env):
-    if env.get('PH_ROMS_DIR'):
-        return [Path(p).expanduser() for p in env['PH_ROMS_DIR'].split(os.pathsep) if p]
+    name = f"{data['cli']['prefix'].upper()}_ROMS_DIR"
+    if env.get(name):
+        return [Path(p).expanduser() for p in env[name].split(os.pathsep) if p]
     result = [WORKSPACE, REPO / 'roms', *[WORKSPACE / p for p in data['romDirs']]]
     if os.name != 'nt':
         result.append(Path('/roms'))
@@ -107,8 +113,9 @@ def search_dirs(data, env):
 def find_rom(explicit=None, region=None, *, data=None, directories=None, env=None):
     data = load_game() if data is None else data
     env = os.environ if env is None else env
-    wanted = normalize_region(region or env.get('PH_REGION'), data)
-    explicit = explicit or env.get('PH_ROM')
+    upper = data['cli']['prefix'].upper()
+    wanted = normalize_region(region or env.get(f'{upper}_REGION'), data)
+    explicit = explicit or env.get(f'{upper}_ROM')
     if explicit:
         return inspect_rom(explicit, data, wanted)
     dirs = search_dirs(data, env) if directories is None else [Path(p) for p in directories]

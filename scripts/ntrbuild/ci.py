@@ -2,7 +2,7 @@ import json
 import shutil
 
 from .android import build_android
-from .core import WORKSPACE, BuildError, stamp, tool
+from .core import WORKSPACE, BuildError, game, prefix, stamp, tool
 from .desktop import build
 from .roms import find_rom
 
@@ -25,12 +25,12 @@ def ci_build(args, runner):
         info = json.loads(runner.run([gh, 'repo', 'view', args.release_repo, '--json', 'isPrivate']).stdout)
         if info.get('isPrivate') is not True:
             raise BuildError('Refusing to upload a ROM-containing APK to a public repository.')
-    tag = f'ph-{stamp()}-{args.sha[:7] if args.sha else "manual"}'
-    runner.run([gh,'release','create',tag,apk,'--repo',args.release_repo,'--title',f'Phantom Hourglass {tag}',
+    tag = f'{prefix()}-{stamp()}-{args.sha[:7] if args.sha else "manual"}'
+    runner.run([gh,'release','create',tag,apk,'--repo',args.release_repo,'--title',f"{game()['name']} {tag}",
                 '--notes','Private build from your own ROM. Contains game data: do not redistribute.'])
     if args.prune:
         result = runner.run([gh,'release','list','--repo',args.release_repo,'--limit','200','--json','tagName,createdAt'])
         releases = [] if runner.dry_run else json.loads(result.stdout)
-        releases = sorted((r for r in releases if r['tagName'].startswith('ph-')), key=lambda r:r['createdAt'], reverse=True)
+        releases = sorted((r for r in releases if r['tagName'].startswith(f'{prefix()}-')), key=lambda r:r['createdAt'], reverse=True)
         for release in releases[args.keep:]:
             runner.run([gh,'release','delete',release['tagName'],'--repo',args.release_repo,'--cleanup-tag','--yes'])

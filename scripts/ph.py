@@ -1,11 +1,6 @@
 #!/usr/bin/env python3
-# Cross-platform entry point: standard library only, Python 3.12+.
-import sys
+# Old name of scripts/build.py, kept so existing commands and notes still work.
+import runpy
+from pathlib import Path
 
-if sys.version_info < (3, 12):
-    raise SystemExit('Python 3.12 or newer is required.')
-sys.dont_write_bytecode = True
-from phbuild.cli import main
-
-if __name__ == '__main__':
-    raise SystemExit(main())
+runpy.run_path(str(Path(__file__).with_name('build.py')), run_name='__main__')
