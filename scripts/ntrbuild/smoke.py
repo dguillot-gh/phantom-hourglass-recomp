@@ -43,8 +43,9 @@ def smoke_test(args, runner):
                    '--no-settings', '--input-script', target / 'input.txt']
         if save.is_file():
             command += ['--save-file', target / 'save.sav']
-        # --no-settings alone does not override the runtime's default renderer.
-        command += ['--renderer', 'gpu' if gpu else 'software']
+        # --no-settings alone does not override the runtime's default renderer. "opengl", not "gpu": every game's
+        # program takes it, and "gpu" means the compute renderer in some (its log line differs).
+        command += ['--renderer', 'opengl' if gpu else 'software']
         if gpu:
             command += ['--scale', '4']
         result = runner.run(command, cwd=target, timeout=timeout, check=False)

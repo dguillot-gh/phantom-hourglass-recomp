@@ -23,7 +23,8 @@ from .roms import find_rom
 def build(args, runner):
     if args.runtime_only and args.generate_only:
         raise BuildError('--runtime-only and --generate-only cannot be combined.')
-    rom = None if args.runtime_only else find_rom(args.rom, args.region, env=runner.env)
+    rom = None if args.runtime_only else find_rom(args.rom, args.region, variant=getattr(args, 'variant', None),
+                                                  env=runner.env, dry_run=runner.dry_run)
     preset = args.preset or host_preset()
     msvc_environment(runner)
     cmake, _ = cmake_version(runner)
@@ -102,7 +103,8 @@ def package(args, runner, selected_rom=None):
     directory = build_dir(args, dry_run=runner.dry_run)
     destination = safe_destination(game_dir(args))
     public = getattr(args, 'public', False) or getattr(args, 'runtime_only', False)
-    rom = None if public else selected_rom or find_rom(args.rom, args.region, env=runner.env)
+    rom = None if public else selected_rom or find_rom(args.rom, args.region, variant=getattr(args, 'variant', None),
+                                                       env=runner.env, dry_run=runner.dry_run)
     artifacts = read_artifacts(directory) if list(directory.glob(f'{prefix()}-artifacts-*.json')) else None
     if artifacts is None and not runner.dry_run:
         raise BuildError(f'Build first: no artifact manifest in {directory}')

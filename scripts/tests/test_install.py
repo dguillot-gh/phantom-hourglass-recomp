@@ -17,13 +17,19 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from ntrbuild.cli import parser
 from ntrbuild.core import REPO, BuildError, Runner
 from ntrbuild.desktop import package, read_artifacts, validate_built_module
-from ntrbuild.roms import Rom
+from ntrbuild.roms import Rom, load_game
+
+# The game this checkout builds: every name in these tests comes from its scripts/game.json.
+GAME = load_game()
+P, U = GAME['cli']['prefix'], GAME['cli']['prefix'].upper()
+USA, EUR = GAME['regions']['usa']['gameCode'], GAME['regions']['eur']['gameCode']
+STEM = GAME['cli']['stem']
 
 
 @unittest.skipUnless(shutil.which('cmake') and shutil.which('ninja'), 'CMake and Ninja required')
 class InstallTests(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory(prefix='ph install integration ')
+        self.temp = tempfile.TemporaryDirectory(prefix='ntrbuild install integration ')
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name).resolve()
         self.source = self.root / 'source with spaces'
@@ -35,14 +41,14 @@ class InstallTests(unittest.TestCase):
         (self.source / 'module.c').write_text('int example(void) { return 1; }')
         (self.source / 'CMakeLists.txt').write_text(
             'cmake_minimum_required(VERSION 3.28)\nproject(InstallFixture C)\n'
-            'add_executable(PhantomHourglass main.c)\nset(PH_CONFIG_CODE "")\n'
-            'if(PH_ROM)\n  add_library(ph_game MODULE module.c)\n'
-            '  set(PH_CONFIG_CODE azee)\nendif()\n'
+            f'add_executable({STEM} main.c)\nset({U}_CONFIG_CODE "")\nset({U}_ROM_CODE "")\n'
+            f'if({U}_ROM)\n  add_library({P}_game MODULE module.c)\n'
+            f'  set({U}_CONFIG_CODE {USA.lower()})\n  set({U}_ROM_CODE {USA.lower()})\nendif()\n'
             + 'include("' + (REPO / 'cmake/InstallGame.cmake').as_posix() + '")\n')
         self.rom_path = self.root / 'synthetic.nds'
         self.rom_path.write_bytes(b'synthetic test data; not a game')
         self.digest = hashlib.sha1(self.rom_path.read_bytes()).hexdigest()
-        self.rom = Rom(self.rom_path, self.digest, 'synthetic', 'azee', 'usa', 1)
+        self.rom = Rom(self.rom_path, self.digest, 'synthetic', USA.lower(), 'usa', 1)
 
     def command(self, *argv):
         result = subprocess.run([str(a) for a in argv], check=False, capture_output=True, text=True)
@@ -50,7 +56,7 @@ class InstallTests(unittest.TestCase):
 
     def configure(self, local=False):
         self.command('cmake', '-S', self.source, '-B', self.build, '-G', 'Ninja',
-                     '-DCMAKE_BUILD_TYPE=Release', '-DPH_ROM=' + (str(self.rom_path) if local else ''))
+                     '-DCMAKE_BUILD_TYPE=Release', f'-D{U}_ROM=' + (str(self.rom_path) if local else ''))
 
     def make(self):
         self.command('cmake', '--build', self.build, '--parallel', '2')
@@ -69,7 +75,7 @@ class InstallTests(unittest.TestCase):
         self.configure()
         self.make()
         destination = self.install(public=True)
-        info = json.loads((destination / '.ph-package.json').read_text())
+        info = json.loads((destination / f'.{P}-package.json').read_text())
         self.assertTrue(info['public'])
         self.assertFalse(info['module'])
         self.assertFalse((destination / 'rom').exists())
@@ -89,14 +95,14 @@ class InstallTests(unittest.TestCase):
         artifacts = read_artifacts(self.build)
         validate_built_module(artifacts)
         destination = self.install()
-        save = destination / 'data/saves/azee.sav'
+        save = destination / f'data/saves/{USA.lower()}.sav'
         save.write_bytes(b'keep progress')
         settings = destination / 'data/settings.ini'
         settings.write_text('keep settings')
         self.install()
         self.assertEqual(save.read_bytes(), b'keep progress')
         self.assertEqual(settings.read_text(), 'keep settings')
-        self.assertEqual((destination / 'rom/azee.nds').read_bytes(), self.rom_path.read_bytes())
+        self.assertEqual((destination / f'rom/{USA.lower()}.nds').read_bytes(), self.rom_path.read_bytes())
         self.assertTrue((destination / Path(artifacts['module']).name).is_file())
 
     def test_configure_cannot_verify_old_module(self):
@@ -148,7 +154,7 @@ class InstallTests(unittest.TestCase):
         self.configure(local=True)
         self.make()
         module = Path(read_artifacts(self.build)['module'])
-        Path(str(module) + '.ph-build.json').unlink()
+        Path(f'{module}.{P}-build.json').unlink()
         self.assertNotEqual(self.direct_install().returncode, 0)
 
     def test_direct_local_install_rejects_reconfigured_old_module(self):

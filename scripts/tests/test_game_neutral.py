@@ -1,5 +1,6 @@
-# The build CLI names no game: everything game-specific comes from scripts/game.json (item 1.4 of docs/ENGINE-PLAN.md).
-# Checked two ways: no game's names in the CLI's code, and the CLI driven by Spirit Tracks' game.json.
+# The build CLI names no game: everything game-specific comes from scripts/game.json (items 1.4 and 1.5 of the engine
+# plan). Checked two ways: no game's names in the CLI's code, and the same CLI driven by the OTHER game's game.json
+# (tests/fixtures holds both games' files; the one of this repository must match scripts/game.json).
 import contextlib
 import hashlib
 import io
@@ -20,7 +21,9 @@ from ntrbuild.core import BuildError
 from ntrbuild.roms import find_rom, load_game
 
 SCRIPTS = Path(__file__).resolve().parents[1]
-ST_JSON = SCRIPTS / 'tests/fixtures/st-game.json'
+FIXTURES = sorted((SCRIPTS / 'tests/fixtures').glob('*-game.json'))
+THIS = load_game(SCRIPTS / 'game.json')
+OTHER_JSON = next(f for f in FIXTURES if load_game(f)['cli']['prefix'] != THIS['cli']['prefix'])
 
 
 def code_without_comments(path):
@@ -28,9 +31,17 @@ def code_without_comments(path):
 
 
 class NoGameInCode(unittest.TestCase):
+    def test_fixtures(self):
+        # Both games, one of them this repository's own (kept identical to scripts/game.json).
+        self.assertEqual(len(FIXTURES), 2)
+        own = SCRIPTS / f"tests/fixtures/{THIS['cli']['prefix']}-game.json"
+        self.assertEqual(json.loads(own.read_text(encoding='utf-8')),
+                         json.loads((SCRIPTS / 'game.json').read_text(encoding='utf-8')))
+
     def test_no_game_names_in_the_cli(self):
         names = []
-        for data in (load_game(SCRIPTS / 'game.json'), load_game(ST_JSON)):
+        for path in FIXTURES:
+            data = load_game(path)
             p = data['cli']['prefix']
             names += [data['name'], data['cli']['stem'], data['package'], data['romFile'],
                       # PH_ROM, ph_generate, ph-artifacts, .ph-package, -PphShell, 'ph'
@@ -42,19 +53,22 @@ class NoGameInCode(unittest.TestCase):
 
     def test_entry_points(self):
         self.assertIn('ntrbuild.cli', (SCRIPTS / 'build.py').read_text(encoding='utf-8'))
-        self.assertIn("'build.py'", (SCRIPTS / 'ph.py').read_text(encoding='utf-8'))
+        # (An old per-game name, scripts/<prefix>.py, may stay as an alias of build.py.)
+        alias = SCRIPTS / f"{THIS['cli']['prefix']}.py"
+        if alias.is_file():
+            self.assertIn("'build.py'", alias.read_text(encoding='utf-8'))
 
 
-class SpiritTracksGameJson(unittest.TestCase):
-    """The same CLI with ST's game.json in a scratch checkout: every name follows its cli section."""
+class OtherGameJson(unittest.TestCase):
+    """The same CLI with the other game's game.json in a scratch checkout: every name follows its cli section."""
 
     def setUp(self):
-        temp = tempfile.TemporaryDirectory(prefix='ntrbuild st ')
+        temp = tempfile.TemporaryDirectory(prefix='ntrbuild other ')
         self.addCleanup(temp.cleanup)
         self.workspace = Path(temp.name).resolve()
-        self.repo = self.workspace / 'st-recomp'
+        self.repo = self.workspace / 'other-recomp'
         (self.repo / 'scripts').mkdir(parents=True)
-        shutil.copy(ST_JSON, self.repo / 'scripts/game.json')
+        shutil.copy(OTHER_JSON, self.repo / 'scripts/game.json')
         from ntrbuild import android, ci, desktop, roms, smoke
         for module in (core, android, ci, desktop, roms, smoke):
             for target, value in (('REPO', self.repo), ('WORKSPACE', self.workspace)):
@@ -63,6 +77,9 @@ class SpiritTracksGameJson(unittest.TestCase):
                     p.start()
                     self.addCleanup(p.stop)
         self.data = core.game()
+        self.p = self.data['cli']['prefix']
+        self.U = self.p.upper()
+        self.mine = THIS['cli']['prefix']
 
     def run_cli(self, *argv, env=None):
         out = io.StringIO()
@@ -71,56 +88,56 @@ class SpiritTracksGameJson(unittest.TestCase):
         return code, out.getvalue()
 
     def test_metadata(self):
-        self.assertEqual(self.data['name'], 'Spirit Tracks')
-        self.assertEqual(core.prefix(), 'st')
-        self.assertEqual(core.env_name('ROM'), 'ST_ROM')
-        self.assertEqual(core.game_dir(type('A', (), {'game_dir': None})()), self.workspace / 'games/SpiritTracks')
-        self.assertEqual(len(self.data['roms']), 10)
+        self.assertNotEqual(self.data['name'], THIS['name'])
+        self.assertEqual(core.prefix(), self.p)
+        self.assertEqual(core.env_name('ROM'), f'{self.U}_ROM')
+        first = self.data['variants'][0]['gameFolder']
+        self.assertEqual(core.game_dir(type('A', (), {'game_dir': None, 'variant': None})()), self.workspace / first)
 
-    def test_help_names_st(self):
+    def test_help_names_the_game(self):
         text = parser().format_help()
-        self.assertIn('Spirit Tracks', text)
+        self.assertIn(self.data['name'], text)
         build_help = parser()._subparsers._group_actions[0].choices['build'].format_help()
-        self.assertIn('ST_ROM', build_help)
-        self.assertNotIn('PH_', build_help)
+        self.assertIn(f'{self.U}_ROM', build_help)
+        self.assertNotIn(f'{self.mine.upper()}_', build_help)
 
-    def test_env_rom_uses_st_prefix(self):
+    def test_env_rom_uses_its_prefix(self):
+        usa = self.data['regions']['usa']['gameCode']
         rom = self.workspace / 'test.nds'
-        rom.write_bytes(b'\0' * 12 + b'BKIE' + b'test rom')
+        rom.write_bytes(b'\0' * 12 + usa.encode() + b'test rom')
         digest = hashlib.sha1(rom.read_bytes()).hexdigest()
         self.data['roms'][digest] = 'test'
-        self.data['romMetadata'][digest] = {'gameCode': 'BKIE', 'region': 'usa', 'priority': 1}
-        self.assertEqual(find_rom(data=self.data, env={'ST_ROM': str(rom)}, directories=[]).sha1, digest)
+        self.data['romMetadata'][digest] = {'gameCode': usa, 'region': 'usa', 'priority': 1}
+        self.data['variants'] = [{'id': '', 'label': '', 'gameFolder': 'games/Test', 'apk': 'Test-latest.apk'}]
+        self.assertEqual(find_rom(data=self.data, env={f'{self.U}_ROM': str(rom)}, directories=[]).sha1, digest)
         with self.assertRaises(BuildError):
-            find_rom(data=self.data, env={'PH_ROM': str(rom)}, directories=[])
-        self.assertEqual(find_rom(data=self.data, env={'ST_ROMS_DIR': str(self.workspace)}).path, rom)
+            find_rom(data=self.data, env={f'{self.mine.upper()}_ROM': str(rom)}, directories=[])
+        self.assertEqual(find_rom(data=self.data, env={f'{self.U}_ROMS_DIR': str(self.workspace)}).path, rom)
 
-    def test_desktop_build_passes_st_cmake_names(self):
+    def test_desktop_build_passes_its_cmake_names(self):
         code, out = self.run_cli('--dry-run', 'build', '--runtime-only')
         self.assertEqual(code, 0, out)
-        self.assertIn('-DST_ROM=', out)
-        self.assertIn('-DST_CLI_PRESET=', out)
-        self.assertNotIn('PH_', out)
+        self.assertIn(f'-D{self.U}_ROM=', out)
+        self.assertIn(f'-D{self.U}_CLI_PRESET=', out)
+        self.assertNotIn(f'{self.mine.upper()}_', out)
 
-    def test_android_shell_build_uses_st_gradle_names(self):
+    def test_android_shell_build_uses_its_gradle_names(self):
         code, out = self.run_cli('--dry-run', 'android', 'build', '--shell')
         self.assertEqual(code, 0, out)
-        for prop in ('-PstShell', '-PstCmakeVersion=', '-PstGeneratedDir=', '-PstSdlSource='):
-            self.assertIn(prop, out)
-        self.assertNotRegex(out, r'-Pph[A-Z]')
+        for prop in ('Shell', 'CmakeVersion=', 'GeneratedDir=', 'SdlSource='):
+            self.assertIn(f'-P{self.p}{prop}', out)
+        self.assertNotRegex(out, rf'-P{self.mine}[A-Z]')
 
-    def apk_name(self):
+    def test_android_apk_name(self):
         from ntrbuild.android import build_android
         args = parser().parse_args(['android', 'build', '--shell'])
         with contextlib.redirect_stdout(io.StringIO()):
-            return build_android(args, core.Runner(True)).name
-
-    def test_android_apk_name(self):
-        self.assertEqual(self.apk_name(), 'SpiritTracks-shell-latest.apk')
+            name = build_android(args, core.Runner(True)).name
+        self.assertEqual(name, f"{self.data['cli']['stem']}-shell-latest.apk")
 
     def test_bad_prefix_rejected(self):
-        data = json.loads(ST_JSON.read_text(encoding='utf-8'))
-        for bad in ('ST', 's', 'st-x', 'toolongprefix'):
+        data = json.loads(OTHER_JSON.read_text(encoding='utf-8'))
+        for bad in (self.U, 's', f'{self.p}-x', 'toolongprefix'):
             data['cli']['prefix'] = bad
             path = self.workspace / 'bad.json'
             path.write_text(json.dumps(data), encoding='utf-8')

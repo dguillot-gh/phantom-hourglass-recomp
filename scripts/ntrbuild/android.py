@@ -19,6 +19,7 @@ from .core import (
     stem,
     tool,
     tools_cache,
+    apk_name,
 )
 from .roms import find_rom, load_game
 
@@ -117,6 +118,11 @@ def build_android(args, runner):
                   f'-P{p}GeneratedDir={generated.as_posix()}', f'-P{p}SdlSource={sdl.as_posix()}']
     if args.shell:
         properties.append(f'-P{p}Shell')
+    elif not runner.dry_run:
+        from .desktop import read_artifacts
+        artifacts = read_artifacts(native)
+        if artifacts['romSha1']:
+            properties += [f'-P{p}RomSha1={artifacts["romSha1"]}', f'-P{p}RomVariant={data["roms"][artifacts["romSha1"]]}']
     if args.device_clang:
         properties.append(f'-P{p}DeviceClang={Path(args.device_clang).resolve().as_posix()}')
     for value in args.gradle_property:
@@ -151,7 +157,8 @@ def build_android(args, runner):
     gradle(runner, base + [':app:assembleDebug'] + properties, android)
     apk = android / 'app/build/outputs/apk/debug/app-debug.apk'
     output = Path(args.apk_dir).expanduser().resolve() if args.apk_dir else WORKSPACE / 'apks'
-    name = f'{stem()}-shell' if args.shell else stem()
+    # The shell APK is the same for every variant; a private game APK is named by its variant (game.json "apk").
+    name = f'{stem()}-shell' if args.shell else apk_name(args).removesuffix('-latest.apk')
     def collect():
         if not apk.is_file():
             raise BuildError(f'Gradle completed without {apk}')
@@ -187,8 +194,9 @@ def install_android(args, runner):
     adb = sdk / 'platform-tools' / ('adb.exe' if os.name == 'nt' else 'adb')
     if not adb.is_file():
         adb = tool('adb', runner)
-    rom = None if args.no_game else find_rom(args.rom, args.region, env=runner.env)
-    apk = Path(args.apk).expanduser().resolve() if args.apk else WORKSPACE / 'apks' / f'{stem()}-latest.apk'
+    rom = None if args.no_game else find_rom(args.rom, args.region, variant=getattr(args, 'variant', None),
+                                             env=runner.env, dry_run=runner.dry_run)
+    apk = Path(args.apk).expanduser().resolve() if args.apk else WORKSPACE / 'apks' / apk_name(args)
     if not apk.is_file() and not runner.dry_run:
         raise BuildError(f'APK missing: {apk}')
     save = None
