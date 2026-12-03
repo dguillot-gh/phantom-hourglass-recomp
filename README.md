@@ -1,6 +1,6 @@
 # Spirit Tracks Recomp
 
-[![Build](https://github.com/dguillot-gh/spirit-tracks-recomp/actions/workflows/windows-exe.yml/badge.svg?branch=main)](https://github.com/dguillot-gh/spirit-tracks-recomp/actions/workflows/windows-exe.yml)
+[![Build](https://github.com/dguillot-gh/spirit-tracks-recomp/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/dguillot-gh/spirit-tracks-recomp/actions/workflows/build.yml)
 [![Latest release](https://img.shields.io/github/v/release/dguillot-gh/spirit-tracks-recomp?include_prereleases&label=release)](https://github.com/dguillot-gh/spirit-tracks-recomp/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/dguillot-gh/spirit-tracks-recomp/total)](https://github.com/dguillot-gh/spirit-tracks-recomp/releases)
 [![Open issues](https://img.shields.io/github/issues/dguillot-gh/spirit-tracks-recomp)](https://github.com/dguillot-gh/spirit-tracks-recomp/issues)

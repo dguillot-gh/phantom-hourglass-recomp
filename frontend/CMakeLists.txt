@@ -174,7 +174,7 @@ if(WIN32 OR (UNIX AND NOT APPLE))  # (Windows and desktop Linux; Android returne
   target_sources(SpiritTracks PRIVATE src/embedded_toolchain.cpp ${ST_TOOLCHAIN_CPP})
   set_source_files_properties(${ST_TOOLCHAIN_CPP} PROPERTIES INCLUDE_DIRECTORIES ${CMAKE_CURRENT_SOURCE_DIR}/src)
   # The optimised build (pc_optimizer.cpp): clang + lld packed into the exe too. ST_PC_CLANG_DIR: a folder with
-  # clang.exe, ld.lld.exe, their DLLs, libmsvcrt.a, dllstart.c and chkstk_ms.S (CI: windows-exe.yml).
+  # clang.exe, ld.lld.exe, their DLLs, libmsvcrt.a, dllstart.c and chkstk_ms.S (CI: build.yml).
   set(ST_DATA_NAME "" CACHE STRING "PC data folder name under %APPDATA%\\ST-Recomp (empty: SpiritTracks; test builds: their own)")
   if(ST_DATA_NAME)
     target_compile_definitions(SpiritTracks PRIVATE "ST_DATA_NAME=\"${ST_DATA_NAME}\"")

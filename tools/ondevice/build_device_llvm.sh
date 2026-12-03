@@ -4,7 +4,7 @@
 # jniLibs/arm64-v8a/libllvm.so: Android only lets an app run programs from its native library folder.
 # No LLVM headers are needed on the phone: the game's C includes only tools/ondevice + TinyCC's include/.
 #
-# Linux host (CI: .github/workflows/windows-exe.yml, job device-llvm). Needs cmake, ninja, a host C++ compiler, and
+# Linux host (CI: .github/workflows/build.yml, job device-llvm). Needs cmake, ninja, a host C++ compiler, and
 # the NDK in $ANDROID_NDK (or $ANDROID_HOME/ndk/<NDK_VER>). About 1.5-2 hours on a 4-core runner; done once per
 # LLVM version (CI keeps the result as a GitHub Release asset, see LLVM_TAG).
 #   bash tools/ondevice/build_device_llvm.sh <out dir>      -> <out dir>/llvm
