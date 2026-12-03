@@ -135,7 +135,7 @@ endif()
 
 # ---- the program ----
 add_executable(SpiritTracks src/main.cpp src/game_module.cpp src/st_hooks.cpp src/st_stick.cpp src/st_pad.cpp src/st_text.cpp
-               ${ST_HD_FONT_SRC} src/png.cpp src/gl_present.cpp src/menu.cpp src/log_file.cpp src/perf_log.cpp src/button_map.cpp src/st_actions.cpp src/bug_report.cpp)
+               ${ST_HD_FONT_SRC} src/png.cpp src/gl_present.cpp src/menu.cpp src/log_file.cpp src/perf_log.cpp src/button_map.cpp src/st_actions.cpp src/bug_report.cpp src/cpu_info.cpp)
 target_compile_definitions(SpiritTracks PRIVATE "ST_BUILD_LABEL=\"${ST_BUILD_LABEL}\"")
 target_include_directories(SpiritTracks PRIVATE src ${CMAKE_SOURCE_DIR}/third_party/stb)
 set_target_properties(SpiritTracks PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
