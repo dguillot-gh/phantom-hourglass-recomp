@@ -41,7 +41,9 @@ jobs:
           echo "PH_PC_CLANG_DIR=$(cygpath -m "$P")" >> "$GITHUB_ENV"
       - name: Configure
         run: |
-          ver=""; [[ "$GITHUB_REF" == refs/tags/fastcc-* ]] && ver="-DPH_DATA_NAME=PhantomHourglassFast"
+          # The version the exe shows: the tag without its v (v0.2.1 -> 0.2.1), as the APK; else the project's.
+          ver=""; [[ "$GITHUB_REF" == refs/tags/v* ]] && ver="-DPH_VERSION=${GITHUB_REF_NAME#v}"
+          [[ "$GITHUB_REF" == refs/tags/fastcc-* ]] && ver="-DPH_DATA_NAME=PhantomHourglassFast"
           # -static: bake libc++ and libunwind into the exe so players don't need libc++.dll / libunwind.dll.
           cmake -S . -B build/ci -G Ninja -DCMAKE_BUILD_TYPE=Release $ver \
             -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_RC_COMPILER=windres \
@@ -180,7 +182,9 @@ jobs:
           CC: gcc-12
           CXX: g++-12
         run: |
-          cmake --preset linux-release
+          # The version the AppImage shows: the tag without its v (v0.2.1 -> 0.2.1), as the exe and the APK.
+          ver=""; [[ "$GITHUB_REF" == refs/tags/v* ]] && ver="-DPH_VERSION=${GITHUB_REF_NAME#v}"
+          cmake --preset linux-release $ver
           cmake --build --preset linux-release --target PhantomHourglass
       - name: AppImage
         run: |
