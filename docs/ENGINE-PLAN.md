@@ -130,8 +130,8 @@ Risks:
   Windows users now need Python 3.12+. Keep thin `.ps1` wrappers that call `python scripts/ph.py` for one release.
 - **Untested platform**: "Actual Windows game builds remain untested" (author on macOS). Windows is the main platform.
   CI matrix "configured; hosted runs have not yet been executed". OpenGL ES and Compute not tested.
-- **NDS Manager**: `scripts/game.json` is read by the separate NDS Manager; PR #47 makes it the build's single source
-  of metadata and drops `ph-common.ps1` (which the file's own comment says to keep in step). Check NDS Manager's keys.
+- **NDS Manager**: retired (the maintainer, 2026-12-03: it no longer matters); `scripts/game.json` is the build's
+  metadata, read by CMake and the CLI only.
 - **PH-only**: `scripts/ph.py`, `phbuild/` hard-code PH. With a shared engine this becomes the engine's build CLI with a
   game manifest; worth asking CyrosX to generalise now (one `game.json` per game) rather than port it twice.
 - `main` gained the Linux AppImage job and CI unit tests since the base: the CI rewrite must keep them.
@@ -673,7 +673,7 @@ be unit tested (drawing, the phone's installer), the item says which play script
 
 | Phase | Extra tests |
 |---|---|
-| 1 Build system | first-run build on a clean Windows machine (no tools installed) from the README's steps, with the `.ps1` wrappers and with the Python CLI; NDS Manager still reads `game.json`; the Android shell APK's on-device build; CI on Windows, Linux, macOS |
+| 1 Build system | first-run build on a clean Windows machine (no tools installed) from the README's steps, with the Python CLI; the Android shell APK's on-device build; CI on Windows, Linux, macOS |
 | 2 Shared engine | G3 on every item; G4 for 2.1-2.3 (every dump, both games); 2.5/2.6: build artefacts identical to before the move (exe and APK contents, test count); 2.7: install over the last release on the Pixel 8 (saves, settings, launcher art kept); 2.8: a deliberate engine difference makes the check fail, a sync PR clears it; 2.9-2.11: an update without generator changes builds nothing, a module after a cached rebuild is byte-identical to a clean build; 2.12: a local backup run lists no ROM or game files |
 | 3 PR #56 | `test_gx`, `test_gx_jitter`; interpolation metrics (scenes smoothed, matrices that jump, cost) on both games; Free mode at 120/144 Hz on PC and 120 Hz on the Pixel 8; ST USA and EU rev 1 for every piece (the PR tested EU rev 0 only); PH regression for `vblank_wake_lead` and the microphone (every blow in PH) |
 | 4 PH #39 | the -14% headroom and 1% low measurements of 2026-11-30, per piece, on PC and the Pixel 8; ST play scripts for every engine piece (the fork never ran ST); each Android counterpart on the Pixel 8 |
@@ -704,14 +704,17 @@ Done first because every later phase builds with it, and generalising it now sav
 
 | # | Item | Depends on | Size | Test |
 |---|---|---|---|---|
-| 1.1 | Ask CyrosX to rebase on PH `main` (conflict `tests/CMakeLists.txt`; keep the Linux AppImage job and CI unit tests) and to split the PR: A metadata+install, B CLI, C/D CI and script removal, E Android, F docs | - | S (review) | PR CI green on Windows, Linux, macOS |
-| 1.2 | Land A (CMake metadata, `InstallGame`, `ValidateLocalGame`, SDL version from metadata) | 1.1 | M | Windows release + Android shell built by CI; first-run game build on Windows from the PC launcher; existing saves and settings found |
-| 1.3 | Land B (the Python CLI); the PowerShell scripts go (the maintainer, 2026-12-02: no wrappers, the CLI is the way) | 1.2 | M | `python scripts/ph.py doctor/setup/build/package/android/smoke-test` on Windows (CI and the maintainer's PC); README's build steps rewritten for the CLI |
-| 1.4 | Generalise the CLI: `scripts/build.py` + `game.json` (no `ph` in the code); check NDS Manager still reads `game.json` | 1.3 | M | the CLI's 48 tests + a test with ST's `game.json` |
+| 1.1 | **Done** (rebased by the maintainer, CyrosX the author, 2026-12-02). Ask CyrosX to rebase on PH `main` (conflict `tests/CMakeLists.txt`; keep the Linux AppImage job and CI unit tests) and to split the PR: A metadata+install, B CLI, C/D CI and script removal, E Android, F docs | - | S (review) | PR CI green on Windows, Linux, macOS |
+| 1.2 | **Done** (merged in #47, 2026-12-03; game DLL byte-identical to `main`). Land A (CMake metadata, `InstallGame`, `ValidateLocalGame`, SDL version from metadata) | 1.1 | M | Windows release + Android shell built by CI; first-run game build on Windows from the PC launcher; existing saves and settings found |
+| 1.3 | **Done** (merged in #47; README already on the CLI). Land B (the Python CLI); the PowerShell scripts go (the maintainer, 2026-12-02: no wrappers, the CLI is the way) | 1.2 | M | `python scripts/ph.py doctor/setup/build/package/android/smoke-test` on Windows (CI and the maintainer's PC); README's build steps rewritten for the CLI |
+| 1.4 | **Done** (#94: `scripts/build.py` + `ntrbuild`, `cli` section in `game.json`, 57 tests). Generalise the CLI: `scripts/build.py` + `game.json` (no `ph` in the code) | 1.3 | M | the CLI's 48 tests + a test with ST's `game.json` |
 | 1.5 | Same CLI in ST (copy for now; it moves to the engine in Phase 2): ST's ROM variants (`release-dpad/clean/eur`, `bps_patch.py`) as `game.json` data | 1.4 | M | ST CI: Windows exe, Android shell; first-run build with clean, D-pad and EU dumps |
 | 1.6 | CI rewrite (D), Android `ndkVersion` from `game.json` (E), docs (F) | 1.5 | S | both games' release workflow on a `build-*` tag (asked first) |
 
 Done when: both games build with the same CLI and presets on CI and on the maintainer's PC, and the READMEs show the CLI. Decided 2026-12-02: PR 47 was rebased by the maintainer (CyrosX credited as author) and the `.ps1` scripts are replaced outright, without wrappers.
+
+Status 2026-12-03: 1.1-1.4 done. Along the way: the build workflow renamed to `build.yml`, "Build (Windows, Linux,
+Android)" (#95, ST #68), and the Android NDK + CMake cached with download retries (#96, ST #69). Next: 1.5.
 
 ### Phase 2: shared engine
 
@@ -811,7 +814,6 @@ apps (a last release that points to the suite).
   storage. The ROM is moved the same way, or picked again; it never lands in a public folder.
 - **Update checks**: the suite reads `suite-v*` releases; the per-game apps their own prefix (stage S0 in 3.3, shipped
   before anything moves).
-- **NDS Manager**: a new entry for the suite (its `game.json` lists both games).
 
 #### Phase and size
 
@@ -827,7 +829,7 @@ interface lands in the suite's launcher and menus once. **Size: XL (about 2-3 we
 | L4 | `suite.yml`: the suite built on every change (path filters: `engine/**` and both `games/**`) | L1, 2.6 | S | a change in either game rebuilds the suite |
 | L5 | Import on PC; "Move to the suite" on Android (signature-permission provider) | L2, L3 | M | Pixel 8: PH 0.x and ST 0.x with saves, moved; byte-identical saves; old apps still work |
 | L6 | Update checks: per-game apps ignore `suite-v*` (a per-game release first), suite reads `suite-v*` | L4 | S | installed per-game build sees no suite release; suite sees only its own |
-| L7 | Docs, READMEs, NDS Manager entry, release notes | L6 | S | a player's path from the README on a clean PC and on the Pixel 8 |
+| L7 | Docs, READMEs, release notes | L6 | S | a player's path from the README on a clean PC and on the Pixel 8 |
 
 ### Phase 3: PR #56 pieces (closes ST #26)
 
