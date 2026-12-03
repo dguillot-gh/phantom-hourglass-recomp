@@ -199,10 +199,8 @@ def make_patched(base, variant, data, dry_run=False):
     out = patched_dir(data) / f"{data['cli']['stem']}-{variant['id']}.nds"
     expected = variant['roms']
     if patch_file is None:
-        if not dry_run:
-            raise BuildError(f"Patch {patch['file']} not found in {', '.join(str(d) for d in places)}: "
-                             'unzip it there, or choose another variant.')
-        patch_file = places[0] / patch['file']
+        raise BuildError(f"Patch {patch['file']} not found in {', '.join(str(d) for d in places)}: "
+                         'unzip it there, or choose another variant.')
     if dry_run:
         print(f'[dry-run] Patch {base.path} with {patch_file} -> {out}', flush=True)
         digest = expected[0]
@@ -222,20 +220,12 @@ def make_patched(base, variant, data, dry_run=False):
     return inspect_rom(out, data, None, set(expected))
 
 
-def find_rom(explicit=None, region=None, *, variant=None, data=None, directories=None, env=None, dry_run=False):
-    data = load_game() if data is None else data
-    env = os.environ if env is None else env
-    upper = data['cli']['prefix'].upper()
-    wanted = normalize_region(region or env.get(f'{upper}_REGION'), data)
-    chosen = select_variant(data, variant, env)
+def rom_for_variant(chosen, explicit, paths, data, wanted, dry_run):
     allowed = set(chosen.get('roms') or data['roms'])
     bases = set(chosen['patch']['from']) if chosen.get('patch') else set()
-    explicit = explicit or env.get(f'{upper}_ROM')
     if explicit:
         rom = inspect_rom(explicit, data, wanted, allowed | bases)
         return rom if rom.sha1 in allowed else make_patched(rom, chosen, data, dry_run)
-    dirs = search_dirs(data, env) if directories is None else [Path(p) for p in directories]
-    paths = candidates_in(dirs)
     rom, rejected = best(paths, data, wanted, allowed)
     if rom:
         return rom
@@ -247,3 +237,34 @@ def find_rom(explicit=None, region=None, *, variant=None, data=None, directories
     detail = '; '.join(rejected[:3]) or 'no .nds files in configured directories'
     which = f' for {chosen["label"]}' if chosen['label'] else ''
     raise BuildError(f'No supported ROM{which} found. Pass --rom PATH. {detail}')
+
+
+def find_rom(explicit=None, region=None, *, variant=None, data=None, directories=None, env=None, dry_run=False):
+    """The ROM to build. With a variant (--variant or PREFIX_VARIANT), only that build's ROMs, patching the player's
+    dump when the variant has a patch. Without one, the best build the player's ROMs allow: the variants in their
+    game.json order, so a plain dump is enough (the patched builds are made when their patch is there)."""
+    data = load_game() if data is None else data
+    env = os.environ if env is None else env
+    upper = data['cli']['prefix'].upper()
+    wanted = normalize_region(region or env.get(f'{upper}_REGION'), data)
+    requested = variant or env.get(f'{upper}_VARIANT')
+    explicit = explicit or env.get(f'{upper}_ROM')
+    dirs = search_dirs(data, env) if directories is None else [Path(p) for p in directories]
+    paths = [] if explicit else candidates_in(dirs)
+    if requested:
+        return rom_for_variant(select_variant(data, requested, env), explicit, paths, data, wanted, dry_run)
+    skipped = []
+    for chosen in data['variants']:
+        try:
+            rom = rom_for_variant(chosen, explicit, paths, data, wanted, dry_run)
+        except BuildError as exc:
+            skipped.append((chosen, exc))
+            continue
+        if skipped:
+            # What the player could add for the builds before this one (a patch, another dump), said once.
+            reasons = '; '.join(f"{v['label']}: {exc}" for v, exc in skipped)
+            print(f"Building the {chosen['label']} build from {rom.path}. Not built: {reasons}", flush=True)
+        return rom
+    if len(skipped) == 1:
+        raise skipped[0][1]
+    raise BuildError('No supported ROM found. Pass --rom PATH. ' + '; '.join(str(exc) for _, exc in skipped[-2:]))

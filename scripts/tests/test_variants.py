@@ -5,6 +5,7 @@ import copy
 import hashlib
 import io
 import json
+import os
 import shutil
 import sys
 import tempfile
@@ -50,6 +51,8 @@ class Variants(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.workspace = Path(temp.name).resolve()
         game = load_game(SCRIPTS / 'game.json')
+        (self.workspace / 'repo/scripts').mkdir(parents=True)
+        shutil.copy(SCRIPTS / 'game.json', self.workspace / 'repo/scripts/game.json')
         for module in (core, roms):
             for target, value in (('WORKSPACE', self.workspace), ('REPO', self.workspace / 'repo')):
                 p = patch.object(module, target, value)
@@ -137,6 +140,7 @@ class Variants(unittest.TestCase):
 
     def test_dry_run_writes_nothing(self):
         (self.roms / 'clean.nds').write_bytes(self.clean)
+        self.put_patch()
         rom = self.find('patched', dry_run=True)
         self.assertEqual(rom.sha1, self.patched_sha)
         self.assertFalse((self.workspace / 'work').exists())
@@ -154,6 +158,66 @@ class Variants(unittest.TestCase):
         with self.assertRaisesRegex(BuildError, 'unknown ROM'):
             self.find('patched')
         self.assertFalse(roms.patched_dir(self.data).exists() and any(roms.patched_dir(self.data).iterdir()))
+
+    # No --variant: the best build the player's ROMs allow, so a plain dump is all a player needs.
+
+    def test_default_build_from_a_plain_dump(self):
+        (self.roms / 'clean.nds').write_bytes(self.clean)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rom = find_rom(data=self.data, directories=[self.roms], env={})
+        self.assertEqual(rom.sha1, self.clean_sha)
+        self.assertIn('Building the Clean build', out.getvalue())
+        self.assertIn('Patched: Patch sub/test.bps not found', out.getvalue())
+        self.assertFalse((self.workspace / 'work').exists())
+
+    def test_default_build_patches_when_the_patch_is_there(self):
+        (self.roms / 'clean.nds').write_bytes(self.clean)
+        self.put_patch()
+        self.assertEqual(self.find().sha1, self.patched_sha)
+
+    def test_default_build_prefers_a_patched_dump(self):
+        (self.roms / 'clean.nds').write_bytes(self.clean)
+        (self.roms / 'patched.nds').write_bytes(self.patched)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(find_rom(data=self.data, directories=[self.roms], env={}).sha1, self.patched_sha)
+        self.assertEqual(out.getvalue(), '')
+
+    def test_default_build_with_an_explicit_plain_dump(self):
+        (self.roms / 'clean.nds').write_bytes(self.clean)
+        self.assertEqual(self.find(explicit=str(self.roms / 'clean.nds')).sha1, self.clean_sha)
+
+    def test_default_build_falls_back_past_a_broken_patch(self):
+        (self.roms / 'clean.nds').write_bytes(self.clean)
+        self.put_patch(source=self.other)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(find_rom(data=self.data, directories=[self.roms], env={}).sha1, self.clean_sha)
+        self.assertIn('does not apply', out.getvalue())
+
+    def test_default_build_without_any_rom(self):
+        with self.assertRaisesRegex(BuildError, 'No supported ROM found'):
+            self.find()
+
+    def test_requested_variant_never_falls_back(self):
+        (self.roms / 'clean.nds').write_bytes(self.clean)
+        with self.assertRaisesRegex(BuildError, 'not found'):
+            self.find('patched')
+        p = self.data['cli']['prefix'].upper()
+        with self.assertRaisesRegex(BuildError, 'not found'), contextlib.redirect_stdout(io.StringIO()):
+            find_rom(data=self.data, directories=[self.roms], env={f'{p}_VARIANT': 'patched'})
+
+    def test_default_apk_and_folder(self):
+        args = type('A', (), {'variant': None, 'game_dir': None})()
+        p = self.data['cli']['prefix'].upper()
+        with patch.dict('os.environ', {}, clear=False):
+            os.environ.pop(f'{p}_VARIANT', None)
+            self.assertEqual(core.apk_name(args), f"{self.data['cli']['stem']}-latest.apk")
+            self.assertEqual(core.game_dir(args), self.workspace / load_game(SCRIPTS / 'game.json')['variants'][0]['gameFolder'])
+        args.variant = load_game(SCRIPTS / 'game.json')['variants'][-1]['id'] or None
+        if args.variant:
+            self.assertEqual(core.apk_name(args), load_game(SCRIPTS / 'game.json')['variants'][-1]['apk'])
 
     def test_invalid_variants_rejected(self):
         bad = [

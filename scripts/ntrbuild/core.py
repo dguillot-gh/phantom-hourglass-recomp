@@ -128,6 +128,14 @@ def variant(args=None):
     return select_variant(game(), getattr(args, 'variant', None))
 
 
+def apk_name(args=None):
+    # A build chosen with --variant has its own APK name; the default build (the best one the player's ROMs allow)
+    # is <stem>-latest.apk.
+    if getattr(args, 'variant', None) or os.environ.get(env_name('VARIANT')):
+        return variant(args)['apk']
+    return f'{stem()}-latest.apk'
+
+
 def game_dir(args):
     return Path(getattr(args, 'game_dir', None) or os.environ.get(env_name('GAME_DIR')) or
                 WORKSPACE / variant(args)['gameFolder']).expanduser().resolve()

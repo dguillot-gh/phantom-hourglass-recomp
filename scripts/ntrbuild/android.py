@@ -19,7 +19,7 @@ from .core import (
     stem,
     tool,
     tools_cache,
-    variant,
+    apk_name,
 )
 from .roms import find_rom, load_game
 
@@ -158,7 +158,7 @@ def build_android(args, runner):
     apk = android / 'app/build/outputs/apk/debug/app-debug.apk'
     output = Path(args.apk_dir).expanduser().resolve() if args.apk_dir else WORKSPACE / 'apks'
     # The shell APK is the same for every variant; a private game APK is named by its variant (game.json "apk").
-    name = f'{stem()}-shell' if args.shell else variant(args)['apk'].removesuffix('-latest.apk')
+    name = f'{stem()}-shell' if args.shell else apk_name(args).removesuffix('-latest.apk')
     def collect():
         if not apk.is_file():
             raise BuildError(f'Gradle completed without {apk}')
@@ -196,7 +196,7 @@ def install_android(args, runner):
         adb = tool('adb', runner)
     rom = None if args.no_game else find_rom(args.rom, args.region, variant=getattr(args, 'variant', None),
                                              env=runner.env, dry_run=runner.dry_run)
-    apk = Path(args.apk).expanduser().resolve() if args.apk else WORKSPACE / 'apks' / variant(args)['apk']
+    apk = Path(args.apk).expanduser().resolve() if args.apk else WORKSPACE / 'apks' / apk_name(args)
     if not apk.is_file() and not runner.dry_run:
         raise BuildError(f'APK missing: {apk}')
     save = None

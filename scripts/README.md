@@ -47,8 +47,14 @@ Europe Revision 1 dumps are recompiled with their own config (`frontend/config/b
 
 ## Variants: D-pad + QoL, D-pad, clean, Europe
 
-Spirit Tracks has four builds, `--variant qol|dpad|clean|eur` (or `ST_VARIANT`; default `qol`). Each takes only its
-own ROMs (`variants[].roms` in `scripts/game.json`) and has its own game folder and APK name:
+Bring any supported dump: with no `--variant`, the CLI builds the best version your files allow, trying the builds
+below in order (D-pad + QoL when a QoL dump or the patch is there, ..., your clean USA or European dump as it is)
+and saying which it built and why not the others. That default build goes to `games/SpiritTracks` and
+`SpiritTracks-latest.apk`. The D-pad controls, the analog stick and the train's boost are in every build.
+
+To pick one, `--variant qol|dpad|clean|eur` (or `ST_VARIANT`): it takes only its own ROMs (`variants[].roms` in
+`scripts/game.json`), never falls back to another, and has its own game folder and APK name, so several can sit
+side by side:
 
 | Variant | ROM | Game folder | APK |
 |---|---|---|---|

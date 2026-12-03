@@ -17,7 +17,7 @@ def variant_option(p):
     ids = [v['id'] for v in game()['variants'] if v['id']]
     if ids:
         p.add_argument('--variant', choices=ids,
-                       help=f'which build: {", ".join(ids)} (or {env_name("VARIANT")}; default {ids[0]})')
+                       help=f'which build: {", ".join(ids)} (or {env_name("VARIANT")}; default: the best your ROMs allow)')
 
 
 def parser():

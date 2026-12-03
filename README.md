@@ -68,13 +68,13 @@ For anyone who wants to join.
 - Coming next: the train's gears on the triggers and a whistle button (the pointer works the lever and cord now),
   and A turning a message's page (the pointer's A does now)
 - Plays the USA 1.0 release, not 1.1 (see [Which versions work](#which-versions-work)). Your clean dump, the
-  D-pad patch or the D-pad + QoL patch: one build plays all three (built from the D-pad + QoL
-  ROM by default; the QoL changes come only with the QoL ROM)
+  D-pad patch or the D-pad + QoL patch: one build plays all three (built from whichever you have: the D-pad + QoL
+  build when the patch is there; the QoL changes come only with the QoL ROM)
 - 12 save-state slots with pictures, plus Continue from where you quit
 - Language: Auto (the system's), English, French or Spanish, the three the USA ROM carries, plus German and Italian
   with a European ROM; in the PC menu, the phone's settings, `settings.ini` or `--language` (applies at the next start
   from the title screen, not Continue) (from Phantom Hourglass Recomp, by chouette-cc)
-- **Europe (test):** a European dump (Revision 0 or 1) builds with `--variant eur`. Its addresses come from the
+- **Europe (test):** a European dump (Revision 0 or 1) builds as it is (`--variant eur` when you also have a USA one). Its addresses come from the
   zeldaret/st decomp, not yet tried on a real European ROM: reports welcome. The D-pad controls and the analog
   stick are mapped for it too (untested).
 - Touch, keyboard and gamepad; microphone and Spirit Flute blow buttons (no real microphone needed)
@@ -125,7 +125,7 @@ Ideas and features being considered next: [docs/WISHLIST.md](docs/WISHLIST.md).
   |---|---|---|---|
   | **USA 1.0** — *Legend of Zelda, The - Spirit Tracks (USA, Australia) (En,Fr,Es)* | `1f0921b5e99db9d92d24710f1b004e4f3c997b73` | **Yes** (the main target) | **Yes, native**, no patch needed (tested on a phone) |
   | USA 1.0 with d0k3's D-pad patch v0.9c | `6a63d88702c34da626e273dfca4931d52ac4551b` | Yes | Yes (the patch's own code) |
-  | USA 1.0 with d0k3's D-pad + QoL patch v0.9c | `6896c1db2b3a725cb991f711a875fc2228b7620e` | Yes (the default build) | Yes, plus the patch's QoL changes |
+  | USA 1.0 with d0k3's D-pad + QoL patch v0.9c | `6896c1db2b3a725cb991f711a875fc2228b7620e` | Yes (built by default when this dump or the patch is there) | Yes, plus the patch's QoL changes |
   | **USA 1.1** — *Legend of Zelda, The - Spirit Tracks (USA) (En,Fr,Es) (Rev 1)* | `9953bce6ce32c35d084300c32b555b40aa013047` | **No, not supported** | — |
   | Europe Rev 0 — *Legend of Zelda, The - Spirit Tracks (Europe) (En,Fr,De,Es,It)* | `9e99cc803a14ce038eb908db585431f8254f09ee` | Test (`--variant eur`), untried | Mapped, untested |
   | Europe Rev 0 (PT-BR) — *Legend of Zelda, The - Spirit Tracks (Europe) (PT-BR)* | `25754d08acf6d38b1faf79d2817a798e740dacd1` | Yes (`--variant eur`) | Mapped |
@@ -136,13 +136,13 @@ Ideas and features being considered next: [docs/WISHLIST.md](docs/WISHLIST.md).
   - To see your dump's SHA-1 on Windows: `Get-FileHash -Algorithm SHA1 your-dump.nds` in PowerShell.
   - Dump your own cartridge (for example with a DS homebrew dumper such as GodMode9i). No-Intro's names above are what
     a dump usually gets called; the box doesn't say which revision a cartridge is, so check the SHA-1.
-  - Europe builds with `--variant eur` (every build command takes it). Its addresses come
+  - A European dump builds as it is, with no option (`--variant eur` picks it when you have a USA one too). Its addresses come
     from the zeldaret/st decomp and haven't been tried on a real European ROM yet: reports welcome. An APK plays the
     revision it was built from.
 
 - Optional: d0k3's *DPAD & QoL Hack v0.9c* (the folder `loz_st_dpad_qol-v0.9c` with its BPS files), for its QoL
   changes (L / R blow the Spirit Flute and speed up the train, and more). It applies to USA 1.0 only. The D-pad
-  controls and the analog stick no longer need it: a build from your clean dump (`--variant clean`) has them.
+  controls and the analog stick no longer need it: a build from your clean dump has them, and the build uses the patch by itself when it finds it.
 
 - Windows 10/11 64-bit, about 10 GB of disk, and an OpenGL 3.3 GPU for the GPU renderers.
 - For Android: an Android 8+ arm64 phone (OpenGL ES 3.2 for the GPU renderers) and a USB cable.
@@ -214,7 +214,8 @@ waiting. Step by step (Windows; on Linux, the same commands with `python3`):
 2. **Make a folder for everything**, for example `C:\Games\st-workspace`, and inside it a folder named `roms`. Put
    your Spirit Tracks dump (USA 1.0) in `roms` (any file name).
 3. **Optional, for the QoL patch's extras:** put d0k3's patch folder `loz_st_dpad_qol-v0.9c` in `roms\patches\`.
-   Without it, build with `--variant clean`: the D-pad controls and the analog stick work all the same.
+   Without it, nothing changes in the steps below: the build uses your dump as it is, and the D-pad controls, the
+   analog stick and the train's boost work all the same.
 4. **Download the project** into that folder. In PowerShell, paste these two lines (change the path if you used another
    folder):
    ```powershell
@@ -237,14 +238,13 @@ waiting. Step by step (Windows; on Linux, the same commands with `python3`):
    py -3.12 scripts\build.py build --tests
    py -3.12 scripts\build.py package
    ```
-   Without the patch, add `--variant clean` to `build` and `package`. Then open
-   `C:\Games\st-workspace\games\SpiritTracks\` (`SpiritTracks-Clean\` without the patch) and double-click
+   Then open `C:\Games\st-workspace\games\SpiritTracks\` and double-click
    `SpiritTracks.exe` (`PLAY.cmd` does the same). That folder is the whole game: move it anywhere you like.
 6. **For an Android phone:**
    - Turn on USB debugging once: Settings → About phone → tap **Build number** seven times; then Settings → System →
      Developer options → **USB debugging** on.
    - Plug the phone into the PC with a USB cable and tap **Allow** on the phone when it asks.
-   - In the same PowerShell window (add `--variant clean` to each if you built without the patch):
+   - In the same PowerShell window:
      ```powershell
      py -3.12 scripts\build.py android setup --install
      py -3.12 scripts\build.py android build
@@ -277,9 +277,10 @@ python3 st-recomp/scripts/build.py package
 python3 st-recomp/scripts/build.py play
 ```
 
-This patches your dump (when the patch is there), builds the game and makes a `games/SpiritTracks/` folder. For the
+This builds the best version your files allow (patching your dump when the patch is there; your dump as it is
+otherwise), and makes a `games/SpiritTracks/` folder. For the
 phone: `android build`, then `android install` over USB with your ROM. Every command takes `--dry-run` and
-`--variant qol|dpad|clean|eur`. The complete guide (setup, packaging, ROM selection, Android, tests):
+`--variant qol|dpad|clean|eur` (to pick one build, in its own folder). The complete guide (setup, packaging, ROM selection, Android, tests):
 [scripts/README.md](scripts/README.md).
 
 ## Controls
