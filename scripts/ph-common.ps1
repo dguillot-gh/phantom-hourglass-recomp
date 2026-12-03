@@ -70,6 +70,7 @@ function Run-Optional([string] $what, [scriptblock] $cmd) {
 # ---- the ROM: USA or Europe (clean or patched) -----------------------------------------------------------------------
 $KnownRoms = @{
     '4c8f52dd719918bbcd46e73a8bae8628139c1b85' = 'USA (clean)'
+    '106ea240a9247d36dda67336439667898abbb98e' = 'USA (PT-BR)'
     '7e0d26d143992f1eee182b24f1abb9e7f038eacf' = 'USA (D-pad patch)'
     '2e61c66d449c64e4d79a4b8694712803f45878c1' = 'USA (D-pad patch PT-BR)'
     '8915d99da2dd99bd2c05bc7a79fd2660a5e8ce5e' = 'USA (Button controls patch)'
@@ -78,6 +79,7 @@ $KnownRoms = @{
 }
 $KnownRomCodes = @{
     '4c8f52dd719918bbcd46e73a8bae8628139c1b85' = 'azee'
+    '106ea240a9247d36dda67336439667898abbb98e' = 'azee'
     '7e0d26d143992f1eee182b24f1abb9e7f038eacf' = 'azee'
     '2e61c66d449c64e4d79a4b8694712803f45878c1' = 'azee'
     '8915d99da2dd99bd2c05bc7a79fd2660a5e8ce5e' = 'azee'
@@ -112,7 +114,7 @@ function Find-Rom([string] $RomPath = '', [string] $Region = '') {
             default { Fail "unknown -Region '$Region' (expected usa or eur)" }
         }
     }
-    $priority = @{ 'USA (clean)' = 4; 'Europe (clean)' = 3; 'USA (D-pad patch)' = 2; 'USA (D-pad patch PT-BR)' = 2; 'USA (Button controls patch)' = 2; 'Europe (D-pad patch)' = 1 }
+    $priority = @{ 'USA (clean)' = 4; 'USA (PT-BR)' = 4; 'Europe (clean)' = 3; 'USA (D-pad patch)' = 2; 'USA (D-pad patch PT-BR)' = 2; 'USA (Button controls patch)' = 2; 'Europe (D-pad patch)' = 1 }
     $found = ''
     $foundScore = -1
     $others = @()

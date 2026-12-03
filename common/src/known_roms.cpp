@@ -32,6 +32,8 @@ std::string crc32_hex(uint32_t crc) {
 static const KnownRom kKnownRoms[] = {
     {"4c8f52dd719918bbcd46e73a8bae8628139c1b85", "", "AZEE", "USA",
      "The Legend of Zelda - Phantom Hourglass (USA) (En,Fr,Es)", true},
+    {"106ea240a9247d36dda67336439667898abbb98e", "ffcbc12c", "AZEE", "USA (PT-BR)",
+     "The Legend of Zelda - Phantom Hourglass (USA) (PT-BR)", true},
     {"7e0d26d143992f1eee182b24f1abb9e7f038eacf", "404e6312", "AZEE", "USA (D-pad patch)",
      "The Legend of Zelda - Phantom Hourglass (USA) (D-pad patch)", true},
     {"2e61c66d449c64e4d79a4b8694712803f45878c1", "b47fcfc9", "AZEE", "USA (D-pad patch PT-BR)",

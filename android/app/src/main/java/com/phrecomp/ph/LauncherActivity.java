@@ -42,6 +42,7 @@ public final class LauncherActivity extends Activity {
     // The dumps the game can be recompiled for (SHA-1): USA and Europe, clean or patched.
     private static final String[] KNOWN = {
             "4c8f52dd719918bbcd46e73a8bae8628139c1b85",
+            "106ea240a9247d36dda67336439667898abbb98e",
             "7e0d26d143992f1eee182b24f1abb9e7f038eacf",
             "2e61c66d449c64e4d79a4b8694712803f45878c1",
             "8915d99da2dd99bd2c05bc7a79fd2660a5e8ce5e",

@@ -38,6 +38,7 @@ FORBIDDEN_MAGICS = [
 # SHA-1 of known game dumps (verification facts, not data).
 KNOWN_ROM_SHA1 = {
     "4c8f52dd719918bbcd46e73a8bae8628139c1b85",  # Phantom Hourglass (USA)
+    "106ea240a9247d36dda67336439667898abbb98e",  # Phantom Hourglass (USA) (PT-BR)
     "7e0d26d143992f1eee182b24f1abb9e7f038eacf",  # Phantom Hourglass (USA), D-pad patch
     "2e61c66d449c64e4d79a4b8694712803f45878c1",  # Phantom Hourglass (USA), D-pad patch (PT-BR)
     "8915d99da2dd99bd2c05bc7a79fd2660a5e8ce5e",  # Phantom Hourglass (USA), Button controls patch
