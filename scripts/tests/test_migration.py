@@ -13,14 +13,18 @@ class MigrationTests(unittest.TestCase):
         self.assertEqual(paths, [])
 
     def test_no_obsolete_entry_point_references(self):
-        paths = [ROOT / name for name in ('README.md', 'PH-PORT.md', 'NOTICE.md', 'flake.nix')]
+        # The files that tell people (or other tools) how to build: whichever of them this repository has.
+        paths = [ROOT / name for name in ('README.md', 'NOTICE.md', 'TESTING.md', 'flake.nix')]
+        paths += list(ROOT.glob('*-PORT.md'))
         paths += list(ROOT.joinpath('docs').glob('*.md'))
         paths += list(ROOT.joinpath('scripts').glob('*.md'))
         paths += list(ROOT.joinpath('.github/workflows').glob('*.yml'))
         paths += [ROOT / name for name in ('android/.gitignore', 'android/build.gradle',
                   'android/app/build.gradle', 'frontend/src/game_module.cpp', 'frontend/src/main.cpp',
-                  'tools/ondevice/fetch_termux_clang.py',
-                  'android/app/src/main/java/com/phrecomp/ph/GameOptimizer.java')]
+                  'tools/ondevice/fetch_termux_clang.py')]
+        paths += list(ROOT.joinpath('android/app/src/main/java').glob('**/GameOptimizer.java'))
+        paths = [path for path in paths if path.is_file()]
+        self.assertIn(ROOT / 'README.md', paths)
         obsolete = re.compile(r'[\w-]+\.(?:ps1|sh)\b', re.IGNORECASE)
         for path in paths:
             with self.subTest(path=str(path.relative_to(ROOT))):

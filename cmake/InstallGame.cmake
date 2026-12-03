@@ -18,12 +18,12 @@ if(NOT ANDROID AND TARGET PhantomHourglass)
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${PH_ROM}")
     add_custom_command(TARGET ph_game POST_BUILD
       COMMAND "${CMAKE_COMMAND}" "-DPH_MODULE=$<TARGET_FILE:ph_game>"
-              "-DPH_ROM_SHA1=${PH_ARTIFACT_SHA1}" "-DPH_ROM_CODE=${PH_CONFIG_CODE}"
+              "-DPH_ROM_SHA1=${PH_ARTIFACT_SHA1}" "-DPH_ROM_CODE=${PH_ROM_CODE}"
               -P "${CMAKE_CURRENT_LIST_DIR}/WriteArtifactStamp.cmake"
       VERBATIM)
     set_property(TARGET ph_game APPEND PROPERTY LINK_DEPENDS "${PH_ROM}"
                  "${CMAKE_CURRENT_LIST_DIR}/WriteArtifactStamp.cmake")
   endif()
   file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/ph-artifacts-$<CONFIG>.json" CONTENT
-"{\n  \"executable\": \"$<TARGET_FILE:PhantomHourglass>\",\n  \"module\": \"${PH_ARTIFACT_MODULE}\",\n  \"romSha1\": \"${PH_ARTIFACT_SHA1}\",\n  \"romCode\": \"${PH_CONFIG_CODE}\"\n}\n")
+"{\n  \"executable\": \"$<TARGET_FILE:PhantomHourglass>\",\n  \"module\": \"${PH_ARTIFACT_MODULE}\",\n  \"romSha1\": \"${PH_ARTIFACT_SHA1}\",\n  \"romCode\": \"${PH_ROM_CODE}\"\n}\n")
 endif()

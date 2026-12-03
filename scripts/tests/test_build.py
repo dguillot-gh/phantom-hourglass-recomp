@@ -15,13 +15,21 @@ from ntrbuild.core import REPO, BuildError, Runner, copy_once, safe_destination
 from ntrbuild.desktop import package, validate_local_rom
 from ntrbuild.roms import find_rom, inspect_rom, load_game, normalize_region
 
+# The game this checkout builds: every name in these tests comes from its scripts/game.json.
+GAME = load_game()
+P, U = GAME['cli']['prefix'], GAME['cli']['prefix'].upper()
+USA, EUR = GAME['regions']['usa']['gameCode'], GAME['regions']['eur']['gameCode']
+STEM = GAME['cli']['stem']
+
 
 class BuildTests(unittest.TestCase):
     def setUp(self):
-        self.temp=tempfile.TemporaryDirectory(prefix='ph build tests ')
+        self.temp=tempfile.TemporaryDirectory(prefix='ntrbuild tests ')
         self.addCleanup(self.temp.cleanup)
         self.root=Path(self.temp.name).resolve()
         self.data=load_game()
+        # One variant that takes every ROM of the table: these tests are about ROM selection, not variants.
+        self.data['variants']=[{'id':'','label':'','gameFolder':'games/Test','apk':'Test-latest.apk'}]
 
     def rom(self,name,region='usa',priority=1):
         path=self.root/name
@@ -33,12 +41,12 @@ class BuildTests(unittest.TestCase):
         return path
 
     def test_repository_metadata(self):
-        self.assertEqual(len(self.data['roms']),6)
+        self.assertTrue(self.data['roms'])
         self.assertEqual(set(self.data['roms']),set(self.data['romMetadata']))
         self.assertTrue(all(isinstance(label,str) for label in self.data['roms'].values()))
 
     def test_aliases(self):
-        for alias in ['EUR','eu','Europe','azep']:
+        for alias in ['EUR','eu','Europe',EUR.lower()]:
             self.assertEqual(normalize_region(alias,self.data),'eur')
         with self.assertRaises(BuildError):normalize_region('invalid',self.data)
 
@@ -78,7 +86,7 @@ class BuildTests(unittest.TestCase):
 
     def test_bad_header(self):
         path=self.rom('bad.nds');digest=hashlib.sha1(path.read_bytes()).hexdigest()
-        self.data['romMetadata'][digest]['gameCode']='AZEP'
+        self.data['romMetadata'][digest]['gameCode']=EUR
         with self.assertRaisesRegex(BuildError,'header'):inspect_rom(path,self.data)
 
     def test_existing_save_is_unchanged(self):
@@ -107,7 +115,7 @@ class BuildTests(unittest.TestCase):
             self.assertNotIn('shell',execute.call_args.kwargs)
 
     def test_secret_redaction(self):
-        runner=Runner(env={'PH_KEY_PASSWORD':'test-secret'})
+        runner=Runner(env={f'{U}_KEY_PASSWORD':'test-secret'})
         self.assertNotIn('test-secret',runner.redact('password=test-secret'))
 
     def test_single_device(self):
@@ -127,7 +135,7 @@ class BuildTests(unittest.TestCase):
 
     def test_public_package_rejects_game_module(self):
         directory=self.root/'build';directory.mkdir()
-        (directory/'ph-artifacts-Release.json').write_text(json.dumps({'executable':'program','module':'game','romSha1':'derived','romCode':'azee'}))
+        (directory/f'{P}-artifacts-Release.json').write_text(json.dumps({'executable':'program','module':'game','romSha1':'derived','romCode':USA.lower()}))
         args=parser().parse_args(['package','--public','--build-dir',str(directory),'--game-dir',str(self.root/'public'),'--dry-run'])
         with self.assertRaises(BuildError):package(args,Runner(True))
 

@@ -2,7 +2,7 @@
 set(module [==[@PH_ARTIFACT_MODULE@]==])
 set(rom [==[@PH_ROM@]==])
 set(expected_sha1 "@PH_ARTIFACT_SHA1@")
-set(expected_code "@PH_CONFIG_CODE@")
+set(expected_code "@PH_ROM_CODE@")
 if(NOT EXISTS "${module}" OR NOT EXISTS "${module}.ph-build.json" OR NOT EXISTS "${rom}")
   message(FATAL_ERROR "Unverified game module: build LocalGame before installing")
 endif()

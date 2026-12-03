@@ -11,7 +11,8 @@ def ci_build(args, runner):
     if shutil.disk_usage(WORKSPACE).free < 8 * 1024**3:
         raise BuildError('Private Android builds require at least 8 GiB free disk space.')
     if not args.rom and args.rom_source:
-        args.rom = str(find_rom(region=args.region, directories=[args.rom_source], env=runner.env).path)
+        args.rom = str(find_rom(region=args.region, variant=getattr(args, 'variant', None), directories=[args.rom_source],
+                                env=runner.env, dry_run=runner.dry_run).path)
     args.runtime_only, args.generate_only, args.tests, args.gles = False, True, False, False
     build(args, runner)
     args.shell = False

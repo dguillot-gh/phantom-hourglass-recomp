@@ -53,3 +53,16 @@ function(ph_validate_rom rom out_code out_sha1)
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${rom}")
   endif()
 endfunction()
+
+# The recompiler's config folder (frontend/config/<code>) for a validated ROM: game.json's "config" for that dump
+# (Europe Rev 1: bkip1), else the ROM's game code.
+function(ph_rom_config sha1 rom_code out_config)
+  set(config "${rom_code}")
+  if(sha1)
+    string(JSON value ERROR_VARIABLE missing GET "${PH_GAME_METADATA}" romMetadata "${sha1}" config)
+    if(NOT missing)
+      set(config "${value}")
+    endif()
+  endif()
+  set(${out_config} "${config}" PARENT_SCOPE)
+endfunction()

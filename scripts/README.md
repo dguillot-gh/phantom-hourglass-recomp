@@ -44,6 +44,11 @@ An explicit `--rom` or `PH_ROM` never silently falls back; a conflicting `--regi
 Automatic search checks direct `.nds` children only, sorts by priority then path, and never scans recursively.
 `PH_ROMS_DIR` is an OS-path-separator-separated list overriding search directories; `PH_REGION` selects a region.
 
+`variants` lists the builds a game offers (game folder and APK name, optionally the ROMs that are that build and a
+BPS patch that makes one from the player's dump). Phantom Hourglass has one, so it has no `--variant` option;
+Spirit Tracks uses the same code for its D-pad + QoL, D-pad, clean and Europe builds. A `romMetadata` entry may
+name a `config` folder (`frontend/config/<config>`) when it is not the game code.
+
 ## Packaging and saves
 
 ```text

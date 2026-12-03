@@ -1,4 +1,4 @@
-# macOS/Ninja generated-module baseline. Requires ph_generate completed first.
+# macOS/Ninja generated-module baseline. Requires <prefix>_generate completed first (prefix: scripts/game.json).
 # Outputs contain ROM-derived objects/modules: keep under ignored build/, never upload.
 import argparse
 import concurrent.futures as cf
@@ -13,7 +13,9 @@ import time
 from pathlib import Path
 
 repo = Path(__file__).resolve().parent.parent
-parser = argparse.ArgumentParser(description='macOS fresh-object ph_game baseline; NOT a full first build')
+P = json.loads((repo / 'scripts/game.json').read_text(encoding='utf-8'))['cli']['prefix']
+GAME = f'{P}_game'
+parser = argparse.ArgumentParser(description=f'macOS fresh-object {GAME} baseline; NOT a full first build')
 parser.add_argument('--build-dir', type=Path, required=True)
 parser.add_argument('--output', type=Path, required=True)
 parser.add_argument('--jobs', type=int, default=4)
@@ -27,11 +29,11 @@ out.mkdir(parents=True, exist_ok=False)
 env = dict(os.environ, CCACHE_DISABLE='1', SCCACHE_DISABLE='1')
 def run(cmd, **kw):
     return subprocess.run(cmd, check=True, env=env, **kw)
-commands = run(['ninja', '-C', str(build), '-t', 'commands', 'ph_game'], capture_output=True, text=True).stdout.splitlines()
+commands = run(['ninja', '-C', str(build), '-t', 'commands', GAME], capture_output=True, text=True).stdout.splitlines()
 compiles = []
 objects = {}
 for line in commands:
-    if 'ph_game.dir' not in line or ' -c ' not in line:
+    if f'{GAME}.dir' not in line or ' -c ' not in line:
         continue
     args = shlex.split(line)
     old = args[args.index('-o') + 1]
@@ -42,9 +44,9 @@ for line in commands:
     assert args[0] == '/usr/bin/cc', args[0]
     compiles.append(args)
 assert len(compiles) == 65, len(compiles)
-link_line = next(x for x in commands if ' -bundle ' in x and 'ph_game.dir' in x)
+link_line = next(x for x in commands if ' -bundle ' in x and f'{GAME}.dir' in x)
 link = shlex.split(link_line.split(' && ')[1])
-link[link.index('-o')+1] = str(out / 'libph_game.dylib')
+link[link.index('-o')+1] = str(out / f'lib{GAME}.dylib')
 link = [objects.get(arg,arg) for arg in link]
 started = time.monotonic()
 def compile_one(item):
@@ -74,7 +76,7 @@ metadata = {
  'compile_seconds':compile_seconds,'link_seconds':link_seconds,'compile_and_link_seconds':time.monotonic()-started,
  'largest_single_compile_maxrss_bytes':max_rss,
  'memory_limitation':'maximum of individual time -l values, NOT summed concurrent process RSS or physical memory',
- 'runs':1,'rom_region':'see locally configured PH_ROM',
+ 'runs':1,'rom_region':f'see locally configured {P.upper()}_ROM',
  'limitations':['Existing OS filesystem cache; no downloads, configuration, code generation, runtime or dependency compilation.',
  'Single-run baseline; no Unity comparison or speedup claim; Host does not validate lower-memory systems.']}
 (out/'result.json').write_text(json.dumps(metadata,indent=2)+'\n')

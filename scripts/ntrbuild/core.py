@@ -122,9 +122,23 @@ def build_dir(args, *, dry_run=False):
                          'configure with scripts/build.py build first, or specify --build-dir.') from exc
 
 
+def variant(args=None):
+    # The variant chosen with --variant (or PREFIX_VARIANT), else the game's first.
+    from .roms import select_variant
+    return select_variant(game(), getattr(args, 'variant', None))
+
+
+def apk_name(args=None):
+    # A build chosen with --variant has its own APK name; the default build (the best one the player's ROMs allow)
+    # is <stem>-latest.apk.
+    if getattr(args, 'variant', None) or os.environ.get(env_name('VARIANT')):
+        return variant(args)['apk']
+    return f'{stem()}-latest.apk'
+
+
 def game_dir(args):
     return Path(getattr(args, 'game_dir', None) or os.environ.get(env_name('GAME_DIR')) or
-                WORKSPACE / 'games' / stem()).expanduser().resolve()
+                WORKSPACE / variant(args)['gameFolder']).expanduser().resolve()
 
 
 def tools_cache(env):

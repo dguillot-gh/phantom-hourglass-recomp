@@ -12,6 +12,14 @@ def positive(value):
     return number
 
 
+def variant_option(p):
+    # --variant only for games that have named variants (Spirit Tracks: qol, dpad, clean, eur).
+    ids = [v['id'] for v in game()['variants'] if v['id']]
+    if ids:
+        p.add_argument('--variant', choices=ids,
+                       help=f'which build: {", ".join(ids)} (or {env_name("VARIANT")}; default: the best your ROMs allow)')
+
+
 def parser():
     top = argparse.ArgumentParser(description=f"{game()['name']}: CMake + Python 3.12+ build tools")
     top.add_argument('--dry-run', action='store_true', help='no external commands, downloads or writes')
@@ -21,6 +29,7 @@ def parser():
         if rom:
             p.add_argument('--rom', help=f'explicit ROM path (or {env_name("ROM")})')
             p.add_argument('--region', help=f'region/alias from game.json (or {env_name("REGION")})')
+            variant_option(p)
         if native:
             p.add_argument('--preset', help='OS-specific CMake preset (automatic by default)')
             p.add_argument('--build-dir', help='configured build directory (package/Android only)')
@@ -53,6 +62,7 @@ def parser():
     sub=p.add_subparsers(dest='android_command',required=True)
     p=sub.add_parser('setup');common(p);p.add_argument('--sdk');p.add_argument('--install',action='store_true')
     p=sub.add_parser('build');common(p,native=True);android_options(p);p.add_argument('--shell',action='store_true')
+    variant_option(p)
     p=sub.add_parser('install');common(p,rom=True,game=True)
     for name in ('sdk','serial','apk','package'):
         p.add_argument('--'+name)
