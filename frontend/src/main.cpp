@@ -19,7 +19,9 @@
 //                        [--fullscreen] [--unpaced] [--module M] [--read-only-save] [--renderer software|compute|opengl]
 //                        [--scale 2|4|6|8] [--continue] [--wide] [--wide21] [--wide1610] [--textures pixels|smooth|sharp|xbr]
 //                        [--fixes 0-3] [--hd-text] [--language auto|en|fr|de|it|es] [--setup] [--no-launcher]
-//                        [--interpolate] [--fps-probe] [--gx-probe] [--gx-check] [--gx-dump-at-frame N]
+//                        [--pad-mode auto|controller|touch] [--interpolate] [--fps-probe] [--gx-probe] [--gx-check] [--gx-dump-at-frame N]
+// --pad-mode: the Controls setting for this run (a scripted test starts from the defaults, Auto, which uses Button
+// actions' pointer only while a controller is connected; controller: the script's D-pad and A drive the pointer).
 // --interpolate: the 3D at 60 fps, blended between the game's 30 Hz scenes (runtime/src/gx_stream.cpp). The probes
 // (testing, docs/TESTING.md) log how often a new 3D scene comes, how well consecutive scenes match and how many were
 // interpolated or cut (--gx-probe), whether replaying a scene gives the real polygon list (--gx-check, which turns
@@ -1831,6 +1833,7 @@ int main(int argc, char** argv) {
     // ---- arguments ----
     fs::path rom_path, save_path, data_dir, script_path, module_path = st::default_module_path();
     uint64_t exit_after = 0;
+    int pad_mode_arg = -1;  // --pad-mode
     bool fullscreen_arg = false, unpaced = false, read_only_save = false, continue_arg = false, wide_arg = false, wide21_arg = false, wide1610_arg = false;
     bool fps_probe_arg = false, hd_text_arg = false, setup_arg = false, no_launcher_arg = false;
     int migrate_arg = 0;
@@ -1866,6 +1869,14 @@ int main(int argc, char** argv) {
         else if (a == "--gx-check") gx_check_arg = true;
         else if (a == "--gx-dump-at-frame" && has) gx_dump_arg = std::strtoull(argv[++i], nullptr, 10);
         else if (a == "--textures" && has) textures_arg = argv[++i];
+        else if (a == "--pad-mode" && has) {
+            const std::string m = argv[++i];
+            pad_mode_arg = m == "auto" ? 0 : m == "controller" ? 1 : m == "touch" ? 2 : -2;
+            if (pad_mode_arg == -2) {
+                std::fprintf(stderr, "--pad-mode takes auto, controller or touch, not %s\n", m.c_str());
+                return 2;
+            }
+        }
         else if (a == "--fixes" && has) fixes_arg = std::atoi(argv[++i]);
         else if (a == "--hd-text") hd_text_arg = true;
         else if (a == "--no-launcher") no_launcher_arg = true;
@@ -2000,6 +2011,7 @@ int main(int argc, char** argv) {
     if (testing) settings.language = kLangEn;  // scripted tests stay deterministic unless --language overrides it
     if (fullscreen_arg) settings.fullscreen = true;
     if (wide_arg) settings.wide = true;
+    if (pad_mode_arg >= 0) settings.pad_mode = pad_mode_arg;
     if (wide21_arg) settings.wide_mode = 2;
     if (wide1610_arg) settings.wide_mode = 3;
     if (textures_arg == "pixels") settings.textures = 0;
