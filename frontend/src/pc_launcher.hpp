@@ -15,7 +15,7 @@
 #include <string>
 #include <vector>
 
-namespace ph::launcher {
+namespace ntr::launcher {
 
 enum class Action { None, Play, Continue, ChangeRom, Rebuild, OpenFolder, ReportBug, Migrate, Quit, Changed };
 
@@ -105,4 +105,4 @@ private:
     uint64_t start_ = 0;
 };
 
-}  // namespace ph::launcher
+}  // namespace ntr::launcher

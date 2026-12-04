@@ -18,6 +18,22 @@ endif()
 # show the project's version.
 set(PH_VERSION "${PROJECT_VERSION}" CACHE STRING "Version the program shows (CI: the release tag)")
 set(PH_BUILD_LABEL "v${PH_VERSION} (${PH_GIT_COMMIT})")
+
+# The game's identity for the engine's frontend files (src/game_info.hpp.in -> generated/game_info.hpp), from
+# scripts/game.json: title, log tag, repository, and the app package (JNI names, module file names).
+string(JSON NTR_GAME_TITLE GET "${PH_GAME_METADATA}" name)
+string(JSON NTR_LOG_TAG GET "${PH_GAME_METADATA}" logTag)
+string(JSON NTR_REPORT_REPO GET "${PH_GAME_METADATA}" github)
+string(JSON ntr_package GET "${PH_GAME_METADATA}" package)
+string(REGEX REPLACE "^.*[.]" "" NTR_GAME_SHORT "${ntr_package}")      # com.phrecomp.ph -> ph
+string(REPLACE "." "_" ntr_jni "${ntr_package}")
+set(NTR_JNI_PREFIX "Java_${ntr_jni}_")
+string(SUBSTRING "${NTR_GAME_SHORT}" 0 1 ntr_first)
+string(SUBSTRING "${NTR_GAME_SHORT}" 1 -1 ntr_rest)
+string(TOUPPER "${ntr_first}" ntr_first)
+set(NTR_INPUT_CLASS "${ntr_first}${ntr_rest}Input")                      # PhInput (DualDisplay.java, the bridge)
+configure_file(src/game_info.hpp.in ${CMAKE_CURRENT_BINARY_DIR}/generated/game_info.hpp @ONLY)
+include_directories(${CMAKE_CURRENT_BINARY_DIR}/generated)
 if(EXISTS ${CMAKE_SOURCE_DIR}/.git)
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/.git)
 endif()
@@ -41,7 +57,7 @@ if(ANDROID)
     # The shell APK: no game inside. libphbuild = the recompiler + TinyCC (LGPL, kept in its own library), which build
     # files/game/libph_game.so on the phone from the player's ROM (android_build.cpp).
     set(TCC_DIR ${CMAKE_SOURCE_DIR}/third_party/tinycc)
-    add_library(phbuild SHARED src/android_build.cpp src/game_builder.cpp ${TCC_DIR}/libtcc.c)
+    add_library(phbuild SHARED src/android_build.cpp src/game_builder.cpp src/ph_game.cpp ${TCC_DIR}/libtcc.c)
     set_source_files_properties(${TCC_DIR}/libtcc.c PROPERTIES COMPILE_OPTIONS "-w" COMPILE_DEFINITIONS "ONE_SOURCE=1")
     target_include_directories(phbuild PRIVATE ${TCC_DIR}/config/android ${TCC_DIR})
     target_compile_options(phbuild PRIVATE -O2)
@@ -60,7 +76,7 @@ if(ANDROID)
   endif()
 
   # SDL's Android activity loads the program as libmain.so and calls its SDL_main.
-  add_library(main SHARED src/main.cpp src/game_module.cpp src/ph_hooks.cpp src/ph_stick.cpp src/ph_temple.cpp src/ph_text.cpp
+  add_library(main SHARED src/main.cpp src/game_module.cpp src/ph_game.cpp src/ph_hooks.cpp src/ph_stick.cpp src/ph_temple.cpp src/ph_text.cpp
               ${PH_HD_FONT_SRC} src/png.cpp src/android_bridge.cpp src/second_display.cpp src/gl_present.cpp src/gles_compat.cpp
               src/achievements.cpp src/log_file.cpp src/perf_log.cpp src/cpu_info.cpp src/button_map.cpp src/ph_actions.cpp src/ph_pad_hooks.cpp)
   target_include_directories(main PRIVATE src ${CMAKE_SOURCE_DIR}/third_party/stb)
@@ -129,10 +145,10 @@ else()
 endif()
 
 # ---- the program ----
-add_executable(PhantomHourglass src/main.cpp src/game_module.cpp src/ph_hooks.cpp src/ph_stick.cpp src/ph_temple.cpp src/ph_text.cpp
+add_executable(PhantomHourglass src/main.cpp src/game_module.cpp src/ph_game.cpp src/ph_hooks.cpp src/ph_stick.cpp src/ph_temple.cpp src/ph_text.cpp
                ${PH_HD_FONT_SRC} src/png.cpp src/gl_present.cpp src/menu.cpp src/achievements.cpp
                src/log_file.cpp src/perf_log.cpp src/bug_report.cpp src/cpu_info.cpp src/button_map.cpp src/ph_actions.cpp src/ph_pad_hooks.cpp)
-target_compile_definitions(PhantomHourglass PRIVATE "PH_BUILD_LABEL=\"${PH_BUILD_LABEL}\"")
+target_compile_definitions(PhantomHourglass PRIVATE "PH_BUILD_LABEL=\"${PH_BUILD_LABEL}\"" "NTR_BUILD_LABEL=\"${PH_BUILD_LABEL}\"")
 target_include_directories(PhantomHourglass PRIVATE src ${CMAKE_SOURCE_DIR}/third_party/stb)
 set_target_properties(PhantomHourglass PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 if(PH_ROM)

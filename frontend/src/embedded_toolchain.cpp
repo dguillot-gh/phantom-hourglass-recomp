@@ -5,7 +5,7 @@
 
 namespace fs = std::filesystem;
 
-namespace ph {
+namespace ntr {
 
 std::string unpack_toolchain(const std::string& dir) {
     std::error_code ec;
@@ -22,4 +22,4 @@ std::string unpack_toolchain(const std::string& dir) {
     return "";
 }
 
-}  // namespace ph
+}  // namespace ntr

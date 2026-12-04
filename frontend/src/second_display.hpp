@@ -7,7 +7,7 @@
 
 #include <SDL3/SDL.h>
 
-namespace ph::second {
+namespace ntr::second {
 
 #ifdef __ANDROID__
 // ---- the main thread / Java's UI thread ----
@@ -47,4 +47,4 @@ inline void end() {}
 inline void release() {}
 #endif
 
-}  // namespace ph::second
+}  // namespace ntr::second

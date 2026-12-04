@@ -6,9 +6,9 @@
 // and the DS colour format (GL_UNSIGNED_SHORT_1_5_5_5_REV, desktop only) converted on upload and read back.
 #pragma once
 
-namespace ph {
+namespace ntr {
 
 // False if the context lacks something the GPU renderer needs (the software renderer still works).
 bool install_gles_compat();
 
-}  // namespace ph
+}  // namespace ntr

@@ -8,7 +8,7 @@
 
 #include "stb_truetype.h"
 
-namespace ph::launcher {
+namespace ntr::launcher {
 namespace {
 
 constexpr float kBaseW = 960, kBaseH = 600;  // the smallest layout (it widens or heightens to the window's shape)
@@ -824,4 +824,4 @@ Action Window::run(View& v) {
     }
 }
 
-}  // namespace ph::launcher
+}  // namespace ntr::launcher

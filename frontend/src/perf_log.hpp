@@ -16,7 +16,7 @@
 #include <filesystem>
 #include <string>
 
-namespace ph::perf {
+namespace ntr::perf {
 
 // One frame's times, in milliseconds.
 struct Frame {
@@ -49,4 +49,4 @@ void frame(const Frame& f);
 // Writes perf.txt now (quitting, or before a bug report).
 void flush();
 
-}  // namespace ph::perf
+}  // namespace ntr::perf
