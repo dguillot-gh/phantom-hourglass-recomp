@@ -133,7 +133,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_phrecomp_ph_PhInput_nativeSetInterpol
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_phrecomp_ph_PhInput_nativeSetWide(JNIEnv*, jclass, jint mode) {
-    ntr::pad::wide_mode.store(std::clamp(int(mode), 0, 2));
+    ntr::pad::wide_mode.store(std::clamp(int(mode), 0, 3));
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_phrecomp_ph_PhInput_nativeSetStickMode(JNIEnv*, jclass, jboolean on) {
@@ -152,13 +152,13 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_phrecomp_ph_PhInput_nativeResumeD
 extern "C" JNIEXPORT jstring JNICALL Java_com_phrecomp_ph_PhInput_nativeAchievementsData(JNIEnv* env, jclass) {
     std::string out;
     if (ph::Achievements* ach = ph::live_achievements.load()) {
-        const ph::AchievementsSnapshot snap = ach->snapshot();
+        const ntr::AchievementsSnapshot snap = ach->snapshot();
         out.reserve(snap.items.size() * 120);
         out += std::to_string(snap.unlocked_count) + "\t" + std::to_string(snap.total_count) + "\t" +
                std::to_string(snap.unlocked_points) + "\t" + std::to_string(snap.total_points) + "\n";
         for (const auto& a : snap.items) {
             out += std::to_string(a.number) + "\t" + a.id + "\t" + a.title + "\t" + a.description + "\t" +
-                   std::to_string(a.points) + "\t" + ph::Achievements::category_name(a.category) + "\t" +
+                   std::to_string(a.points) + "\t" + a.category + "\t" +
                    (a.unlocked ? "1" : "0") + "\t" + std::to_string(a.progress_cur) + "\t" +
                    std::to_string(a.progress_max) + "\n";
         }

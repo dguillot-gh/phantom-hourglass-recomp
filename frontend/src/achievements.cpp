@@ -1020,7 +1020,7 @@ AchievementsSnapshot Achievements::snapshot() const {
         v.title = cat[i].title;
         v.description = cat[i].description;
         v.points = cat[i].points;
-        v.category = cat[i].category;
+        v.category = category_name(cat[i].category);
         v.unlocked = unlocked_[i];
         v.unlocked_at = unlocked_at_[i];
         v.progress_cur = unlocked_[i] && cat[i].progress_max > 0 ? cat[i].progress_max : progress_cur_[i];
