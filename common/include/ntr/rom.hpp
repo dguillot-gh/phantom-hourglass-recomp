@@ -148,7 +148,7 @@ struct KnownRom {
     uint8_t revision = 0;  // the header's ROM version (0x1E): releases with one game code but different code
 };
 
-std::span<const KnownRom> known_roms();
+std::span<const KnownRom> known_roms();  // the game's table: game/known_roms.cpp
 const KnownRom* find_known_rom(const Sha1Digest& digest);
 // By SHA-1, else (for the entries without one) by CRC-32 and size.
 const KnownRom* find_known_rom(std::span<const uint8_t> rom);

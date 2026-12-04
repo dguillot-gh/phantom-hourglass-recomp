@@ -40,7 +40,7 @@ import java.util.Locale;
  */
 public final class LauncherActivity extends Activity {
     private static final int PICK_ROM = 1, PICK_SAVE = 2, EXPORT_SAVE = 3, PICK_MODULE = 4, PICK_OLD_ROM = 5;
-    // The dumps that share one recompiled game (common/src/known_roms.cpp). USA: the clean dump and the D-pad and
+    // The dumps that share one recompiled game (game/known_roms.cpp). USA: the clean dump and the D-pad and
     // D-pad + QoL patches made from it. Europe: Revision 0, or Revision 1 (several dumps); the two revisions differ in
     // code, so each is its own build. The app takes the group of the ROM it was built from (BuildConfig.ROM_SHA1).
     private static final String[] USA = {
