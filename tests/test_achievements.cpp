@@ -22,10 +22,10 @@
     } while (0)
 
 // Minimal GlPresenter stubs so achievements.cpp links headlessly without SDL/GL.
-namespace ph {
+namespace ntr {
 void GlPresenter::fill(const Rect&, uint32_t) {}
 float GlPresenter::text(float, float, float, const std::string&, uint32_t) { return 0.0f; }
-}  // namespace ph
+}  // namespace ntr
 
 namespace {
 

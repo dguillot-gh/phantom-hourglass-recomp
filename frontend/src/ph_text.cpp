@@ -246,6 +246,12 @@ void hd_text_draw_list(int layer, std::vector<HdGlyph>& out) {
 
 }  // namespace ph
 
+// Phantom Hourglass's HD text for the engine's presenter (hd_text.hpp).
+namespace ntr::game {
+void hd_text_draw_list(int layer, std::vector<HdGlyph>& out) { ph::hd_text_draw_list(layer, out); }
+const stbtt_fontinfo* hd_font_info() { return ph::hd_font_info(); }
+}  // namespace ntr::game
+
 // Main 0x0203DCB8 (before): UnkStruct_0203dae0::Init(this, engine_raw, priority, clear_color, hSpace).
 // Tracks every OBJ text canvas (NPC dialogue boxes, signs, prompts) while leaving BG canvases untouched.
 extern "C" void ph_text_obj_init(NtrCpu* c) {
@@ -415,7 +421,7 @@ extern "C" void ph_text_oam_flush(NtrCpu* c) {
     if (obj_on && !pending.empty() && !(bright_mode != 0 && bright_factor >= 16)) {
         visible.reserve(pending.size());
         for (const ph::PendingEntry& e : pending) {
-            ph::HdGlyph g = e.glyph;
+            ntr::HdGlyph g = e.glyph;
             const uint32_t addr = pal_ram + uint32_t(e.pal_idx) * 32u + uint32_t(e.solid_color_idx) * 2u;
             const uint16_t c15 = ntr_rd16(c, addr);
             g.argb = ph::rgb555_to_argb(c15, bright_mode, bright_factor);

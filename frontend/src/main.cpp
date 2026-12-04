@@ -105,7 +105,7 @@ std::string win_exe_path() {
 #endif
 
 namespace fs = std::filesystem;
-using ph::Layout;
+using ntr::Layout;
 
 namespace {
 
@@ -443,8 +443,8 @@ struct Shared {
     std::atomic<int> pad_mode{0};  // the Controls setting: 0 Auto, 1 Controller (always the pointer), 2 Touch (never)  // a controller is connected (the pointer is drawn only then, or once used)
     // Widescreen as drawn: the extra pixels each side of the wide screen (0: none), and its layer (0 top, 1 bottom).
     std::atomic<int> wide_extra{0}, wide_layer{1};
-    std::mutex hud_mutex;  // the HUD clusters moved to the edges in the frame shown (ph::to_ds)
-    std::array<ph::HudMove, 32> hud{};
+    std::mutex hud_mutex;  // the HUD clusters moved to the edges in the frame shown (ntr::to_ds)
+    std::array<ntr::HudMove, 32> hud{};
     int hud_count = 0;
     std::atomic<bool> quit{false};
     std::atomic<bool> paused{false};  // the app is in the background (Android): the game waits
@@ -543,7 +543,7 @@ public:
     // background (not in scripted test runs).
     void set_resume(bool continue_at_start, bool resume) { continue_ = continue_at_start, resume_ = resume; }
     void set_start_slot(int slot) { start_slot_ = slot; }  // (Migrate: that slot as soon as the game runs)
-    void set_gl(ph::GlPresenter* gl) { gl_ = gl; }
+    void set_gl(ntr::GlPresenter* gl) { gl_ = gl; }
 
     bool on_frame(const ntr::Frame& frame) override {
         const uint64_t f = ++frames_;
@@ -865,7 +865,7 @@ private:
         const int extra = view.wide ? frame.wide_extra : 0;  // (0 until the renderer has made the change)
         s_.wide_extra = extra;
         s_.wide_layer = frame.wide_layer;
-        std::array<ph::HudMove, 32> frame_hud{};
+        std::array<ntr::HudMove, 32> frame_hud{};
         int frame_hud_count = 0;
         {
             std::lock_guard<std::mutex> lock(s_.hud_mutex);
@@ -879,11 +879,11 @@ private:
         }
         // A second display (dual-screen handhelds, second_display.hpp): one screen there, the other in the window,
         // whatever the layout asked for. Drawn first, into its own EGL surface; then SDL's window is current again.
-        ph::Views v;
+        ntr::Views v;
         int second_w = 0, second_h = 0;
         const bool two_displays = ntr::second::begin(second_w, second_h);
         if (two_displays) {
-            const ph::DualViews d = ph::compute_views_dual(float(w), float(h), float(second_w), float(second_h),
+            const ntr::DualViews d = ntr::compute_views_dual(float(w), float(h), float(second_w), float(second_h),
                                                            ntr::second::layer(), view.stretch, extra, frame.wide_layer);
             v = d.views;
             const int sl = d.second_layer;
@@ -895,7 +895,7 @@ private:
             ntr::second::end();
         } else {
             const Layout shown = view.layout == Layout::Top && s_.pointer_shown.load() ? Layout::Bottom : view.layout;
-            v = ph::compute_views(float(w), float(h), shown, view.stretch, extra, frame.wide_layer);
+            v = ntr::compute_views(float(w), float(h), shown, view.stretch, extra, frame.wide_layer);
         }
         gl_->begin(w, h);
         if (v.top_shown) {
@@ -939,12 +939,12 @@ private:
             const float aspect = (256.0f + 2.0f * float(layer_extra)) / 192.0f;
             const float bx = float(ntr::pad::map_x.load()), by = float(ntr::pad::map_y.load());
             const float bw = float(ntr::pad::map_w.load()), bh = float(ntr::pad::map_h.load());
-            ph::Rect r{bx, by, bw, bh};
+            ntr::Rect r{bx, by, bw, bh};
             if (bw / bh > aspect) r.w = bh * aspect, r.x = bx;  // (anchored to the corner it sits in: left and bottom)
             else r.h = bw / aspect, r.y = by + bh - r.h;
             // A text box under it (dialogue, a choice): the minimap goes up, just above the highest such box.
             {
-                const ph::Rect& main_r = v.top_shown ? v.top : v.bottom;
+                const ntr::Rect& main_r = v.top_shown ? v.top : v.bottom;
                 const int main_layer = v.top_shown ? 0 : 1;
                 const int main_extra = main_layer == frame.wide_layer ? extra : 0;
                 const float mx = main_r.w / (256.0f + 2.0f * float(main_extra)), my = main_r.h / 192.0f;
@@ -977,7 +977,7 @@ private:
             char text[16];
             std::snprintf(text, sizeof text, "%d.%d", ntr::pad::game_fps10.load() / 10, ntr::pad::game_fps10.load() % 10);
             // In a corner of the picture (not of the window: on the phone its bars hold the controls).
-            ph::Rect pic = v.top_shown ? v.top : v.bottom;
+            ntr::Rect pic = v.top_shown ? v.top : v.bottom;
             if (v.top_shown && v.bottom_shown) {
                 const float x1 = std::max(v.top.x + v.top.w, v.bottom.x + v.bottom.w);
                 const float y1 = std::max(v.top.y + v.top.h, v.bottom.y + v.bottom.h);
@@ -992,7 +992,7 @@ private:
             gl_->text(bx + 4 * ui, by + 4 * ui, size, text, 0xFFFFFFFF);
         }
         if (const std::string pick = ph::temple::picker_text(); !pick.empty()) {  // the lobby's floor picker
-            const ph::Rect pic = v.top_shown ? v.top : v.bottom;
+            const ntr::Rect pic = v.top_shown ? v.top : v.bottom;
             const float size = 14 * ui, tw = size * float(pick.size());
             const float x = pic.x + std::max(4 * ui, (pic.w - tw) / 2), y = pic.y + 28 * ui;
             gl_->fill({x - 8 * ui, y - 8 * ui, tw + 16 * ui, size + 16 * ui}, 0xC0000000);
@@ -1053,7 +1053,7 @@ private:
             if (page == 2) ms.achievements = s_.achievements.snapshot();
             const int layer = view.layout == Layout::Top ? 0 : 1;  // the screen the player looks at
             menu.draw(*gl_, ms, float(w), float(h), ui, float(ntr::pad::game_fps10.load()) / 10.0f,
-                      [&](int slot, const ph::Rect& r) { gl_->thumbnail(slot, layer, r); });
+                      [&](int slot, const ntr::Rect& r) { gl_->thumbnail(slot, layer, r); });
         }
 #else
         (void)menu_open;
@@ -1122,7 +1122,7 @@ private:
     uint64_t video_asked_ = 0;  // the frame of the last renderer change asked for
     uint64_t fps_since_ = 0, fps_frames_ = 0;  // (the FPS counter)
     std::chrono::steady_clock::time_point next_{};
-    ph::GlPresenter* gl_ = nullptr;  // (null: the phone's fallback, the main thread draws)
+    ntr::GlPresenter* gl_ = nullptr;  // (null: the phone's fallback, the main thread draws)
     ph::Stick stick_;
     ph::actions::Layout play_;    // Button actions (ph_actions.hpp)
     ph::actions::Pointer pointer_;  // ... and its pointer on the game's screens
@@ -1147,7 +1147,7 @@ struct GameThreadArgs {
 int SDLCALL game_thread(void* p) {
     auto* a = static_cast<GameThreadArgs*>(p);
     // The display's OpenGL context lives on this thread: the runtime's GPU renderer draws with it here.
-    ph::GlPresenter gl;
+    ntr::GlPresenter gl;
     std::string error;
     const bool have_gl = gl.init(a->window, error);
     if (have_gl) {
@@ -1951,7 +1951,7 @@ int main(int argc, char** argv) {
     SDL_Rect usable{0, 0, 1280, 720};
     SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), &usable);
     const int scale = std::max(1, std::min(int(usable.w * 0.9) / kW, int(usable.h * 0.85) / kH));
-    ph::set_gl_attributes();
+    ntr::set_gl_attributes();
 #ifdef __ANDROID__
     const SDL_WindowFlags window_flags = SDL_WINDOW_FULLSCREEN | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_OPENGL;
 #else
@@ -2478,13 +2478,13 @@ int main(int argc, char** argv) {
         mx *= density, my *= density;  // (window coordinates to pixels)
         if (finger_down && !menu_open) down = true, mx = finger_x, my = finger_y;
         const int wide_extra = settings.wide ? shared.wide_extra.load() : 0, wide_layer = shared.wide_layer.load();
-        ph::Views views;
-        ph::Rect touch_rect;  // the touch screen where the stylus is on it
+        ntr::Views views;
+        ntr::Rect touch_rect;  // the touch screen where the stylus is on it
         bool on_touch = false;
         if (ntr::second::active()) {  // (two displays: as the game thread laid them out)
             int sw = 0, sh = 0;
             ntr::second::size(sw, sh);
-            const ph::DualViews d = ph::compute_views_dual(float(win_pw), float(win_ph), float(sw), float(sh),
+            const ntr::DualViews d = ntr::compute_views_dual(float(win_pw), float(win_ph), float(sw), float(sh),
                                                            ntr::second::layer(), settings.stretch, wide_extra, wide_layer);
             views = d.views;
             float sx = 0, sy = 0;  // a finger on the second display, when it shows the touch screen (the AYN Thor)
@@ -2492,7 +2492,7 @@ int main(int argc, char** argv) {
                 on_touch = true, touch_rect = d.second, mx = sx, my = sy;
         } else {
             const Layout shown = settings.layout == Layout::Top && shared.pointer_shown ? Layout::Bottom : settings.layout;
-            views = ph::compute_views(float(win_pw), float(win_ph), shown, settings.stretch, wide_extra, wide_layer);
+            views = ntr::compute_views(float(win_pw), float(win_ph), shown, settings.stretch, wide_extra, wide_layer);
         }
         if (!on_touch && down && views.bottom_shown && views.bottom.contains(mx, my) && views.bottom.w > 0)
             on_touch = true, touch_rect = views.bottom;
@@ -2500,14 +2500,14 @@ int main(int argc, char** argv) {
         if (on_touch) {
             touching = true;
             int tx = 0, ty = 0;
-            std::array<ph::HudMove, 32> hud{};
+            std::array<ntr::HudMove, 32> hud{};
             int hud_count = 0;
             if (wide_layer == 1 && wide_extra) {
                 std::lock_guard<std::mutex> lock(shared.hud_mutex);
                 hud = shared.hud;
                 hud_count = shared.hud_count;
             }
-            ph::to_ds(touch_rect, wide_layer == 1 ? wide_extra : 0, mx, my, tx, ty, hud.data(), hud_count);
+            ntr::to_ds(touch_rect, wide_layer == 1 ? wide_extra : 0, mx, my, tx, ty, hud.data(), hud_count);
             shared.touch_x = tx;
             shared.touch_y = ty;
         }
