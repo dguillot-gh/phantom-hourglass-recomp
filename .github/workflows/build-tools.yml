@@ -10,7 +10,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # macOS paused (2026-12-04): GitHub's hosted macOS runners were often not available and the jobs were
+        # cancelled, failing the run. Add macos-latest back here to run it again.
+        os: [ubuntu-latest, windows-latest]
         python: ['3.12', '3.14']
     runs-on: ${{ matrix.os }}
     steps:
