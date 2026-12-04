@@ -240,6 +240,9 @@ public final class LauncherActivity extends Activity {
                     () -> UpdateCheck.install(this, prefs()));
         final LinearLayout row = look.row(column);
         look.small(row, "Save file", this::saveFile);
+        look.small(row, "Trophies", () -> new AlertDialog.Builder(this).setTitle("Achievements")
+                .setMessage("Coming soon: achievements for Spirit Tracks are on the way.")
+                .setPositiveButton("OK", null).show());
         look.small(row, "Settings", () -> look.settings(prefs(), GPU_DEFAULT, this::refresh));
         look.small(row, "Game ROM", this::gameRom);
         look.small(look.row(column), "Report a bug", () -> BugReport.share(this));

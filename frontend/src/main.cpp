@@ -1068,14 +1068,14 @@ private:
                         gl_->set_thumbnail(i, px.data());
                 }
             }
-            st::Menu menu;
+            ntr::Menu menu;
             menu.open = true;
             menu.page = page;
             menu.category = category;
             menu.capture = capture;
             menu.bind_focus = bind_focus;
             menu.selected = selected;
-            st::MenuState ms{view.layout, view.gpu, view.scale, view.smooth, view.fps, view.fullscreen, s_.gpu_failed.load(),
+            ntr::MenuState ms{view.layout, view.gpu, view.scale, view.smooth, view.fps, view.fullscreen, s_.gpu_failed.load(),
                              view.slot, times_};
             ms.fps_corner = view.fps_corner;
             ms.stretch = view.stretch;
@@ -2135,7 +2135,7 @@ int main(int argc, char** argv) {
         shared.say("F9: continue from where you quit", 8000);
 #endif
 #ifndef __ANDROID__
-    st::Menu menu;
+    ntr::Menu menu;
 #endif
     bool menu_open = false;
     // Sends the settings (and the menu) to the game thread; `video`: the renderer changed too.
@@ -2160,7 +2160,7 @@ int main(int argc, char** argv) {
 #ifndef __ANDROID__
     // The menu: what it shows, and what a key or click in it did.
     auto menu_state = [&] {
-        st::MenuState ms{settings.layout, settings.gpu, settings.scale, settings.smooth, settings.fps,
+        ntr::MenuState ms{settings.layout, settings.gpu, settings.scale, settings.smooth, settings.fps,
                          settings.fullscreen, shared.gpu_failed.load(), settings.slot, slot_times(shared.state_dir)};
         ms.fps_corner = settings.fps_corner;
         ms.stretch = settings.stretch;
@@ -2183,13 +2183,13 @@ int main(int argc, char** argv) {
         ms.europe = is_europe;
         return ms;
     };
-    auto menu_done = [&](const st::MenuState& ms, st::MenuResult r) {
+    auto menu_done = [&](const ntr::MenuState& ms, ntr::MenuResult r) {
         const bool video = ms.gpu != settings.gpu || ms.compute != settings.compute || ms.scale != settings.scale ||
                            ms.wide != settings.wide || (ms.wide && ms.wide_mode != settings.wide_mode) ||
                            ms.textures != settings.textures || ms.fixes != settings.fixes ||
                            ms.interp != settings.interp;
         const bool lang_changed = ms.language != settings.language;
-        if (r == st::MenuResult::Quit) request_quit();
+        if (r == ntr::MenuResult::Quit) request_quit();
         settings.layout = ms.layout, settings.gpu = ms.gpu, settings.scale = ms.scale;
         settings.smooth = ms.smooth, settings.fps = ms.fps, settings.slot = ms.slot;
         settings.fps_corner = ms.fps_corner, settings.stretch = ms.stretch;
@@ -2217,16 +2217,16 @@ int main(int argc, char** argv) {
             if (!testing) save_settings(settings_path, settings);
             shared.say("Language applies on next launch (not Continue)", 5000);
         }
-        if (r == st::MenuResult::SaveState) shared.state_save = settings.slot;
-        if (r == st::MenuResult::LoadState) {  // (back to the game to see it)
+        if (r == ntr::MenuResult::SaveState) shared.state_save = settings.slot;
+        if (r == ntr::MenuResult::LoadState) {  // (back to the game to see it)
             shared.state_load = settings.slot;
             menu.open = false;
         }
-        if (r == st::MenuResult::Continue) {
+        if (r == ntr::MenuResult::Continue) {
             shared.state_load = kResumeSlot;
             menu.open = false;
         }
-        if (r == st::MenuResult::ReportBug) {
+        if (r == ntr::MenuResult::ReportBug) {
             // The report file in the data folder, then the folder and GitHub's new-issue page (the browser over a
             // windowed game).
             if (!testing) save_settings(settings_path, settings);
@@ -2300,7 +2300,7 @@ int main(int argc, char** argv) {
                     const int b = e.gbutton.button;
 #ifndef __ANDROID__
                     if (menu.open && menu.capture >= 0) {  // the pad editor waits for this button
-                        st::MenuState ms = menu_state();
+                        ntr::MenuState ms = menu_state();
                         menu_done(ms, menu.bind_input(b, 0, ms));
                         break;
                     }
@@ -2338,7 +2338,7 @@ int main(int argc, char** argv) {
                             default: break;
                         }
                         if (k != SDL_SCANCODE_UNKNOWN) {
-                            st::MenuState ms = menu_state();
+                            ntr::MenuState ms = menu_state();
                             menu_done(ms, menu.key(k, ms));
                             if (ds == ntr::kDsStart && !menu.open) start_closed_menu_at = SDL_GetTicks(), hold_back_start = true;
                         }
@@ -2366,9 +2366,17 @@ int main(int argc, char** argv) {
                 case SDL_EVENT_MOUSE_BUTTON_DOWN:
                     if (testing) break;  // (a test run's input is its script's alone)
                     if (menu.open && e.button.button == SDL_BUTTON_LEFT) {
-                        st::MenuState ms = menu_state();
+                        ntr::MenuState ms = menu_state();
                         menu_done(ms, menu.click(e.button.x * density, e.button.y * density, float(win_pw), float(win_ph),
                                                  ui, ms));
+                    }
+                    break;
+                case SDL_EVENT_MOUSE_WHEEL:
+                    if (testing) break;
+                    if (menu.open && menu.page == 2) {
+                        ntr::MenuState ms = menu_state();
+                        menu.wheel(e.wheel.y, ms);
+                        publish(false);
                     }
                     break;
 #endif
@@ -2377,12 +2385,12 @@ int main(int argc, char** argv) {
                     const SDL_Scancode k = e.key.scancode;
 #ifndef __ANDROID__
                     if (menu.open && menu.capture >= 0) {  // the pad editor waits for this key
-                        st::MenuState ms = menu_state();
+                        ntr::MenuState ms = menu_state();
                         menu_done(ms, menu.bind_input(-1, int(k), ms));
                         break;
                     }
                     if (menu.open) {  // the menu has the keyboard
-                        st::MenuState ms = menu_state();
+                        ntr::MenuState ms = menu_state();
                         menu_done(ms, menu.key(k, ms));
                         break;
                     }

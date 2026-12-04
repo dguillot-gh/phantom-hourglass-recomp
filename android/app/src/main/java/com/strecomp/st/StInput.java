@@ -91,7 +91,7 @@ public final class StInput {
     /** The 3D at 60 fps: each new 3D scene of the game's 30 is first shown blended with the one before. */
     public static native void nativeSetInterpolate(boolean on);
 
-    /** Widescreen mode: 0 off, 1 16:9, 2 21:9. */
+    /** Widescreen mode: 0 off, 1 16:9, 2 21:9, 3 16:10. */
     public static native void nativeSetWide(int mode);
 
     /** The on-screen analog stick: x, y in -1..1 (y down), 0, 0 at rest. */
