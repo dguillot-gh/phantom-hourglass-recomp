@@ -12,4 +12,8 @@ std::string recompiler_config(const KnownRom& rom) {
     return rom.revision == 1 ? code + "1" : code;
 }
 
+// No achievements in Spirit Tracks yet: the menus say "Coming soon".
+bool achievements(AchievementsSnapshot&) { return false; }
+void reset_achievements() {}
+
 }  // namespace ntr::game
