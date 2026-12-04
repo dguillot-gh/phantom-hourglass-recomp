@@ -24,8 +24,8 @@
       melondsSrc = pkgs: pkgs.fetchFromGitHub {
         owner = "melonDS-emu";
         repo = "melonDS";
-        rev = "906e9ebb27da8c6a715cd7abab4abfe8a8d29427";
-        hash = "sha256-hJFzH7qPk2NIXl9OQQyqSId6uofJ//FoslmbyX5ZjUk=";
+        rev = "8818c4fe2c48790c94bf84d49e91bbd82efe5ebc";
+        hash = "sha256-XOxZJ1KpT0+2JH02MNA2VQkAOah6a+CBKad6G/Fbfik=";
       };
 
       # Headers/libs SDL3's CMake configuration needs on Linux (X11, Wayland, audio, ...).
