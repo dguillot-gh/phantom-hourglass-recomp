@@ -11,13 +11,13 @@
         value = f (import nixpkgs { inherit system; });
       }) systems);
 
-      # The PC build fetches SDL3 release-3.4.18 at configure time. Pin it here too so that
+      # The PC build fetches SDL3 release-3.4.22 at configure time. Pin it here too so that
       # `nix build` is reproducible and works in the Nix sandbox (no network during the build).
       sdl3Src = pkgs: pkgs.fetchFromGitHub {
         owner = "libsdl-org";
         repo = "SDL";
-        rev = "release-3.4.18";
-        hash = "sha256-3dP4FJ5OvZI6UPykJpE3hTH6kdW+Nn7gUSf3yiPCobo=";
+        rev = "release-3.4.22";
+        hash = "sha256-v7vWXKpKV8m0hH7bZOZbFU2YA7Z9meNLlZVTI7Isyho=";
       };
 
       # Same commit as .gitmodules / `git submodule status` in this repository.
