@@ -11,11 +11,11 @@
 #include <unordered_map>
 #include <vector>
 
+#include "hd_text.hpp"
 #include "layout.hpp"
 #include "ntr/runtime.hpp"
-#include "st_text.hpp"
 
-namespace st {
+namespace ntr {
 
 class GlPresenter {
 public:
@@ -43,7 +43,7 @@ public:
     void hold_wide(const ntr::Frame& frame);
     // Optional HD vector text overlay for layer (0 top, 1 bottom), aligned to `where` (and any widescreen HUD moves).
     void draw_hd_text(int layer, const Rect& where, int wide_extra, const HudMove* hud = nullptr, int hud_count = 0);
-    // Draws top-screen HD dialogue as cinema subtitles over the bottom screen when top screen is hidden.
+    // The top screen hidden: its HD dialogue drawn as subtitles over the bottom screen.
     void draw_top_subtitles_on_bottom(const Rect& where, int wide_extra, float ui);
     void fill(const Rect& where, uint32_t argb);
     // 8x8 characters at `size` pixels each; returns the width drawn.
@@ -97,4 +97,4 @@ private:
 // The GL context attributes, set before the window is made (Android picks the surface's format then).
 void set_gl_attributes();
 
-}  // namespace st
+}  // namespace ntr

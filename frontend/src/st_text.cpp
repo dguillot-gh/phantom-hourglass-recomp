@@ -307,6 +307,12 @@ void hd_text_draw_list(int layer, std::vector<HdGlyph>& out) {
 
 }  // namespace st
 
+// Spirit Tracks's HD text for the engine's presenter (hd_text.hpp).
+namespace ntr::game {
+void hd_text_draw_list(int layer, std::vector<HdGlyph>& out) { st::hd_text_draw_list(layer, out); }
+const stbtt_fontinfo* hd_font_info() { return st::hd_font_info(); }
+}  // namespace ntr::game
+
 // Main 0x02008B58 (before): NNS_G2dCharCanvasInitForOBJ1D(pCC, ...). In Spirit Tracks only the OBJ text objects
 // (UnkSystem2_UnkSubSystem11_Derived1, overlay 0) make OBJ canvases: track each one (NPC dialogue, signs, prompts,
 // menu labels) and leave BG canvases alone.
@@ -494,7 +500,7 @@ extern "C" void st_text_oam_flush(NtrCpu* c) {
     auto& pending = st::g_pending[engine];
     // Two-screen 3D (set_dual_screen_3d): a screen keeps the text engine A drew on it last frame, as the picture shown
     // there is engine A's from last frame; engine B's (a copy of that frame) goes nowhere.
-    static std::vector<st::HdGlyph> unshown_glyphs;
+    static std::vector<ntr::HdGlyph> unshown_glyphs;
     static std::vector<st::TextBox> unshown_boxes;
     const bool unshown = engine == 1 && st::g_dual_3d.load(std::memory_order_relaxed);
     auto& visible = unshown ? unshown_glyphs : st::g_visible[layer];
@@ -525,7 +531,7 @@ extern "C" void st_text_oam_flush(NtrCpu* c) {
         };
         for (const st::PendingEntry& e : pending) {
             if (covered(e)) continue;
-            st::HdGlyph g = e.glyph;
+            ntr::HdGlyph g = e.glyph;
             const uint32_t addr = pal_ram + uint32_t(e.pal_idx) * 32u + uint32_t(e.solid_color_idx) * 2u;
             const uint16_t c15 = ntr_rd16(c, addr);
             g.argb = st::rgb555_to_argb(c15, bright_mode, bright_factor);

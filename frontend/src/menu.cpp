@@ -56,7 +56,7 @@ const char* const kPadHelp[] = {
 
 }  // namespace
 
-Rect Menu::panel(float win_w, float win_h, float ui) {
+ntr::Rect Menu::panel(float win_w, float win_h, float ui) {
     const float w = std::min(win_w, std::max(420.0f * ui, win_w * 0.42f));
     return {win_w - w, 0, w, win_h};
 }
@@ -65,11 +65,11 @@ Menu::Geometry Menu::geometry(const MenuState& s, float win_w, float win_h, floa
                               int focus) {
     Geometry g;
     g.panel = panel(win_w, win_h, ui);
-    const Rect& p = g.panel;
+    const ntr::Rect& p = g.panel;
     const float pad = 16 * ui, text = 16 * ui, chip_h = 36 * ui, gap = 6 * ui;
     float y = pad + text * 2.2f;
     const float half = (p.w - 2 * pad - gap) / 2;
-    g.tabs = {Rect{p.x + pad, y, half, chip_h}, Rect{p.x + pad + half + gap, y, half, chip_h}};
+    g.tabs = {ntr::Rect{p.x + pad, y, half, chip_h}, ntr::Rect{p.x + pad + half + gap, y, half, chip_h}};
     y += chip_h + 18 * ui;
 
     // Settings: each row's label over its line of chips.
@@ -185,13 +185,13 @@ Menu::Geometry Menu::geometry(const MenuState& s, float win_w, float win_h, floa
         g.thumbs[size_t(i)] = {cx + 2 * ui, cy + 2 * ui, cw - 4 * ui, th - 4 * ui};
     }
     const float by = y + float((kStateSlots + kColumns - 1) / kColumns) * (ch + gap) + 12 * ui;
-    g.buttons = {Rect{p.x + pad, by, half, chip_h + 6 * ui}, Rect{p.x + pad + half + gap, by, half, chip_h + 6 * ui}};
+    g.buttons = {ntr::Rect{p.x + pad, by, half, chip_h + 6 * ui}, ntr::Rect{p.x + pad + half + gap, by, half, chip_h + 6 * ui}};
     return g;
 }
 
 MenuResult Menu::choose(int row, int choice, MenuState& s) {
     switch (row) {
-        case kScreen: s.layout = Layout(choice); break;
+        case kScreen: s.layout = ntr::Layout(choice); break;
         case kRenderer:
             if (choice == 1 && s.gpu_failed) return MenuResult::None;
             s.gpu = choice != 0;
@@ -369,7 +369,7 @@ MenuResult Menu::click(float x, float y, float win_w, float win_h, float ui, Men
 }
 
 namespace {
-void chip(GlPresenter& gl, const Rect& b, const std::string& t, bool chosen, bool on, float text, float ui) {
+void chip(ntr::GlPresenter& gl, const ntr::Rect& b, const std::string& t, bool chosen, bool on, float text, float ui) {
     gl.fill(b, chosen ? kAccent : on ? kRow : kRowOff);
     const float size = std::min(text, (b.w - 8 * ui) / float(std::max<size_t>(t.size(), 1)));
     gl.text(b.x + (b.w - size * float(t.size())) / 2, b.y + (b.h - size) / 2, size, t,
@@ -377,10 +377,10 @@ void chip(GlPresenter& gl, const Rect& b, const std::string& t, bool chosen, boo
 }
 }  // namespace
 
-void Menu::draw_panel(GlPresenter& gl, const MenuState& s, float win_w, float win_h, float ui, float fps) const {
+void Menu::draw_panel(ntr::GlPresenter& gl, const MenuState& s, float win_w, float win_h, float ui, float fps) const {
     const Geometry g = geometry(s, win_w, win_h, ui, category, capture,
                                 selected == kBindFace || selected == kBindMove ? bind_focus : -1);
-    const Rect& p = g.panel;
+    const ntr::Rect& p = g.panel;
     const float pad = 16 * ui, text = 16 * ui;
     gl.fill({0, 0, win_w, win_h}, kShade);
     gl.fill(p, kPanel);
@@ -398,10 +398,10 @@ void Menu::draw_panel(GlPresenter& gl, const MenuState& s, float win_w, float wi
     if (page == 1) {
         const float label = 10 * ui;
         for (int i = 0; i < kStateSlots; i++) {
-            const Rect& c = g.cards[size_t(i)];
+            const ntr::Rect& c = g.cards[size_t(i)];
             const std::string& when = s.slot_time[size_t(i)];
             if (i + 1 == s.slot) gl.fill(c, kAccent);  // the chosen slot: framed
-            const Rect& t = g.thumbs[size_t(i)];
+            const ntr::Rect& t = g.thumbs[size_t(i)];
             gl.fill(t, when.empty() ? kEmpty : kRow);  // (the picture is drawn over this, see draw())
             if (i + 1 != s.slot) gl.fill({c.x, t.y + t.h + 2 * ui, c.w, c.h - t.h - 4 * ui}, kRowOff);
             std::string name = std::to_string(i + 1) + (when.empty() ? " empty" : " " + when);
@@ -423,7 +423,7 @@ void Menu::draw_panel(GlPresenter& gl, const MenuState& s, float win_w, float wi
             gl.text(row.label_at.x, row.label_at.y + (text - size) / 2, size, row.label, kAccent);
         }
         if (int(i) == selected && !row.chips.empty()) {  // the keyboard's place: a bar beside the row's chips
-            const Rect& c0 = row.chips.front();
+            const ntr::Rect& c0 = row.chips.front();
             gl.fill({c0.x - 8 * ui, c0.y, 3 * ui, c0.h}, kAccent);
         }
         for (size_t c = 0; c < row.chips.size(); c++)
