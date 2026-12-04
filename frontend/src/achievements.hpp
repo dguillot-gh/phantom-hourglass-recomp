@@ -12,11 +12,12 @@
 
 namespace ntr {
 class Runtime;
+class GlPresenter;
 }
 
 namespace ph {
 
-class GlPresenter;
+using ntr::GlPresenter;
 
 enum class AchievementCategory : uint8_t {
     Story,

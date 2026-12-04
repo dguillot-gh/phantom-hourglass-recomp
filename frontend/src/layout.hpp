@@ -5,7 +5,7 @@
 
 #include <algorithm>
 
-namespace ph {
+namespace ntr {
 
 enum class Layout { Bottom, Top, Both };  // the touch screen, the top screen, or both stacked
 
@@ -20,11 +20,14 @@ struct Views {
 };
 
 // `stretch`: fill the whole window instead (the DS's shape is lost; Both splits the window between the two screens).
-// Widescreen: `wide_extra` DS pixels more on each side of the screen in layer `wide_layer` (0 top, 1 bottom).
+// Widescreen: `wide_extra` DS pixels more on each side of the screen in layer `wide_layer` (0 top, 1 bottom, 2 both: the
+// game's 3D on both screens, main.cpp: Spirit Tracks). With both, the two screens are shown joined, top above bottom, whatever the
+// layout: such a scene is one tall view the game splits between them (the Tower of Spirits' rooms).
 inline Views compute_views(float win_w, float win_h, Layout layout, bool stretch = false, int wide_extra = 0,
                            int wide_layer = 1) {
     constexpr float kW = 256, kH = 192;
     Views v;
+    if (wide_layer == 2) layout = Layout::Both;
     if (stretch) {
         v.top_shown = layout != Layout::Bottom;
         v.bottom_shown = layout != Layout::Top;
@@ -37,8 +40,8 @@ inline Views compute_views(float win_w, float win_h, Layout layout, bool stretch
         return v;
     }
     const float content_h = layout == Layout::Both ? kH * 2 : kH;
-    const float top_w = kW + (wide_layer == 0 ? 2.0f * float(wide_extra) : 0.0f);
-    const float bottom_w = kW + (wide_layer == 1 ? 2.0f * float(wide_extra) : 0.0f);
+    const float top_w = kW + (wide_layer != 1 ? 2.0f * float(wide_extra) : 0.0f);
+    const float bottom_w = kW + (wide_layer != 0 ? 2.0f * float(wide_extra) : 0.0f);
     const float content_w = layout == Layout::Both ? std::max(top_w, bottom_w) : layout == Layout::Top ? top_w : bottom_w;
     const float scale = std::max(0.0f, std::min(win_w / content_w, win_h / content_h));
     const float h = kH * scale, tw = top_w * scale, bw = bottom_w * scale;
@@ -64,7 +67,7 @@ inline Views compute_views(float win_w, float win_h, Layout layout, bool stretch
 
 // Two displays (second_display.hpp): the window shows one screen and the second display the other (`second_layer`:
 // 0 top, 1 bottom), each as large as fits on its own display. `views` is the window's; `second` the second display's
-// rectangle, in its pixels.
+// rectangle, in its pixels. In two-screen 3D (`wide_layer` 2) both screens are wide, as compute_views has them.
 struct DualViews {
     Views views;
     Rect second;
@@ -76,9 +79,11 @@ inline DualViews compute_views_dual(float win_w, float win_h, float second_w, fl
     DualViews d;
     d.second_layer = second_layer == 0 ? 0 : 1;
     const int main_layer = 1 - d.second_layer;
-    d.views = compute_views(win_w, win_h, main_layer == 0 ? Layout::Top : Layout::Bottom, stretch, wide_extra, wide_layer);
+    // (Each display shows a single screen: its widescreen width as compute_views gives it alone.)
+    const auto one = [&](int layer) { return wide_layer == 2 ? layer : wide_layer; };
+    d.views = compute_views(win_w, win_h, main_layer == 0 ? Layout::Top : Layout::Bottom, stretch, wide_extra, one(main_layer));
     const Views s = compute_views(second_w, second_h, d.second_layer == 0 ? Layout::Top : Layout::Bottom, stretch, wide_extra,
-                                  wide_layer);
+                                  one(d.second_layer));
     d.second = d.second_layer == 0 ? s.top : s.bottom;
     return d;
 }
@@ -106,4 +111,4 @@ inline void to_ds(const Rect& r, int extra, float px, float py, int& x, int& y, 
     x = std::clamp(wx, 0, 255);
 }
 
-}  // namespace ph
+}  // namespace ntr

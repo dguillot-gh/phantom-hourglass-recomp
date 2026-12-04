@@ -8,11 +8,11 @@
 #include "font8x8_basic.h"
 #include "frontend/glad/glad.h"  // (melonDS's GL loader, which the runtime's GPU renderer uses too)
 #include "stb_truetype.h"
-#if defined(__ANDROID__) || defined(PH_GLES_TEST)
+#if defined(__ANDROID__) || defined(NTR_GLES_TEST)
 #include "gles_compat.hpp"
 #endif
 
-namespace ph {
+namespace ntr {
 namespace {
 
 // The shaders' first lines: desktop GLSL 3.30, or GLSL ES 3.00 on the phone.
@@ -109,7 +109,7 @@ bool GlPresenter::init(SDL_Window* window, std::string& error) {
     if (const char* r = reinterpret_cast<const char*>(glGetString(GL_RENDERER))) version_ += std::string(" (") + r + ")";
 #if defined(__ANDROID__)
     gpu_ok_ = GLAD_GL_VERSION_3_2 && ntr::install_gles_compat();
-#elif defined(PH_GLES_TEST)
+#elif defined(NTR_GLES_TEST)
     gpu_ok_ = ntr::install_gles_compat();  // (the phone's shims, on desktop GL: the gles-test build)
     std::fprintf(stderr, "video: gles-test build: the phone's ES shaders and shims\n");
 #else
@@ -190,6 +190,11 @@ bool GlPresenter::init(SDL_Window* window, std::string& error) {
 void GlPresenter::shutdown() {
     if (!context_) return;
     glDeleteFramebuffers(1, &read_fbo_);
+    if (held_fbo_) glDeleteFramebuffers(1, &held_fbo_);
+    for (unsigned& t : held_tex_)
+        if (t) glDeleteTextures(1, &t), t = 0;
+    held_fbo_ = 0;
+    held_w_ = held_h_ = 0;
     glDeleteTextures(1, &soft_tex_);
     glDeleteTextures(1, &thumb_tex_);
     glDeleteTextures(1, &font_tex_);
@@ -238,9 +243,43 @@ void GlPresenter::quad(const Rect& r, float u0, float v0, float u1, float v1) {
     glDrawArrays(GL_TRIANGLES, 0, 6);
 }
 
-void GlPresenter::screen(const ntr::Frame& frame, int layer, const Rect& where, bool smooth, bool wide) {
+void GlPresenter::hold_wide(const ntr::Frame& frame) {
+    if (!frame.gl_texture || frame.wide_extra <= 0 || frame.wide_layer < 0 || frame.wide_layer > 1) return;
+    int w = 0, h = 0;
+    glBindTexture(GL_TEXTURE_2D_ARRAY, frame.gl_texture);
+    glGetTexLevelParameteriv(GL_TEXTURE_2D_ARRAY, 0, GL_TEXTURE_WIDTH, &w);
+    glGetTexLevelParameteriv(GL_TEXTURE_2D_ARRAY, 0, GL_TEXTURE_HEIGHT, &h);
+    if (w <= 0 || h <= 0) return;
+    if (!held_tex_[0] || w != held_w_ || h != held_h_) {
+        if (!held_fbo_) glGenFramebuffers(1, &held_fbo_);
+        for (unsigned& t : held_tex_) {
+            if (!t) glGenTextures(1, &t);
+            glBindTexture(GL_TEXTURE_2D_ARRAY, t);
+            glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_RGBA8, w, h, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+            glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        }
+        held_w_ = w, held_h_ = h;
+    }
+    glDisable(GL_SCISSOR_TEST);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, read_fbo_);
+    glFramebufferTextureLayer(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, frame.gl_texture, 0, frame.wide_layer);
+    glReadBuffer(GL_COLOR_ATTACHMENT0);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, held_fbo_);
+    glFramebufferTextureLayer(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, held_tex_[frame.wide_layer], 0, 0);
+    const GLenum attachment = GL_COLOR_ATTACHMENT0;
+    glDrawBuffers(1, &attachment);
+    glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+}
+
+void GlPresenter::screen(const ntr::Frame& frame, int layer, const Rect& where, bool smooth, bool wide, bool held) {
     glActiveTexture(GL_TEXTURE0);
-    if (frame.top && frame.bottom) {
+    const bool from_held = held && layer >= 0 && layer <= 1 && held_tex_[layer];
+    if (from_held) {
+        glBindTexture(GL_TEXTURE_2D_ARRAY, held_tex_[layer]);
+    } else if (frame.top && frame.bottom) {
         glBindTexture(GL_TEXTURE_2D_ARRAY, soft_tex_);
         glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, 0, 0, layer, 256, 192, 1, kEs ? GL_RGBA : GL_BGRA, GL_UNSIGNED_BYTE,
                         layer == 0 ? frame.top : frame.bottom);
@@ -255,13 +294,13 @@ void GlPresenter::screen(const ntr::Frame& frame, int layer, const Rect& where, 
     // A widened picture (the GPU renderer's wide_extra) has the screen's 256 pixels in the middle; the wide screen
     // itself is shown whole when asked for (widescreen).
     float u0 = 0, u1 = 1;
-    if (frame.wide_extra > 0 && !(wide && layer == frame.wide_layer)) {
+    if (frame.wide_extra > 0 && !(wide && (layer == frame.wide_layer || from_held))) {
         const float total = 256.0f + 2.0f * float(frame.wide_extra);
         u0 = float(frame.wide_extra) / total;
         u1 = 1 - u0;
     }
     glUniform1i(u_mode_, 0);
-    glUniform1f(u_layer_, float(layer));
+    glUniform1f(u_layer_, from_held ? 0.0f : float(layer));
     glUniform1i(u_swap_, kEs && frame.top && frame.bottom ? 1 : 0);
     glDisable(GL_BLEND);
     quad(where, u0, 0, u1, 1);
@@ -291,7 +330,7 @@ void GlPresenter::reset_hd_atlas(float px_height) {
 
 const GlPresenter::HdAtlasGlyph* GlPresenter::get_hd_glyph(uint16_t codepoint) {
     if (auto it = hd_glyphs_.find(codepoint); it != hd_glyphs_.end()) return &it->second;
-    const stbtt_fontinfo* font = hd_font_info();
+    const stbtt_fontinfo* font = game::hd_font_info();
     if (!font || !hd_font_tex_ || hd_atlas_px_ <= 0.0f) return nullptr;
 
     // Calibrate scale on capital 'H' height so Inter Bold matches the DS dialogue box proportions cleanly.
@@ -336,9 +375,9 @@ const GlPresenter::HdAtlasGlyph* GlPresenter::get_hd_glyph(uint16_t codepoint) {
 }
 
 void GlPresenter::draw_hd_text(int layer, const Rect& where, int wide_extra, const HudMove* hud, int hud_count) {
-    hd_text_draw_list(layer, hd_scratch_);
+    game::hd_text_draw_list(layer, hd_scratch_);
     if (hd_scratch_.empty() || where.w <= 0.0f || where.h <= 0.0f) return;
-    if (!hd_font_info()) return;
+    if (!game::hd_font_info()) return;
 
     const float sx = where.w / (256.0f + 2.0f * float(wide_extra));
     const float sy = where.h / 192.0f;
@@ -370,7 +409,7 @@ void GlPresenter::draw_hd_text(int layer, const Rect& where, int wide_extra, con
         const float ds_y = g.ds_y;
         for (int i = 0; i < hud_count; ++i) {
             const HudMove& m = hud[i];
-            // (The whole box inside the moved piece, not just this letter: ph_text.hpp.)
+            // (The whole box inside the moved piece, not just this letter: hd_text.hpp.)
             if (g.box_x0 >= float(m.x0) - 1.0f && g.box_x1 <= float(m.x1) + 1.0f && g.box_y0 >= float(m.y0) - 1.0f &&
                 g.box_y1 <= float(m.y1) + 1.0f) {
                 ds_x += float(m.dx);
@@ -410,8 +449,8 @@ void GlPresenter::draw_hd_text(int layer, const Rect& where, int wide_extra, con
 }
 
 void GlPresenter::draw_top_subtitles_on_bottom(const Rect& where, int wide_extra, float ui) {
-    hd_text_draw_list(0, hd_scratch_);
-    if (hd_scratch_.empty() || where.w <= 0.0f || where.h <= 0.0f || !hd_font_info()) return;
+    game::hd_text_draw_list(0, hd_scratch_);
+    if (hd_scratch_.empty() || where.w <= 0.0f || where.h <= 0.0f || !game::hd_font_info()) return;
 
     // Layout & styling constants (in DS screen coordinates: 256x192)
     constexpr float kDsW = 256.0f;
@@ -575,7 +614,7 @@ void GlPresenter::thumbnail(int slot, int layer, const Rect& where) {
 }
 
 void GlPresenter::end() {
-#if defined(PH_GL_DIAGNOSTICS)
+#if defined(NTR_GL_DIAGNOSTICS)
     // OpenGL error polling can force driver work on some phones; enable only for diagnosis.
     for (GLenum e; errors_logged_ < 40 && (e = glGetError()) != GL_NO_ERROR;)
         std::fprintf(stderr, "video: OpenGL error 0x%04x (%d logged)\n", unsigned(e), ++errors_logged_);
@@ -653,6 +692,8 @@ bool GlPresenter::recover(std::string& error) {
     SDL_GL_MakeCurrent(window_, nullptr);
     context_ = nullptr;
     program_ = vao_ = vbo_ = soft_tex_ = font_tex_ = hd_font_tex_ = read_fbo_ = thumb_tex_ = 0;
+    held_tex_[0] = held_tex_[1] = held_fbo_ = 0;
+    held_w_ = held_h_ = 0;
     hd_atlas_px_ = 0.0f;
     hd_glyphs_.clear();
     checked_frame_texture_ = 0;
@@ -676,4 +717,4 @@ bool GlPresenter::can_display(const ntr::Frame& frame) const {
     return checked_frame_texture_valid_;
 }
 
-}  // namespace ph
+}  // namespace ntr

@@ -8,6 +8,8 @@
 #include <cstdint>
 #include <vector>
 
+#include "hd_text.hpp"
+
 struct NtrCpu;
 struct stbtt_fontinfo;
 
@@ -17,20 +19,7 @@ namespace ph {
 extern const unsigned char kHdFontData[];
 extern const size_t kHdFontSize;
 
-// One glyph queued for HD rendering on a DS screen (coordinates in DS pixels, 256x192).
-struct HdGlyph {
-    uint16_t codepoint = 0;  // UTF-16 code unit (BMP)
-    float ds_x = 0.0f;       // DS screen X of the glyph slot (left bearing applied)
-    float ds_y = 0.0f;       // DS screen Y of the glyph cell top
-    float cell_h = 16.0f;    // NFTR cell height (DS pixels)
-    float baseline = 14.0f;  // NFTR baseline offset from cell top (DS pixels)
-    float slot_w = 8.0f;     // DS glyph visual width (DS pixels)
-    float char_w = 8.0f;     // DS character advance width (DS pixels)
-    uint32_t argb = 0xFFFFFFFFu;
-    // The whole text box on the DS screen (its canvas: x0, y0, x1, y1): its letters follow a widescreen HUD move only
-    // when all of it is inside the moved piece (a choice bubble beside the train lever stays whole).
-    float box_x0 = 0.0f, box_y0 = 0.0f, box_x1 = 0.0f, box_y1 = 0.0f;
-};
+using ntr::HdGlyph;
 
 void set_hd_text_enabled(bool enabled);
 bool hd_text_enabled();

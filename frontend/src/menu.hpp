@@ -14,15 +14,17 @@
 #include "button_map.hpp"
 #include "layout.hpp"
 
-namespace ph {
-
+namespace ntr {
 class GlPresenter;
+}
+
+namespace ph {
 
 constexpr int kStateSlots = 12;
 
 // What the menu shows and changes.
 struct MenuState {
-    Layout layout = Layout::Bottom;
+    ntr::Layout layout = ntr::Layout::Bottom;
     bool gpu = false;          // the GPU (OpenGL) renderer, else the software one
     int scale = 4;             // the GPU renderer's internal resolution: 2, 4, 6 or 8
     bool smooth = false;       // smooth instead of sharp pixels
@@ -91,25 +93,25 @@ private:
         std::vector<std::string> choices;  // one choice: a button
         int chosen = 0;
         std::vector<bool> enabled;
-        Rect label_at;
-        std::vector<Rect> chips;
+        ntr::Rect label_at;
+        std::vector<ntr::Rect> chips;
     };
     struct Geometry {
-        Rect panel;
-        std::array<Rect, 3> tabs;
+        ntr::Rect panel;
+        std::array<ntr::Rect, 3> tabs;
         std::vector<Row> rows;                  // Settings (only the chosen category's rows have chips)
         float help_y = 0;                       // Settings, Game category: where the gamepad's buttons are listed
-        std::array<Rect, kStateSlots> cards{};  // Save states: each slot's card, its picture, the save/load buttons
-        std::array<Rect, kStateSlots> thumbs{};
-        std::array<Rect, 2> buttons{};
+        std::array<ntr::Rect, kStateSlots> cards{};  // Save states: each slot's card, its picture, the save/load buttons
+        std::array<ntr::Rect, kStateSlots> thumbs{};
+        std::array<ntr::Rect, 2> buttons{};
         // Achievements page: filter chips (All/Unlocked/Locked), scroll buttons (Prev/Next), Reset button
-        std::array<Rect, 3> ach_filters{};
-        std::array<Rect, 3> ach_buttons{};      // 0 Prev, 1 Next, 2 Reset
-        Rect ach_list{};
+        std::array<ntr::Rect, 3> ach_filters{};
+        std::array<ntr::Rect, 3> ach_buttons{};      // 0 Prev, 1 Next, 2 Reset
+        ntr::Rect ach_list{};
     };
     static Geometry geometry(const MenuState& s, float win_w, float win_h, float ui, int category, int capture = -1,
                              int focus = -1);
-    static Rect panel(float win_w, float win_h, float ui);
+    static ntr::Rect panel(float win_w, float win_h, float ui);
     static MenuResult choose(int row, int choice, MenuState& s);
     void draw_panel(GlPresenter& gl, const MenuState& s, float win_w, float win_h, float ui, float fps) const;
 };
