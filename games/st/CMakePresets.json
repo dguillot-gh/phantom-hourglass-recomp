@@ -1,0 +1,406 @@
+{
+  "version": 6,
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": {
+        "FFCC_BUILD_TESTS": "OFF",
+        "ST_CLI_PRESET": "${presetName}"
+      }
+    },
+    {
+      "name": "clang-base",
+      "hidden": true,
+      "inherits": "base",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      },
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "clang-cl",
+        "CMAKE_CXX_COMPILER": "clang-cl",
+        "CMAKE_LINKER": "lld-link"
+      }
+    },
+    {
+      "name": "debug",
+      "displayName": "Debug (clang-cl)",
+      "inherits": "clang-base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "release",
+      "displayName": "Release (clang-cl)",
+      "inherits": "clang-base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo"
+      }
+    },
+    {
+      "name": "linux-release",
+      "displayName": "Release (Linux)",
+      "inherits": "base",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Linux"
+      },
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo"
+      }
+    },
+    {
+      "name": "macos-release",
+      "displayName": "Release (macOS)",
+      "inherits": "base",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Darwin"
+      },
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo"
+      }
+    },
+    {
+      "name": "gles-test",
+      "displayName": "Release with the phone's OpenGL ES shaders (testing)",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "NTR_GLES_SHADERS": "ON",
+        "ST_ROM": "",
+        "FFCC_BUILD_TESTS": "OFF"
+      }
+    },
+    {
+      "name": "windows-release",
+      "inherits": "release",
+      "binaryDir": "${sourceDir}/build/release",
+      "displayName": "windows-release"
+    },
+    {
+      "name": "windows-debug",
+      "inherits": "debug",
+      "binaryDir": "${sourceDir}/build/debug",
+      "displayName": "windows-debug"
+    },
+    {
+      "name": "debug-tests",
+      "inherits": "debug",
+      "cacheVariables": {
+        "FFCC_BUILD_TESTS": "ON"
+      }
+    },
+    {
+      "name": "release-tests",
+      "inherits": "release",
+      "cacheVariables": {
+        "FFCC_BUILD_TESTS": "ON"
+      }
+    },
+    {
+      "name": "linux-release-tests",
+      "inherits": "linux-release",
+      "cacheVariables": {
+        "FFCC_BUILD_TESTS": "ON"
+      }
+    },
+    {
+      "name": "macos-release-tests",
+      "inherits": "macos-release",
+      "cacheVariables": {
+        "FFCC_BUILD_TESTS": "ON"
+      }
+    },
+    {
+      "name": "windows-release-tests",
+      "inherits": "windows-release",
+      "cacheVariables": {
+        "FFCC_BUILD_TESTS": "ON"
+      }
+    },
+    {
+      "name": "windows-debug-tests",
+      "inherits": "windows-debug",
+      "cacheVariables": {
+        "FFCC_BUILD_TESTS": "ON"
+      }
+    },
+    {
+      "name": "tools-check",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "FFCC_BUILD_GAME": "OFF",
+        "FFCC_BUILD_TESTS": "ON",
+        "ST_ROM": ""
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "debug",
+      "configurePreset": "debug"
+    },
+    {
+      "name": "release",
+      "configurePreset": "release"
+    },
+    {
+      "name": "linux-release",
+      "configurePreset": "linux-release"
+    },
+    {
+      "name": "macos-release",
+      "configurePreset": "macos-release"
+    },
+    {
+      "name": "gles-test",
+      "configurePreset": "gles-test",
+      "targets": [
+        "SpiritTracks"
+      ]
+    },
+    {
+      "name": "windows-release",
+      "configurePreset": "windows-release"
+    },
+    {
+      "name": "windows-debug",
+      "configurePreset": "windows-debug"
+    },
+    {
+      "name": "debug-tests",
+      "configurePreset": "debug-tests"
+    },
+    {
+      "name": "debug-generate",
+      "configurePreset": "debug",
+      "targets": [
+        "st_generate"
+      ]
+    },
+    {
+      "name": "release-tests",
+      "configurePreset": "release-tests"
+    },
+    {
+      "name": "release-generate",
+      "configurePreset": "release",
+      "targets": [
+        "st_generate"
+      ]
+    },
+    {
+      "name": "linux-release-tests",
+      "configurePreset": "linux-release-tests"
+    },
+    {
+      "name": "linux-release-generate",
+      "configurePreset": "linux-release",
+      "targets": [
+        "st_generate"
+      ]
+    },
+    {
+      "name": "macos-release-tests",
+      "configurePreset": "macos-release-tests"
+    },
+    {
+      "name": "macos-release-generate",
+      "configurePreset": "macos-release",
+      "targets": [
+        "st_generate"
+      ]
+    },
+    {
+      "name": "windows-release-tests",
+      "configurePreset": "windows-release-tests"
+    },
+    {
+      "name": "windows-release-generate",
+      "configurePreset": "windows-release",
+      "targets": [
+        "st_generate"
+      ]
+    },
+    {
+      "name": "windows-debug-tests",
+      "configurePreset": "windows-debug-tests"
+    },
+    {
+      "name": "windows-debug-generate",
+      "configurePreset": "windows-debug",
+      "targets": [
+        "st_generate"
+      ]
+    },
+    {
+      "name": "tools-check",
+      "configurePreset": "tools-check"
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "debug",
+      "configurePreset": "debug",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "release",
+      "configurePreset": "release",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "linux-release",
+      "configurePreset": "linux-release",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "macos-release",
+      "configurePreset": "macos-release",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "windows-release",
+      "configurePreset": "windows-release",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "windows-debug",
+      "configurePreset": "windows-debug",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "debug-tests",
+      "configurePreset": "debug-tests",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "release-tests",
+      "configurePreset": "release-tests",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "linux-release-tests",
+      "configurePreset": "linux-release-tests",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "macos-release-tests",
+      "configurePreset": "macos-release-tests",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "windows-release-tests",
+      "configurePreset": "windows-release-tests",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "windows-debug-tests",
+      "configurePreset": "windows-debug-tests",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "tools-check",
+      "configurePreset": "tools-check",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
+      }
+    }
+  ],
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 28,
+    "patch": 0
+  },
+  "workflowPresets": [
+    {
+      "name": "tools-check",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "tools-check"
+        },
+        {
+          "type": "build",
+          "name": "tools-check"
+        },
+        {
+          "type": "test",
+          "name": "tools-check"
+        }
+      ]
+    }
+  ]
+}

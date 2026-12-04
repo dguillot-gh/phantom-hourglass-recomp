@@ -1,0 +1,23 @@
+// Spirit Tracks for Android. Built by scripts/build.py android build (it sets local.properties and copies SDL's Java).
+buildscript {
+    repositories {
+        google()
+        // Google's mirror of Maven Central first (Maven Central sometimes answers CI runners with 429
+        // Too Many Requests); anything it lacks still comes from Maven Central.
+        maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'com.android.tools.build:gradle:8.7.3'
+    }
+}
+
+allprojects {
+    repositories {
+        google()
+        // Google's mirror of Maven Central first (Maven Central sometimes answers CI runners with 429
+        // Too Many Requests); anything it lacks still comes from Maven Central.
+        maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
+        mavenCentral()
+    }
+}
