@@ -206,7 +206,7 @@ if(WIN32 OR (UNIX AND NOT APPLE))  # (Windows and desktop Linux; Android returne
 endif()
 if(NTR_GLES_SHADERS)  # (the gles-test preset: the phone's renderer, its ES shaders and gles_compat, on the PC)
   target_sources(SpiritTracks PRIVATE src/gles_compat.cpp)
-  target_compile_definitions(SpiritTracks PRIVATE ST_GLES_TEST=1)
+  target_compile_definitions(SpiritTracks PRIVATE NTR_GLES_TEST=1)
 endif()
 if(NOT MSVC)
   # melonDS calls the Platform:: functions ntr_runtime defines and ntr_runtime calls melonDS: rescan them (GNU ld).

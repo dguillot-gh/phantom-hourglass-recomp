@@ -5,7 +5,7 @@
 
 #include <algorithm>
 
-namespace st {
+namespace ntr {
 
 enum class Layout { Bottom, Top, Both };  // the touch screen, the top screen, or both stacked
 
@@ -21,7 +21,7 @@ struct Views {
 
 // `stretch`: fill the whole window instead (the DS's shape is lost; Both splits the window between the two screens).
 // Widescreen: `wide_extra` DS pixels more on each side of the screen in layer `wide_layer` (0 top, 1 bottom, 2 both: the
-// game's 3D on both screens, main.cpp). With both, the two screens are shown joined, top above bottom, whatever the
+// game's 3D on both screens, main.cpp: Spirit Tracks). With both, the two screens are shown joined, top above bottom, whatever the
 // layout: such a scene is one tall view the game splits between them (the Tower of Spirits' rooms).
 inline Views compute_views(float win_w, float win_h, Layout layout, bool stretch = false, int wide_extra = 0,
                            int wide_layer = 1) {
@@ -111,4 +111,4 @@ inline void to_ds(const Rect& r, int extra, float px, float py, int& x, int& y, 
     x = std::clamp(wx, 0, 255);
 }
 
-}  // namespace st
+}  // namespace ntr

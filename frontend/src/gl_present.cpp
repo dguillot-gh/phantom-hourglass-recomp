@@ -8,11 +8,11 @@
 #include "font8x8_basic.h"
 #include "frontend/glad/glad.h"  // (melonDS's GL loader, which the runtime's GPU renderer uses too)
 #include "stb_truetype.h"
-#if defined(__ANDROID__) || defined(ST_GLES_TEST)
+#if defined(__ANDROID__) || defined(NTR_GLES_TEST)
 #include "gles_compat.hpp"
 #endif
 
-namespace st {
+namespace ntr {
 namespace {
 
 // The shaders' first lines: desktop GLSL 3.30, or GLSL ES 3.00 on the phone.
@@ -109,7 +109,7 @@ bool GlPresenter::init(SDL_Window* window, std::string& error) {
     if (const char* r = reinterpret_cast<const char*>(glGetString(GL_RENDERER))) version_ += std::string(" (") + r + ")";
 #if defined(__ANDROID__)
     gpu_ok_ = GLAD_GL_VERSION_3_2 && ntr::install_gles_compat();
-#elif defined(ST_GLES_TEST)
+#elif defined(NTR_GLES_TEST)
     gpu_ok_ = ntr::install_gles_compat();  // (the phone's shims, on desktop GL: the gles-test build)
     std::fprintf(stderr, "video: gles-test build: the phone's ES shaders and shims\n");
 #else
@@ -330,7 +330,7 @@ void GlPresenter::reset_hd_atlas(float px_height) {
 
 const GlPresenter::HdAtlasGlyph* GlPresenter::get_hd_glyph(uint16_t codepoint) {
     if (auto it = hd_glyphs_.find(codepoint); it != hd_glyphs_.end()) return &it->second;
-    const stbtt_fontinfo* font = hd_font_info();
+    const stbtt_fontinfo* font = game::hd_font_info();
     if (!font || !hd_font_tex_ || hd_atlas_px_ <= 0.0f) return nullptr;
 
     // Calibrate scale on capital 'H' height so Inter Bold matches the DS dialogue box proportions cleanly.
@@ -375,9 +375,9 @@ const GlPresenter::HdAtlasGlyph* GlPresenter::get_hd_glyph(uint16_t codepoint) {
 }
 
 void GlPresenter::draw_hd_text(int layer, const Rect& where, int wide_extra, const HudMove* hud, int hud_count) {
-    hd_text_draw_list(layer, hd_scratch_);
+    game::hd_text_draw_list(layer, hd_scratch_);
     if (hd_scratch_.empty() || where.w <= 0.0f || where.h <= 0.0f) return;
-    if (!hd_font_info()) return;
+    if (!game::hd_font_info()) return;
 
     const float sx = where.w / (256.0f + 2.0f * float(wide_extra));
     const float sy = where.h / 192.0f;
@@ -409,7 +409,7 @@ void GlPresenter::draw_hd_text(int layer, const Rect& where, int wide_extra, con
         const float ds_y = g.ds_y;
         for (int i = 0; i < hud_count; ++i) {
             const HudMove& m = hud[i];
-            // (The whole box inside the moved piece, not just this letter: st_text.hpp.)
+            // (The whole box inside the moved piece, not just this letter: hd_text.hpp.)
             if (g.box_x0 >= float(m.x0) - 1.0f && g.box_x1 <= float(m.x1) + 1.0f && g.box_y0 >= float(m.y0) - 1.0f &&
                 g.box_y1 <= float(m.y1) + 1.0f) {
                 ds_x += float(m.dx);
@@ -449,8 +449,8 @@ void GlPresenter::draw_hd_text(int layer, const Rect& where, int wide_extra, con
 }
 
 void GlPresenter::draw_top_subtitles_on_bottom(const Rect& where, int wide_extra, float ui) {
-    hd_text_draw_list(0, hd_scratch_);
-    if (hd_scratch_.empty() || where.w <= 0.0f || where.h <= 0.0f || !hd_font_info()) return;
+    game::hd_text_draw_list(0, hd_scratch_);
+    if (hd_scratch_.empty() || where.w <= 0.0f || where.h <= 0.0f || !game::hd_font_info()) return;
 
     // Layout & styling constants (in DS screen coordinates: 256x192)
     constexpr float kDsW = 256.0f;
@@ -614,7 +614,7 @@ void GlPresenter::thumbnail(int slot, int layer, const Rect& where) {
 }
 
 void GlPresenter::end() {
-#if defined(ST_GL_DIAGNOSTICS)
+#if defined(NTR_GL_DIAGNOSTICS)
     // OpenGL error polling can force driver work on some phones; enable only for diagnosis.
     for (GLenum e; errors_logged_ < 40 && (e = glGetError()) != GL_NO_ERROR;)
         std::fprintf(stderr, "video: OpenGL error 0x%04x (%d logged)\n", unsigned(e), ++errors_logged_);
@@ -717,4 +717,4 @@ bool GlPresenter::can_display(const ntr::Frame& frame) const {
     return checked_frame_texture_valid_;
 }
 
-}  // namespace st
+}  // namespace ntr
