@@ -24,8 +24,13 @@ extern int FfccHudMoved[32][5];
 extern int FfccHudMovedCount;
 // Frames since the game's HUD (a sprite at a side edge, top or bottom band) was last on engine A's screen (st patch).
 extern int FfccHudSeen;
-// The HUD's clusters go to their side in the top and bottom bands, the bottom bar stays at the left (Phantom Hourglass).
+// The HUD's clusters go to their side in the top and bottom bands, the bottom bar stays with the Menu button.
 extern int FfccHudSides;
+// Where the game has its HUD (ntr::HudProfile): 1 the Menu button at the right, 2 clusters hanging from the top edge,
+// 4 the hearts at the top left show the HUD is up.
+extern int FfccHudProfile;
+// GPU3D.cpp: a full-screen viewport follows the scene's wide state each frame (VBlank).
+extern int FfccWideFollowScene;
 // Stable texture mapping: quads with texture coordinates no perspective transform fits are cut into a grid.
 extern int FfccStableUV;
 // GPU3D_OpenGL.cpp: texture smoothing in the 3D shader (0 off, 1 smooth, 2 sharp).

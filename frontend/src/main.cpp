@@ -381,6 +381,9 @@ ntr::VideoSettings video_for(const Settings& s) {
     v.hud_edges = v.wide_extra > 0;  // the HUD at the wide picture's edges (touches on it are mapped back: to_ds)
     v.hud_sides = v.hud_edges;       // (as Phantom Hourglass: a HUD piece moved out keeps its place under a dialogue box,
                                      // the bands' clusters go to their side, a bar sliding out stays with the Menu button)
+    v.hud_profile.menu_bar_right = true;    // (the Menu button at the right)
+    v.hud_profile.hanging_from_top = true;  // (the train's horn cord)
+    v.wide_follow_scene = true;  // (the game sets its full-screen viewport once per scene)
     v.texture_smoothing = s.textures == 1 ? ntr::TextureSmoothing::Smooth
                           : s.textures == 2 ? ntr::TextureSmoothing::Sharp
                           : s.textures == 3 ? ntr::TextureSmoothing::Xbr : ntr::TextureSmoothing::Off;
