@@ -11,7 +11,8 @@ jobs:
       fail-fast: false
       matrix:
         # macOS paused (2026-12-04): GitHub's hosted macOS runners were often not available and the jobs were
-        # cancelled, failing the run. Add macos-latest back here to run it again.
+        # cancelled, failing the run. Run build-tools-macos.yml by hand instead (Actions tab), or add macos-latest
+        # back here.
         os: [ubuntu-latest, windows-latest]
         python: ['3.12', '3.14']
     runs-on: ${{ matrix.os }}
