@@ -316,6 +316,10 @@ final class StMenu {
                 prefs.edit().putString("language", langValues[i]).apply();
                 refresh();
             }, null);
+            row(list, "Achievements (coming soon)", () -> new AlertDialog.Builder(activity,
+                    android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Achievements")
+                    .setMessage("Coming soon: achievements for Spirit Tracks are on the way.")
+                    .setPositiveButton("OK", null).show());
             row(list, "Report a bug", () -> BugReport.share(activity));
             row(list, "Quit the game", () -> {
                 close();
