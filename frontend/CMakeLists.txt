@@ -188,7 +188,7 @@ if(WIN32 OR (UNIX AND NOT APPLE))  # (Windows and desktop Linux; Android returne
     target_compile_definitions(SpiritTracks PRIVATE ST_PC_CLANG=1)
   endif()
 endif()
-if(ST_GLES_SHADERS)  # (the gles-test preset: the phone's renderer, its ES shaders and gles_compat, on the PC)
+if(NTR_GLES_SHADERS)  # (the gles-test preset: the phone's renderer, its ES shaders and gles_compat, on the PC)
   target_sources(SpiritTracks PRIVATE src/gles_compat.cpp)
   target_compile_definitions(SpiritTracks PRIVATE ST_GLES_TEST=1)
 endif()
