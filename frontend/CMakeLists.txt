@@ -77,7 +77,7 @@ if(ANDROID)
 
   # SDL's Android activity loads the program as libmain.so and calls its SDL_main.
   add_library(main SHARED src/main.cpp src/game_module.cpp src/ph_game.cpp src/ph_hooks.cpp src/ph_stick.cpp src/ph_temple.cpp src/ph_text.cpp
-              ${PH_HD_FONT_SRC} src/png.cpp src/android_bridge.cpp src/second_display.cpp src/gl_present.cpp src/gles_compat.cpp
+              ${PH_HD_FONT_SRC} src/png.cpp src/android_bridge.cpp src/pad_input.cpp src/second_display.cpp src/gl_present.cpp src/gles_compat.cpp
               src/achievements.cpp src/log_file.cpp src/perf_log.cpp src/cpu_info.cpp src/button_map.cpp src/ph_actions.cpp src/ph_pad_hooks.cpp)
   target_include_directories(main PRIVATE src ${CMAKE_SOURCE_DIR}/third_party/stb)
   target_compile_options(main PRIVATE -O2)
@@ -145,7 +145,7 @@ else()
 endif()
 
 # ---- the program ----
-add_executable(PhantomHourglass src/main.cpp src/game_module.cpp src/ph_game.cpp src/ph_hooks.cpp src/ph_stick.cpp src/ph_temple.cpp src/ph_text.cpp
+add_executable(PhantomHourglass src/main.cpp src/pad_input.cpp src/game_module.cpp src/ph_game.cpp src/ph_hooks.cpp src/ph_stick.cpp src/ph_temple.cpp src/ph_text.cpp
                ${PH_HD_FONT_SRC} src/png.cpp src/gl_present.cpp src/menu.cpp src/achievements.cpp
                src/log_file.cpp src/perf_log.cpp src/bug_report.cpp src/cpu_info.cpp src/button_map.cpp src/ph_actions.cpp src/ph_pad_hooks.cpp)
 target_compile_definitions(PhantomHourglass PRIVATE "PH_BUILD_LABEL=\"${PH_BUILD_LABEL}\"" "NTR_BUILD_LABEL=\"${PH_BUILD_LABEL}\"")

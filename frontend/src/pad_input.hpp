@@ -6,16 +6,12 @@
 #include <mutex>
 #include <string>
 
-namespace ph {
-class Achievements;
-}
-
-namespace ph::pad {
+namespace ntr::pad {
 
 extern std::atomic<uint32_t> held;  // DS buttons held on the pad (ntr::Key bits)
 extern std::atomic<uint32_t> pressed;  // DS buttons pressed on the pad since the frontend last took them
 extern std::atomic<bool> blow;      // the Mic button: the microphone hears blowing
-extern std::atomic<bool> blow_sample; // sample-based Mic button for blow-sensitive game checks
+extern std::atomic<bool> blow_sample; // the Blow button: the microphone hears the bundled blow sample
 extern std::atomic<bool> lid;       // the Lid button: the DS is closed
 extern std::atomic<int> show;       // a screen layout asked for (0 touch screen, 1 top screen, 2 both); -1: none
 extern std::atomic<int> smooth;     // the picture filter asked for (0 sharp pixels, 1 smooth); -1: none
@@ -36,7 +32,7 @@ extern std::atomic<int> compute;           // the compute renderer asked for (1)
 extern std::atomic<bool> compute_failed;   // the compute renderer cannot run on this phone (the OpenGL one does)
 extern std::atomic<int> interpolate;       // the 3D at 60 fps asked for (1 on, 0 off); -1: no change
 extern std::atomic<int> fixes;             // the 3D fixes asked for (bits: 1 fewer seams, 2 stable textures); -1: no change
-extern std::atomic<int> wide_mode;         // widescreen asked for (0 off, 1 16:9, 2 21:9); -1: no change
+extern std::atomic<int> wide_mode;         // widescreen asked for (0 off, 1 16:9, 2 21:9, 3 16:10); -1: no change
 extern std::atomic<int> hd_text;           // HD vector dialogue text (0 off, 1 on); -1: no change
 extern std::atomic<int> subtitles;         // top text on touch (0 off, 1 on); -1: no change
 extern std::atomic<int> pad_mode;          // the controls (0 Auto, 1 Controller, 2 Touch); -1: no change
@@ -51,6 +47,5 @@ extern std::atomic<bool> unpaced;          // developer option (testing only): n
 extern std::atomic<int> map_x, map_y, map_w, map_h;
 extern std::atomic<int> map_dy;      // the minimap is drawn this far up from its place (pixels): a text box is under it
 extern std::atomic<bool> map_hidden;  // the game shows no HUD now (a cutscene): the minimap is not drawn
-extern std::atomic<ph::Achievements*> achievements;  // live achievements instance for Android JNI
 
-}  // namespace ph::pad
+}  // namespace ntr::pad

@@ -107,46 +107,6 @@ std::string win_exe_path() {
 namespace fs = std::filesystem;
 using ph::Layout;
 
-namespace ph::pad {
-std::atomic<uint32_t> held{0};
-std::atomic<uint32_t> pressed{0};
-std::atomic<bool> blow{false};
-std::atomic<bool> blow_sample{false};
-std::atomic<bool> lid{false};
-std::atomic<int> show{-1};
-std::atomic<int> smooth{-1};
-std::atomic<bool> fps{false};
-std::atomic<int> fps_corner{1};
-std::atomic<int> stretch{-1};
-std::atomic<int> game_fps10{0};
-std::atomic<int> state_save{0};
-std::atomic<int> state_load{0};
-std::atomic<int> video{-1};
-std::atomic<bool> gpu_failed{false};
-std::atomic<bool> resume_request{false};
-std::atomic<int> stick_x{0}, stick_y{0};
-std::atomic<int> stick_mode{-1};
-std::atomic<int> textures{-1};
-std::atomic<int> fixes{-1};
-std::atomic<int> interpolate{-1};
-std::atomic<int> compute{-1};
-std::atomic<bool> compute_failed{false};
-std::atomic<bool> resume_done{false};
-std::atomic<int> wide_mode{-1};
-std::atomic<int> hd_text{-1};
-std::atomic<int> subtitles{-1};
-std::atomic<int> pad_play{-1};
-std::atomic<int> pad_mode{-1};
-std::mutex pad_map_mutex;
-std::string pad_map_text;
-std::atomic<bool> pad_map_new{false};
-std::atomic<bool> unpaced{false};  // developer option (testing only): no frame limit
-std::atomic<int> map_x{0}, map_y{0}, map_w{0}, map_h{0};
-std::atomic<bool> map_hidden{false};
-std::atomic<int> map_dy{0};
-std::atomic<ph::Achievements*> achievements{nullptr};
-}  // namespace ph::pad
-
 namespace {
 
 #ifdef PH_BUILD_LABEL
@@ -734,7 +694,7 @@ public:
     }
 
     void on_audio(const int16_t* samples, size_t frames) override {
-        if (!audio_ || unpaced_ || ph::pad::unpaced.load() || s_.fast_forward.load()) return;
+        if (!audio_ || unpaced_ || ntr::pad::unpaced.load() || s_.fast_forward.load()) return;
         // Keep at most ~100 ms queued: if the output falls behind (a hitch), drop rather than lag.
         const int queued = SDL_GetAudioStreamQueued(audio_);
         ntr::perf::audio(double(queued) * 1000.0 / (48000.0 * 4), queued > 48000 * 4 / 10);
@@ -969,16 +929,16 @@ private:
                 gl_->fill({cx - 0.5f * u, cy - 0.5f * u, 1.0f * u, 1.0f * u}, 0xFFFFFFFFu);
             }
         }
-        // The minimap: the screen not shown, small, where the phone's pad put it (ph::pad::map_*), like a game's
+        // The minimap: the screen not shown, small, where the phone's pad put it (ntr::pad::map_*), like a game's
         // corner map. The same picture as that screen would show, kept to its own shape inside the rectangle.
         // (Hidden while the game shows no HUD for half a second: cutscenes. DsPad hides its frame too.)
-        ph::pad::map_hidden.store(frame.hud_absent >= 30 || two_displays);  // (two displays: each shows its screen)
-        if (v.top_shown != v.bottom_shown && !two_displays && ph::pad::map_w.load() > 0 && ph::pad::map_h.load() > 0 && frame.hud_absent < 30) {
+        ntr::pad::map_hidden.store(frame.hud_absent >= 30 || two_displays);  // (two displays: each shows its screen)
+        if (v.top_shown != v.bottom_shown && !two_displays && ntr::pad::map_w.load() > 0 && ntr::pad::map_h.load() > 0 && frame.hud_absent < 30) {
             const int layer = v.top_shown ? 1 : 0;
             const int layer_extra = layer == frame.wide_layer ? extra : 0;
             const float aspect = (256.0f + 2.0f * float(layer_extra)) / 192.0f;
-            const float bx = float(ph::pad::map_x.load()), by = float(ph::pad::map_y.load());
-            const float bw = float(ph::pad::map_w.load()), bh = float(ph::pad::map_h.load());
+            const float bx = float(ntr::pad::map_x.load()), by = float(ntr::pad::map_y.load());
+            const float bw = float(ntr::pad::map_w.load()), bh = float(ntr::pad::map_h.load());
             ph::Rect r{bx, by, bw, bh};
             if (bw / bh > aspect) r.w = bh * aspect, r.x = bx;  // (anchored to the corner it sits in: left and bottom)
             else r.h = bw / aspect, r.y = by + bh - r.h;
@@ -998,7 +958,7 @@ private:
                 }
                 const float dy = std::min(0.0f, std::max(bottom - r.h, 0.0f) - r.y);
                 r.y += dy;
-                ph::pad::map_dy.store(int(std::lround(dy)));
+                ntr::pad::map_dy.store(int(std::lround(dy)));
             }
             gl_->screen(frame, layer, r, view.smooth, extra > 0);
             // (Not the top screen's text when it is already shown as subtitles: drawn twice, at two sizes, the HD
@@ -1009,13 +969,13 @@ private:
         // Frames per second: the game's frames shown, counted over a second.
         if (count_game_frame) fps_frames_++;
         if (count_game_frame) if (const uint64_t now = SDL_GetTicks(); now - fps_since_ >= 1000) {
-            ph::pad::game_fps10 = int(fps_frames_ * 10000 / (now - fps_since_));
+            ntr::pad::game_fps10 = int(fps_frames_ * 10000 / (now - fps_since_));
             fps_frames_ = 0;
             fps_since_ = now;
         }
-        if (ph::pad::fps.load()) {  // (the PC menu, F4 and the phone menu all set it)
+        if (ntr::pad::fps.load()) {  // (the PC menu, F4 and the phone menu all set it)
             char text[16];
-            std::snprintf(text, sizeof text, "%d.%d", ph::pad::game_fps10.load() / 10, ph::pad::game_fps10.load() % 10);
+            std::snprintf(text, sizeof text, "%d.%d", ntr::pad::game_fps10.load() / 10, ntr::pad::game_fps10.load() % 10);
             // In a corner of the picture (not of the window: on the phone its bars hold the controls).
             ph::Rect pic = v.top_shown ? v.top : v.bottom;
             if (v.top_shown && v.bottom_shown) {
@@ -1025,7 +985,7 @@ private:
                 pic.w = x1 - pic.x, pic.h = y1 - pic.y;
             }
             const float size = 12 * ui, bw = size * float(std::strlen(text)) + 8 * ui, bh = size + 8 * ui;
-            const int corner = ph::pad::fps_corner.load();
+            const int corner = ntr::pad::fps_corner.load();
             const float bx = (corner & 1) ? pic.x + pic.w - bw - 4 * ui : pic.x + 4 * ui;
             const float by = (corner & 2) ? pic.y + pic.h - bh - 4 * ui : pic.y + 4 * ui;
             gl_->fill({bx, by, bw, bh}, 0xA0000000);
@@ -1084,7 +1044,7 @@ private:
             ms.language = view.language;
             ms.europe = s_.europe;
             ms.hd_text = view.hd_text;
-            ms.unpaced = ph::pad::unpaced.load();
+            ms.unpaced = ntr::pad::unpaced.load();
             ms.subtitles = view.subtitles;
             ms.buttons = view.buttons;
             ms.pad_play = view.pad_play;
@@ -1092,7 +1052,7 @@ private:
             ms.rom_patched = s_.rom_patched;
             if (page == 2) ms.achievements = s_.achievements.snapshot();
             const int layer = view.layout == Layout::Top ? 0 : 1;  // the screen the player looks at
-            menu.draw(*gl_, ms, float(w), float(h), ui, float(ph::pad::game_fps10.load()) / 10.0f,
+            menu.draw(*gl_, ms, float(w), float(h), ui, float(ntr::pad::game_fps10.load()) / 10.0f,
                       [&](int slot, const ph::Rect& r) { gl_->thumbnail(slot, layer, r); });
         }
 #else
@@ -1111,7 +1071,7 @@ private:
         perf_hint_.start(int64_t(kFrameSeconds * 1e9));
         if (work_start_.time_since_epoch().count() != 0 && !s_.paused.load() && !s_.fast_forward.load())
             perf_hint_.report(std::chrono::duration_cast<std::chrono::nanoseconds>(now - work_start_).count());
-        if (unpaced_ || ph::pad::unpaced.load() || s_.fast_forward.load()) {
+        if (unpaced_ || ntr::pad::unpaced.load() || s_.fast_forward.load()) {
             next_ = now;
             work_start_ = clock::now();
             perf_end_ = {};
@@ -1707,7 +1667,7 @@ int run_launcher(const fs::path& data_dir, fs::path& rom_path, const fs::path& m
             {"Fullscreen", {"Off", "On"}, s.fullscreen ? 1 : 0, {true, true}},
             {"HD text", {"Off", "On"}, s.hd_text ? 1 : 0, {true, true}},
             // Developer option, for testing only (gameplay bugs may happen; not saved): no 60 fps limit, no sound.
-            {"Developer (testing only)", {"60 fps", "Unpaced"}, ph::pad::unpaced.load() ? 1 : 0, {true, true}},
+            {"Developer (testing only)", {"60 fps", "Unpaced"}, ntr::pad::unpaced.load() ? 1 : 0, {true, true}},
             // Developer option: the frame timing log in log.txt, with each slow frame (for slowdown reports).
             {"Performance log (developer)", {"Off", "On"}, s.perf_log ? 1 : 0, {true, true}},
         };
@@ -1758,7 +1718,7 @@ int run_launcher(const fs::path& data_dir, fs::path& rom_path, const fs::path& m
                     case 5: s.interp = c == 1; break;
                     case 6: s.fullscreen = c == 1; break;
                     case 7: s.hd_text = c == 1; break;
-                    case 8: ph::pad::unpaced = c == 1; break;  // (not saved: the next start is paced)
+                    case 8: ntr::pad::unpaced = c == 1; break;  // (not saved: the next start is paced)
                     case 9: s.perf_log = c == 1; break;
                     default: break;
                 }
@@ -1983,8 +1943,8 @@ int main(int argc, char** argv) {
 #ifdef __ANDROID__
     settings.layout = Layout::Bottom;  // (on the phone the on-screen pad chooses the screens: it starts on the touch screen)
 #endif
-    ph::pad::fps = settings.fps;
-    ph::pad::fps_corner = settings.fps_corner;
+    ntr::pad::fps = settings.fps;
+    ntr::pad::fps_corner = settings.fps_corner;
     ph::set_hd_text_enabled(settings.hd_text || settings.subtitles);
 
     // ---- window: the largest whole multiple of the DS screen that fits the desktop with room to spare ----
@@ -2023,7 +1983,7 @@ int main(int argc, char** argv) {
     shared.shot_dir = data_dir / "screenshots";
     shared.state_dir = data_dir / "states";
     shared.achievements.load(data_dir / "saves" / "achievements.txt", read_only_save || testing);
-    ph::pad::achievements.store(&shared.achievements);
+    ph::live_achievements.store(&shared.achievements);
     Host host(shared, window, audio, std::move(script), exit_after, unpaced);
     host.set_start_slot(migration.slot);
     // (a benchmark, --exit-after-frames without a script, may start from the resume state: --continue)
@@ -2162,7 +2122,7 @@ int main(int argc, char** argv) {
         ms.language = settings.language;
         ms.europe = is_europe;
         ms.hd_text = settings.hd_text;
-        ms.unpaced = ph::pad::unpaced.load();
+        ms.unpaced = ntr::pad::unpaced.load();
         ms.subtitles = settings.subtitles;
         ms.buttons = settings.buttons;
         ms.pad_play = settings.pad_play;
@@ -2191,15 +2151,15 @@ int main(int argc, char** argv) {
         settings.interp = ms.interp;
         settings.compute = ms.compute;
         settings.language = ms.language;
-        ph::pad::unpaced = ms.unpaced;  // (not saved: every start is paced again)
+        ntr::pad::unpaced = ms.unpaced;  // (not saved: every start is paced again)
         if (ms.hd_text != settings.hd_text || ms.subtitles != settings.subtitles) {
             settings.hd_text = ms.hd_text;
             settings.subtitles = ms.subtitles;
             ph::set_hd_text_enabled(settings.hd_text || settings.subtitles);
         }
         if (ms.fullscreen != settings.fullscreen) set_fullscreen(ms.fullscreen);
-        ph::pad::fps = settings.fps;
-        ph::pad::fps_corner = settings.fps_corner;
+        ntr::pad::fps = settings.fps;
+        ntr::pad::fps_corner = settings.fps_corner;
         if (lang_changed) {
             if (!testing) save_settings(settings_path, settings);
             shared.say("Language applies on next launch (not Continue)", 5000);
@@ -2403,7 +2363,7 @@ int main(int argc, char** argv) {
                         settings.smooth = !settings.smooth;
                     } else if (k == SDL_SCANCODE_F4) {  // FPS counter
                         settings.fps = !settings.fps;
-                        ph::pad::fps = settings.fps;
+                        ntr::pad::fps = settings.fps;
                     } else if (k == SDL_SCANCODE_F12) {  // screenshot of both screens
                         shared.shot_request = true;
                     } else if (k == SDL_SCANCODE_F5) {  // save state, to the slot chosen in the menu
@@ -2425,15 +2385,15 @@ int main(int argc, char** argv) {
         shared.pad_connected = pad != nullptr;
         if (hold_back_start && !(gamepad_buttons(pad, settings.stick, settings.buttons) & ntr::KeyStart)) hold_back_start = false;
         shared.pad_mode = settings.pad_mode;
-        shared.held = (menu_open ? 0u : keyboard_buttons(settings.buttons) | gamepad_buttons(pad, settings.stick, settings.buttons)) | ph::pad::held.load();
-        if (const uint32_t p = ph::pad::pressed.exchange(0); p && !menu_open) shared.pressed |= p;
+        shared.held = (menu_open ? 0u : keyboard_buttons(settings.buttons) | gamepad_buttons(pad, settings.stick, settings.buttons)) | ntr::pad::held.load();
+        if (const uint32_t p = ntr::pad::pressed.exchange(0); p && !menu_open) shared.pressed |= p;
         if (hold_back_start) shared.held = shared.held & ~ntr::KeyStart, shared.pressed &= ~ntr::KeyStart;  // (on-screen presses)
         // The analog stick: the gamepad's left stick or the phone's on-screen one, whichever is pushed farther.
-        if (const int want = ph::pad::stick_mode.exchange(-1); want >= 0) settings.stick = want != 0;
+        if (const int want = ntr::pad::stick_mode.exchange(-1); want >= 0) settings.stick = want != 0;
         shared.stick_on = settings.stick && !menu_open;
         shared.pad_play = settings.pad_play && !rom_patched && !menu_open;
         {
-            float sx = float(ph::pad::stick_x.load()) / 1000.0f, sy = float(ph::pad::stick_y.load()) / 1000.0f;
+            float sx = float(ntr::pad::stick_x.load()) / 1000.0f, sy = float(ntr::pad::stick_y.load()) / 1000.0f;
             if (pad && settings.stick) {
                 const float gx = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX) / 32767.0f;
                 const float gy = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTY) / 32767.0f;
@@ -2442,7 +2402,7 @@ int main(int argc, char** argv) {
             shared.stick_x = int(std::clamp(sx, -1.0f, 1.0f) * 1000.0f);
             shared.stick_y = int(std::clamp(sy, -1.0f, 1.0f) * 1000.0f);
             // (the pointer on the game's screens takes the stick whatever the analog stick setting)
-            float px = float(ph::pad::stick_x.load()) / 1000.0f, py = float(ph::pad::stick_y.load()) / 1000.0f;
+            float px = float(ntr::pad::stick_x.load()) / 1000.0f, py = float(ntr::pad::stick_y.load()) / 1000.0f;
             if (pad) {
                 const float gx = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX) / 32767.0f;
                 const float gy = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTY) / 32767.0f;
@@ -2454,62 +2414,62 @@ int main(int argc, char** argv) {
         shared.fast_forward = !menu_open && keys[SDL_SCANCODE_GRAVE];
         // The microphone: M / stick click provides generated noise for shouting; N plays the blow sample.
         shared.blow = (!menu_open && keys[SDL_SCANCODE_M]) ||
-                      (pad && SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_RIGHT_STICK)) || ph::pad::blow.load();
-        shared.blow_sample = (!menu_open && keys[SDL_SCANCODE_N]) || ph::pad::blow_sample.load();
+                      (pad && SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_RIGHT_STICK)) || ntr::pad::blow.load();
+        shared.blow_sample = (!menu_open && keys[SDL_SCANCODE_N]) || ntr::pad::blow_sample.load();
         // The lid: closed while C is held (or the pad's Lid button is on).
-        ntr::set_lid_closed((!menu_open && keys[SDL_SCANCODE_C]) || ph::pad::lid.load());
+        ntr::set_lid_closed((!menu_open && keys[SDL_SCANCODE_C]) || ntr::pad::lid.load());
         // Choices from the Android app's on-screen pad and menu.
         bool changed = false;
-        if (const int want = ph::pad::show.exchange(-1); want >= 0 && want <= 2) settings.layout = Layout(want), changed = true;
-        if (const int want = ph::pad::smooth.exchange(-1); want >= 0) settings.smooth = want != 0, changed = true;
-        if (const int want = ph::pad::hd_text.exchange(-1); want >= 0) {
+        if (const int want = ntr::pad::show.exchange(-1); want >= 0 && want <= 2) settings.layout = Layout(want), changed = true;
+        if (const int want = ntr::pad::smooth.exchange(-1); want >= 0) settings.smooth = want != 0, changed = true;
+        if (const int want = ntr::pad::hd_text.exchange(-1); want >= 0) {
             settings.hd_text = want != 0;
             ph::set_hd_text_enabled(settings.hd_text || settings.subtitles);
             changed = true;
         }
-        if (const int want = ph::pad::subtitles.exchange(-1); want >= 0) {
+        if (const int want = ntr::pad::subtitles.exchange(-1); want >= 0) {
             settings.subtitles = want != 0;
             ph::set_hd_text_enabled(settings.hd_text || settings.subtitles);
             changed = true;
         }
-        if (const int want = ph::pad::pad_play.exchange(-1); want >= 0) settings.pad_play = want != 0, changed = true;
-        if (const int want = ph::pad::pad_mode.exchange(-1); want >= 0) settings.pad_mode = want, changed = true;
-        if (ph::pad::pad_map_new.exchange(false)) {
-            std::lock_guard<std::mutex> lock(ph::pad::pad_map_mutex);
-            ntr::parse_pad_map(ph::pad::pad_map_text, settings.buttons);
+        if (const int want = ntr::pad::pad_play.exchange(-1); want >= 0) settings.pad_play = want != 0, changed = true;
+        if (const int want = ntr::pad::pad_mode.exchange(-1); want >= 0) settings.pad_mode = want, changed = true;
+        if (ntr::pad::pad_map_new.exchange(false)) {
+            std::lock_guard<std::mutex> lock(ntr::pad::pad_map_mutex);
+            ntr::parse_pad_map(ntr::pad::pad_map_text, settings.buttons);
             changed = true;
         }
-        if (const int want = ph::pad::stretch.exchange(-1); want >= 0) settings.stretch = want != 0, changed = true;
+        if (const int want = ntr::pad::stretch.exchange(-1); want >= 0) settings.stretch = want != 0, changed = true;
         bool video = false;
-        if (const int want = ph::pad::wide_mode.exchange(-1); want >= 0 && want <= 2) {
+        if (const int want = ntr::pad::wide_mode.exchange(-1); want >= 0 && want <= 2) {
             const bool on = want != 0;
             const int mode = on ? want : settings.wide_mode;
             if (settings.wide != on || (on && settings.wide_mode != mode))
                 settings.wide = on, settings.wide_mode = mode, changed = video = true;
         }
-        if (const int want = ph::pad::textures.exchange(-1); want >= 0 && want <= 3 && want != settings.textures)
+        if (const int want = ntr::pad::textures.exchange(-1); want >= 0 && want <= 3 && want != settings.textures)
             settings.textures = want, changed = video = true;
-        if (const int want = ph::pad::fixes.exchange(-1); want >= 0 && want <= 3 && want != settings.fixes)
+        if (const int want = ntr::pad::fixes.exchange(-1); want >= 0 && want <= 3 && want != settings.fixes)
             settings.fixes = want, changed = video = true;
-        if (const int want = ph::pad::interpolate.exchange(-1); want >= 0 && (want != 0) != settings.interp)
+        if (const int want = ntr::pad::interpolate.exchange(-1); want >= 0 && (want != 0) != settings.interp)
             settings.interp = want != 0, changed = video = true;
-        if (const int want = ph::pad::compute.exchange(-1); want >= 0 && (want != 0) != settings.compute)
+        if (const int want = ntr::pad::compute.exchange(-1); want >= 0 && (want != 0) != settings.compute)
             settings.compute = want != 0, changed = video = true;
-        ph::pad::compute_failed = shared.compute_failed.load();
-        if (const int want = ph::pad::video.exchange(-1); want >= 0) {  // (gpu << 8) | scale
+        ntr::pad::compute_failed = shared.compute_failed.load();
+        if (const int want = ntr::pad::video.exchange(-1); want >= 0) {  // (gpu << 8) | scale
             settings.gpu = (want >> 8) != 0;
             if (std::find(std::begin(kScales), std::end(kScales), want & 0xFF) != std::end(kScales)) settings.scale = want & 0xFF;
             changed = video = true;
         }
-        ph::pad::gpu_failed = shared.gpu_failed.load();
-        if (ph::pad::resume_request.exchange(false)) {  // (the phone's Quit, before it ends the app)
+        ntr::pad::gpu_failed = shared.gpu_failed.load();
+        if (ntr::pad::resume_request.exchange(false)) {  // (the phone's Quit, before it ends the app)
             shared.resume_done = false;
             if (testing || migration.slot || shared.started.load() != 1) shared.resume_done = true;
             else shared.state_save = kResumeSlot;
         }
-        ph::pad::resume_done = shared.resume_done.load();
-        if (const int slot = ph::pad::state_save.exchange(0); slot >= 1 && slot <= kSlots) shared.state_save = slot;
-        if (const int slot = ph::pad::state_load.exchange(0); slot >= 1 && slot <= kSlots) shared.state_load = slot;
+        ntr::pad::resume_done = shared.resume_done.load();
+        if (const int slot = ntr::pad::state_save.exchange(0); slot >= 1 && slot <= kSlots) shared.state_save = slot;
+        if (const int slot = ntr::pad::state_load.exchange(0); slot >= 1 && slot <= kSlots) shared.state_load = slot;
         if (changed) publish(video);
 
         // The stylus: the mouse's left button or the finger, where the touch screen is shown.
@@ -2585,13 +2545,13 @@ int main(int argc, char** argv) {
         // Frames per second: the game's frames that reached the screen, counted over a second.
         if (fresh) fps_frames++;
         if (const uint64_t now = SDL_GetTicks(); now - fps_since >= 1000) {
-            ph::pad::game_fps10 = int(fps_frames * 10000 / (now - fps_since));
+            ntr::pad::game_fps10 = int(fps_frames * 10000 / (now - fps_since));
             fps_frames = 0;
             fps_since = now;
         }
-        if (ph::pad::fps.load()) {
+        if (ntr::pad::fps.load()) {
             char text[16];
-            std::snprintf(text, sizeof text, "%d.%d", ph::pad::game_fps10.load() / 10, ph::pad::game_fps10.load() % 10);
+            std::snprintf(text, sizeof text, "%d.%d", ntr::pad::game_fps10.load() / 10, ntr::pad::game_fps10.load() % 10);
             const float k = std::max(1.0f, float(win_ph) / 360.0f);  // (8x8 text, scaled to the screen)
             SDL_SetRenderScale(renderer, k, k);
             SDL_SetRenderDrawColor(renderer, 0, 0, 0, 160);
@@ -2647,7 +2607,7 @@ int main(int argc, char** argv) {
 
     shared.quit = true;
     SDL_WaitThread(thread, nullptr);
-    ph::pad::achievements.store(nullptr);
+    ph::live_achievements.store(nullptr);
 #ifdef __ANDROID__
     if (lifecycle_watch_registered) SDL_RemoveEventWatch(watch_android_lifecycle, &shared);
 #endif

@@ -3,6 +3,7 @@
 // persists unlocks locally in <data-dir>/saves/achievements.txt, and renders unlock toasts.
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 #include <filesystem>
 #include <mutex>
@@ -213,5 +214,8 @@ private:
     mutable std::vector<AchievementToast> toast_queue_;
     RuntimeTrackers tr_;
 };
+
+// The running game's achievements (nullptr when none): the Android app's achievements page reads them.
+extern std::atomic<Achievements*> live_achievements;
 
 }  // namespace ph
