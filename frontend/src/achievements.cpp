@@ -1112,3 +1112,18 @@ void Achievements::draw_toast(GlPresenter& gl, int win_w, int win_h, float ui, u
 std::atomic<Achievements*> live_achievements{nullptr};
 
 }  // namespace ph
+
+// Phantom Hourglass's achievements for the engine (game.hpp).
+namespace ntr::game {
+
+bool achievements(AchievementsSnapshot& out) {
+    ph::Achievements* a = ph::live_achievements.load();
+    if (a) out = a->snapshot();
+    return a != nullptr;
+}
+
+void reset_achievements() {
+    if (ph::Achievements* a = ph::live_achievements.load()) a->reset_all();
+}
+
+}  // namespace ntr::game
