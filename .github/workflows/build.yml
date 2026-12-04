@@ -144,7 +144,7 @@ jobs:
           done
           exit 1
       - name: SDL source
-        run: git clone --depth 1 -b release-3.4.18 https://github.com/libsdl-org/SDL.git "$RUNNER_TEMP/sdl3-src"
+        run: git clone --depth 1 -b release-3.4.22 https://github.com/libsdl-org/SDL.git "$RUNNER_TEMP/sdl3-src"
       - name: Phone clang + lld for the optimised game build (GameOptimizer.java)
         run: python3 tools/ondevice/fetch_termux_clang.py "$RUNNER_TEMP/device-clang"
       - name: Build shell APK
