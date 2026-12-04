@@ -194,7 +194,7 @@ if(WIN32 OR (UNIX AND NOT APPLE))  # (Windows and desktop Linux; Android returne
     target_compile_definitions(PhantomHourglass PRIVATE PH_PC_CLANG=1)
   endif()
 endif()
-if(PH_GLES_SHADERS)  # (the gles-test preset: the phone's renderer, its ES shaders and gles_compat, on the PC)
+if(NTR_GLES_SHADERS)  # (the gles-test preset: the phone's renderer, its ES shaders and gles_compat, on the PC)
   target_sources(PhantomHourglass PRIVATE src/gles_compat.cpp)
   target_compile_definitions(PhantomHourglass PRIVATE PH_GLES_TEST=1)
 endif()

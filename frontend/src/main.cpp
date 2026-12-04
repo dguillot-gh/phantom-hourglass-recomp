@@ -378,6 +378,7 @@ ntr::VideoSettings video_for(const Settings& s) {
     v.wide_extra = s.gpu && s.wide ? (s.wide_mode == 2 ? kUltraWideExtra : kWideExtra) : 0;
     v.hud_edges = v.wide_extra > 0;  // the HUD at the wide picture's edges (touches on it are mapped back: to_ds)
     v.hud_sides = v.hud_edges;       // (the rupee count with its icon, the menu bar with the Menu button)
+    v.hud_profile.hearts_top_left = true;  // (the Menu button at the left)
     v.texture_smoothing = s.textures == 1 ? ntr::TextureSmoothing::Smooth
                           : s.textures == 2 ? ntr::TextureSmoothing::Sharp
                           : s.textures == 3 ? ntr::TextureSmoothing::Xbr : ntr::TextureSmoothing::Off;
