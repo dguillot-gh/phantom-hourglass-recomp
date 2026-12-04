@@ -6,7 +6,7 @@
 
 #include "gl_present.hpp"
 
-namespace ph {
+namespace ntr {
 namespace {
 
 // The Android menu's colours.
@@ -30,6 +30,7 @@ std::vector<const AchievementView*> filtered_achievements(const AchievementsSnap
 enum RowId { kCategory, kScreen, kRenderer, kResolution, kTextures, kFixes, kFrameRate, kPicture, kHdText, kSubtitles, kSize, kWide, kFps, kFullscreen, kStick, kLanguage,
              kPadPlay, kPadMode, kPadLayout, kBindFace, kBindMove, kBindReset, kDev, kContinue, kReport, kQuit, kRowCount };
 constexpr int kScales[] = {2, 4, 6, 8};
+constexpr int kWideModes[] = {0, 3, 1, 2};  // the Widescreen row: 4:3 (off), 16:10, 16:9, 21:9
 constexpr int kUsaLanguages[] = {-1, 1, 2, 5};        // Auto, English, French, Spanish (AZEE)
 constexpr int kEurLanguages[] = {-1, 1, 2, 3, 4, 5};  // Auto, English, French, German, Italian, Spanish (AZEP)
 constexpr int kColumns = 4;  // of the save state slots
@@ -110,7 +111,12 @@ Menu::Geometry Menu::geometry(const MenuState& s, float win_w, float win_h, floa
     r[kHdText] = {"HD text", {"Off", "On"}, s.hd_text ? 1 : 0, {true, true}, {}, {}};
     r[kSubtitles] = {"Top text on touch", {"Off", "On"}, s.subtitles ? 1 : 0, {true, true}, {}, {}};
     r[kSize] = {"Picture size", {"Fit", "Stretch"}, s.stretch ? 1 : 0, {true, true}, {}, {}};
-    r[kWide] = {"Widescreen (test)", {"4:3", "16:9"}, s.wide && s.gpu ? 1 : 0, {true, s.gpu}, {}, {}};
+    {
+        int chosen = 0;
+        for (int i = 1; i < 4; i++)
+            if (s.wide && s.gpu && kWideModes[i] == s.wide_mode) chosen = i;
+        r[kWide] = {"Widescreen", {"4:3", "16:10", "16:9", "21:9"}, chosen, {true, s.gpu, s.gpu, s.gpu}, {}, {}};
+    }
     r[kFps] = {"FPS counter", {"Off", "Top L", "Top R", "Bot L", "Bot R"}, s.fps ? s.fps_corner + 1 : 0,
                {true, true, true, true, true}, {}, {}};
     r[kFullscreen] = {"Fullscreen", {"Off", "On"}, s.fullscreen ? 1 : 0, {true, true}, {}, {}};
@@ -243,8 +249,9 @@ MenuResult Menu::choose(int row, int choice, MenuState& s) {
         case kSubtitles: s.subtitles = choice == 1; break;
         case kSize: s.stretch = choice == 1; break;
         case kWide:
-            if (choice == 1 && !s.gpu) return MenuResult::None;
-            s.wide = choice == 1;
+            if (choice != 0 && !s.gpu) return MenuResult::None;
+            s.wide = choice != 0;
+            if (s.wide) s.wide_mode = kWideModes[choice];
             break;
         case kFps:
             s.fps = choice != 0;
@@ -284,6 +291,7 @@ MenuResult Menu::key(SDL_Scancode key, MenuState& s) {
         return MenuResult::None;
     }
     if (page == 2) {
+        if (s.achievements.total_count == 0) return MenuResult::None;  // ("Coming soon")
         const auto items = filtered_achievements(s.achievements, ach_filter);
         const int max_scroll = std::max(0, int(items.size()) - 1);
         if (key == SDL_SCANCODE_UP) ach_scroll = std::max(0, ach_scroll - 1);
@@ -390,6 +398,7 @@ MenuResult Menu::click(float x, float y, float win_w, float win_h, float ui, Men
             return MenuResult::None;
         }
     if (page == 2) {
+        if (s.achievements.total_count == 0) return MenuResult::None;  // ("Coming soon")
         for (int f = 0; f < 3; f++) {
             if (g.ach_filters[size_t(f)].contains(x, y)) {
                 ach_filter = f;
@@ -480,6 +489,14 @@ void Menu::draw_panel(ntr::GlPresenter& gl, const MenuState& s, float win_w, flo
 
     if (page == 2) {
         const auto& snap = s.achievements;
+        if (snap.total_count == 0) {  // a game without achievements (yet)
+            const float y0 = g.tabs[0].y + g.tabs[0].h + 40 * ui;
+            const char* line = "Achievements for this game are on the way.";
+            gl.text(p.x + pad, y0, text * 1.2f, "Coming soon", kGold);
+            gl.text(p.x + pad, y0 + text * 2.2f, std::min(11 * ui, (p.w - 2 * pad) / float(std::strlen(line))), line, kHint);
+            gl.text(p.x + pad, win_h - pad - small, small, "Tab: page.", kHint);
+            return;
+        }
         const float sum_y = g.tabs[0].y + g.tabs[0].h + 14 * ui;
         const int pct = snap.total_count > 0 ? (snap.unlocked_count * 100 / snap.total_count) : 0;
         char hdr[96];
@@ -642,4 +659,4 @@ void Menu::draw_panel(ntr::GlPresenter& gl, const MenuState& s, float win_w, flo
     gl.text(p.x + pad, win_h - pad - small, hint_size, hint, capture >= 0 ? kAccent : kHint);
 }
 
-}  // namespace ph
+}  // namespace ntr

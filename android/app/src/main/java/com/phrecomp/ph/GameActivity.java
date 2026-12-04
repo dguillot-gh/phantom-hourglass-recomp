@@ -72,6 +72,7 @@ public class GameActivity extends SDLActivity {
         }
         if (hardware && prefs.getBoolean("wide", false)) args.add("--wide");
         if (hardware && prefs.getInt("wide_mode", 1) == 2) args.add("--wide21");
+        if (hardware && prefs.getInt("wide_mode", 1) == 3) args.add("--wide1610");
         final String[] textures = {"pixels", "smooth", "sharp", "xbr"};
         args.add("--textures");
         args.add(textures[Math.max(0, Math.min(3, prefs.getInt("textures", 0)))]);
@@ -186,7 +187,7 @@ public class GameActivity extends SDLActivity {
         PhInput.nativeSetStretch(prefs.getBoolean("stretch", false));
         PhInput.nativeSetStickMode(pad.stickMode());
         final int wideMode = prefs.getBoolean("wide", false) && prefs.getBoolean("gpu", true)
-                ? Math.max(1, Math.min(2, prefs.getInt("wide_mode", 1))) : 0;
+                ? Math.max(1, Math.min(3, prefs.getInt("wide_mode", 1))) : 0;
         pad.setWide(wideMode);
         PhInput.nativeSetWide(wideMode);
         if (portrait()) pad.setScreen(PhInput.SCREEN_BOTH);

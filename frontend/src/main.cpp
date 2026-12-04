@@ -17,7 +17,7 @@
 //
 //   PhantomHourglass.exe <rom.nds> [--save-file F] [--data-dir D] [--input-script S] [--exit-after-frames N]
 //                        [--fullscreen] [--unpaced] [--module M] [--read-only-save] [--renderer software|gpu|compute]
-//                        [--scale 2|4|6|8] [--continue] [--wide] [--wide21] [--textures pixels|smooth|sharp|xbr]
+//                        [--scale 2|4|6|8] [--continue] [--wide] [--wide21] [--wide1610] [--textures pixels|smooth|sharp|xbr]
 //                        [--fixes 0-3] [--language auto|en|fr|de|it|es] [--hd-text] [--setup] [--no-launcher]
 //                        [--pad-mode auto|controller|touch] [--interpolate] [--fps-probe] [--gx-probe] [--gx-check] [--gx-dump-at-frame N]
 // --pad-mode: the Controls setting for this run (a scripted test starts from the defaults, Auto, which uses Button
@@ -120,6 +120,7 @@ constexpr int kScales[] = {2, 4, 6, 8};
 constexpr int kSlots = 12;  // save state slots
 constexpr int kWideExtra = 43;  // widescreen (a test): 256 + 2 x 43 = 342 pixels across 192, about 16:9
 constexpr int kUltraWideExtra = 96;  // 256 + 2 x 96 = 448 pixels across 192, 21:9
+constexpr int kWide1610Extra = 26;  // 256 + 2 x 26 = 308 pixels across 192, 16:10 (Steam Deck, tablets)
 // Phantom Hourglass's Menu button on the touch screen (DS pixels, the HUD's bottom band, at the left): a gamepad's
 // Start taps it, since the game opens its menu only by touch (issue #24).
 constexpr int kMenuButtonX = 20, kMenuButtonY = 182;
@@ -248,7 +249,7 @@ struct Settings {
     bool stretch = false; // the picture stretched over the whole window (else the DS's shape, with bars)
     bool stick = false;   // the analog stick moves Link (a gamepad's left stick, the phone's on-screen stick)
     bool wide = false;    // widescreen, 16:9 (a test; GPU and Compute renderers)
-    int wide_mode = 1;    // 1: 16:9, 2: 21:9
+    int wide_mode = 1;    // 1: 16:9, 2: 21:9, 3: 16:10
     int textures = 0;     // the 3D's textures with the GPU renderer: 0 the DS's pixels, 1 smooth, 2 sharp, 3 xBR
     int fixes = 0;        // 3D fixes, bits: 1 fewer seams (GPU renderer's better polygons), 2 stable textures (no warp)
     int language = kLangAuto;  // DS firmware language: -1 auto (system locale), 0-5 explicit DS code
@@ -280,7 +281,7 @@ Settings load_settings(const fs::path& p) {
         else if (k == "stretch") s.stretch = v == "1";
         else if (k == "stick") s.stick = v == "1";
         else if (k == "wide") s.wide = v == "1";
-        else if (k == "wide_mode") s.wide_mode = std::clamp(std::atoi(v.c_str()), 1, 2);
+        else if (k == "wide_mode") s.wide_mode = std::clamp(std::atoi(v.c_str()), 1, 3);
         else if (k == "textures") s.textures = std::clamp(std::atoi(v.c_str()), 0, 3);
         else if (k == "fixes") s.fixes = std::clamp(std::atoi(v.c_str()), 0, 3);
         else if (k == "language") {
@@ -337,7 +338,7 @@ ntr::VideoSettings video_for(const Settings& s) {
 #ifdef __ANDROID__
     if (s.compute) v.scale = std::min(v.scale, 4);  // (its tile memory at 6x: some 300 MB of a phone's graphics memory)
 #endif
-    v.wide_extra = s.gpu && s.wide ? (s.wide_mode == 2 ? kUltraWideExtra : kWideExtra) : 0;
+    v.wide_extra = !s.gpu || !s.wide ? 0 : s.wide_mode == 2 ? kUltraWideExtra : s.wide_mode == 3 ? kWide1610Extra : kWideExtra;
     v.hud_edges = v.wide_extra > 0;  // the HUD at the wide picture's edges (touches on it are mapped back: to_ds)
     v.hud_sides = v.hud_edges;       // (the rupee count with its icon, the menu bar with the Menu button)
     v.hud_profile.hearts_top_left = true;  // (the Menu button at the left)
@@ -1020,7 +1021,7 @@ private:
                         gl_->set_thumbnail(i, px.data());
                 }
             }
-            ph::Menu menu;
+            ntr::Menu menu;
             menu.open = true;
             menu.page = page;
             menu.category = category;
@@ -1030,13 +1031,14 @@ private:
             menu.ach_filter = ach_filter;
             menu.ach_scroll = ach_scroll;
             menu.ach_reset_confirm = ach_reset_confirm;
-            ph::MenuState ms{view.layout, view.gpu, view.scale, view.smooth, view.fps, view.fullscreen, s_.gpu_failed.load(),
+            ntr::MenuState ms{view.layout, view.gpu, view.scale, view.smooth, view.fps, view.fullscreen, s_.gpu_failed.load(),
                              view.slot, times_};
             ms.fps_corner = view.fps_corner;
             ms.stretch = view.stretch;
             ms.resume_time = resume_time_;
             ms.stick = view.stick;
             ms.wide = view.wide;
+            ms.wide_mode = view.wide_mode;
             ms.textures = view.textures;
             ms.fixes = view.fixes;
             ms.interp = view.interp;
@@ -1653,6 +1655,10 @@ int run_launcher(const fs::path& data_dir, fs::path& rom_path, const fs::path& m
                              " made with another ROM (for example a patched one): open one with it, save in the game";
         }
         const bool gl = s.gpu && !s.compute;  // (texture filtering: the OpenGL renderer only)
+        constexpr int kWideModes[] = {0, 3, 1, 2};  // the Widescreen row: 4:3 (off), 16:10, 16:9, 21:9
+        int wide = 0;
+        for (int i = 1; i < 4; i++)
+            if (s.wide && s.gpu && kWideModes[i] == s.wide_mode) wide = i;
         int res = 1;
         for (int i = 0; i < 4; i++)
             if (kScales[i] == s.scale) res = i;
@@ -1661,7 +1667,7 @@ int run_launcher(const fs::path& data_dir, fs::path& rom_path, const fs::path& m
             {"Renderer", {"Software", "GPU", "Compute"}, !s.gpu ? 0 : s.compute ? 2 : 1, {true, true, true}},
             {"Resolution", {"2x", "4x", "6x", "8x"}, res, {s.gpu, s.gpu, s.gpu, s.gpu}},
             {"3D textures", {"Pixels", "Smooth", "Sharp", "xBR"}, gl ? s.textures : 0, {true, gl, gl, gl}},
-            {"Widescreen", {"4:3", "16:9", "21:9"}, s.gpu && s.wide ? s.wide_mode : 0, {true, s.gpu, s.gpu}},
+            {"Widescreen", {"4:3", "16:10", "16:9", "21:9"}, wide, {true, s.gpu, s.gpu, s.gpu}},
             // 3D at 60 fps by blending the game's 30 fps 3D (a test: off until tried; one frame more latency).
             {"3D frame rate (test)", {"30 fps", "60 fps"}, s.interp ? 1 : 0, {true, true}},
             {"Fullscreen", {"Off", "On"}, s.fullscreen ? 1 : 0, {true, true}},
@@ -1713,7 +1719,7 @@ int run_launcher(const fs::path& data_dir, fs::path& rom_path, const fs::path& m
                     case 3: s.textures = c; break;
                     case 4:
                         s.wide = c != 0;
-                        if (c) s.wide_mode = c;
+                        if (c) s.wide_mode = kWideModes[c];
                         break;
                     case 5: s.interp = c == 1; break;
                     case 6: s.fullscreen = c == 1; break;
@@ -1738,7 +1744,7 @@ int main(int argc, char** argv) {
     fs::path rom_path, save_path, data_dir, script_path, module_path = ntr::default_module_path();
     uint64_t exit_after = 0;
     int pad_mode_arg = -1;  // --pad-mode
-    bool fullscreen_arg = false, unpaced = false, read_only_save = false, continue_arg = false, wide_arg = false, wide21_arg = false;
+    bool fullscreen_arg = false, unpaced = false, read_only_save = false, continue_arg = false, wide_arg = false, wide21_arg = false, wide1610_arg = false;
     bool fps_probe_arg = false, hd_text_arg = false, setup_arg = false, no_launcher_arg = false;
     int migrate_arg = 0;
     Migration migration;
@@ -1765,6 +1771,7 @@ int main(int argc, char** argv) {
         else if (a == "--migrate" && has) migrate_arg = std::atoi(argv[++i]);  // (PC: Migrate that slot, no launcher)
         else if (a == "--wide") wide_arg = true;
         else if (a == "--wide21") wide_arg = wide21_arg = true;
+        else if (a == "--wide1610") wide_arg = wide1610_arg = true;
         else if (a == "--fps-probe") fps_probe_arg = true;
         else if (a == "--interpolate") interpolate_arg = true;
         else if (a == "--perf-log") perf_log_arg = true;
@@ -1913,6 +1920,7 @@ int main(int argc, char** argv) {
     if (wide_arg) settings.wide = true;
     if (pad_mode_arg >= 0) settings.pad_mode = pad_mode_arg;
     if (wide21_arg) settings.wide_mode = 2;
+    if (wide1610_arg) settings.wide_mode = 3;
     if (textures_arg == "pixels") settings.textures = 0;
     else if (textures_arg == "smooth") settings.textures = 1;
     else if (textures_arg == "sharp") settings.textures = 2;
@@ -2080,7 +2088,7 @@ int main(int argc, char** argv) {
         shared.say("F9: continue from where you quit", 8000);
 #endif
 #ifndef __ANDROID__
-    ph::Menu menu;
+    ntr::Menu menu;
 #endif
     bool menu_open = false;
     // Sends the settings (and the menu) to the game thread; `video`: the renderer changed too.
@@ -2108,13 +2116,14 @@ int main(int argc, char** argv) {
 #ifndef __ANDROID__
     // The menu: what it shows, and what a key or click in it did.
     auto menu_state = [&] {
-        ph::MenuState ms{settings.layout, settings.gpu, settings.scale, settings.smooth, settings.fps,
+        ntr::MenuState ms{settings.layout, settings.gpu, settings.scale, settings.smooth, settings.fps,
                          settings.fullscreen, shared.gpu_failed.load(), settings.slot, slot_times(shared.state_dir)};
         ms.fps_corner = settings.fps_corner;
         ms.stretch = settings.stretch;
         ms.resume_time = resume_time(shared.state_dir);
         ms.stick = settings.stick;
         ms.wide = settings.wide;
+        ms.wide_mode = settings.wide_mode;
         ms.textures = settings.textures;
         ms.fixes = settings.fixes;
         ms.interp = settings.interp;
@@ -2131,13 +2140,13 @@ int main(int argc, char** argv) {
         if (menu.page == 2) ms.achievements = shared.achievements.snapshot();
         return ms;
     };
-    auto menu_done = [&](const ph::MenuState& ms, ph::MenuResult r) {
+    auto menu_done = [&](const ntr::MenuState& ms, ntr::MenuResult r) {
         const bool video = ms.gpu != settings.gpu || ms.compute != settings.compute || ms.scale != settings.scale ||
-                           ms.wide != settings.wide ||
+                           ms.wide != settings.wide || (ms.wide && ms.wide_mode != settings.wide_mode) ||
                            ms.textures != settings.textures || ms.fixes != settings.fixes ||
                            ms.interp != settings.interp;
         const bool lang_changed = ms.language != settings.language;
-        if (r == ph::MenuResult::Quit) request_quit();
+        if (r == ntr::MenuResult::Quit) request_quit();
         settings.layout = ms.layout, settings.gpu = ms.gpu, settings.scale = ms.scale;
         settings.smooth = ms.smooth, settings.fps = ms.fps, settings.slot = ms.slot;
         settings.fps_corner = ms.fps_corner, settings.stretch = ms.stretch;
@@ -2146,6 +2155,7 @@ int main(int argc, char** argv) {
         settings.pad_play = ms.pad_play;
         settings.pad_mode = ms.pad_mode;
         settings.wide = ms.wide;
+        if (ms.wide) settings.wide_mode = ms.wide_mode;
         settings.textures = ms.textures;
         settings.fixes = ms.fixes;
         settings.interp = ms.interp;
@@ -2164,20 +2174,20 @@ int main(int argc, char** argv) {
             if (!testing) save_settings(settings_path, settings);
             shared.say("Language applies on next launch (not Continue)", 5000);
         }
-        if (r == ph::MenuResult::SaveState) shared.state_save = settings.slot;
-        if (r == ph::MenuResult::LoadState) {  // (back to the game to see it)
+        if (r == ntr::MenuResult::SaveState) shared.state_save = settings.slot;
+        if (r == ntr::MenuResult::LoadState) {  // (back to the game to see it)
             shared.state_load = settings.slot;
             menu.open = false;
         }
-        if (r == ph::MenuResult::Continue) {
+        if (r == ntr::MenuResult::Continue) {
             shared.state_load = kResumeSlot;
             menu.open = false;
         }
-        if (r == ph::MenuResult::ResetAchievements) {
+        if (r == ntr::MenuResult::ResetAchievements) {
             shared.achievements.reset_all();
             shared.say("Achievements reset");
         }
-        if (r == ph::MenuResult::ReportBug) {
+        if (r == ntr::MenuResult::ReportBug) {
             // The report file in the data folder, then the folder and GitHub's new-issue page (the browser over a
             // windowed game).
             if (!testing) save_settings(settings_path, settings);
@@ -2252,7 +2262,7 @@ int main(int argc, char** argv) {
                     const int b = e.gbutton.button;
 #ifndef __ANDROID__
                     if (menu.open && menu.capture >= 0) {  // the pad editor waits for this button
-                        ph::MenuState ms = menu_state();
+                        ntr::MenuState ms = menu_state();
                         menu_done(ms, menu.bind_input(b, 0, ms));
                         break;
                     }
@@ -2290,7 +2300,7 @@ int main(int argc, char** argv) {
                             default: break;
                         }
                         if (k != SDL_SCANCODE_UNKNOWN) {
-                            ph::MenuState ms = menu_state();
+                            ntr::MenuState ms = menu_state();
                             menu_done(ms, menu.key(k, ms));
                             if (ds == ntr::kDsStart && !menu.open) start_closed_menu_at = SDL_GetTicks(), hold_back_start = true;
                         }
@@ -2318,7 +2328,7 @@ int main(int argc, char** argv) {
                 case SDL_EVENT_MOUSE_BUTTON_DOWN:
                     if (testing) break;  // (a test run's input is its script's alone)
                     if (menu.open && e.button.button == SDL_BUTTON_LEFT) {
-                        ph::MenuState ms = menu_state();
+                        ntr::MenuState ms = menu_state();
                         menu_done(ms, menu.click(e.button.x * density, e.button.y * density, float(win_pw), float(win_ph),
                                                  ui, ms));
                     }
@@ -2326,7 +2336,7 @@ int main(int argc, char** argv) {
                 case SDL_EVENT_MOUSE_WHEEL:
                     if (testing) break;
                     if (menu.open && menu.page == 2) {
-                        ph::MenuState ms = menu_state();
+                        ntr::MenuState ms = menu_state();
                         menu.wheel(e.wheel.y, ms);
                         publish(false);
                     }
@@ -2337,12 +2347,12 @@ int main(int argc, char** argv) {
                     const SDL_Scancode k = e.key.scancode;
 #ifndef __ANDROID__
                     if (menu.open && menu.capture >= 0) {  // the pad editor waits for this key
-                        ph::MenuState ms = menu_state();
+                        ntr::MenuState ms = menu_state();
                         menu_done(ms, menu.bind_input(-1, int(k), ms));
                         break;
                     }
                     if (menu.open) {  // the menu has the keyboard
-                        ph::MenuState ms = menu_state();
+                        ntr::MenuState ms = menu_state();
                         menu_done(ms, menu.key(k, ms));
                         break;
                     }
@@ -2441,7 +2451,7 @@ int main(int argc, char** argv) {
         }
         if (const int want = ntr::pad::stretch.exchange(-1); want >= 0) settings.stretch = want != 0, changed = true;
         bool video = false;
-        if (const int want = ntr::pad::wide_mode.exchange(-1); want >= 0 && want <= 2) {
+        if (const int want = ntr::pad::wide_mode.exchange(-1); want >= 0 && want <= 3) {
             const bool on = want != 0;
             const int mode = on ? want : settings.wide_mode;
             if (settings.wide != on || (on && settings.wide_mode != mode))
