@@ -22,19 +22,14 @@
 #include <sys/utsname.h>
 #endif
 
-#ifndef PH_BUILD_LABEL
-#define PH_BUILD_LABEL "(unknown version)"
-#endif
-#ifndef PH_REPORT_GAME
-#define PH_REPORT_GAME "Phantom Hourglass Recomp"
-#endif
-#ifndef PH_REPORT_REPO
-#define PH_REPORT_REPO "dguillot-gh/phantom-hourglass-recomp"
+#include "game_info.hpp"  // (NTR_GAME_TITLE, NTR_GAME_SHORT, NTR_REPORT_REPO)
+#ifndef NTR_BUILD_LABEL
+#define NTR_BUILD_LABEL "(unknown version)"
 #endif
 
 namespace fs = std::filesystem;
 
-namespace ph {
+namespace ntr {
 namespace {
 
 std::string read_text(const fs::path& p, size_t max_bytes) {
@@ -118,9 +113,9 @@ fs::path write_bug_report(const BugReportInfo& info, std::string& error) {
     std::error_code ec;
     const fs::path& d = info.data_dir;
     std::ostringstream out;
-    out << PH_REPORT_GAME " bug report\n";
+    out << NTR_GAME_TITLE " Recomp bug report\n";
     out << "Written:  " << now_text("%Y-%m-%d %H:%M:%S") << "\n";
-    out << "App:      " PH_BUILD_LABEL "\n";
+    out << "App:      " NTR_BUILD_LABEL "\n";
     out << "ROM:      " << info.rom_code << " " << info.rom_release << ", SHA-1 " << info.rom_sha1 << "\n";
     out << "System:   " << os_name() << ", " << SDL_GetNumLogicalCPUCores() << " CPU threads, " << SDL_GetSystemRAM()
         << " MB RAM\n";
@@ -135,9 +130,9 @@ fs::path write_bug_report(const BugReportInfo& info, std::string& error) {
     out << "Renderer: " << info.renderer << "\n";
     out << "Data:     " << (fs::exists(d.parent_path() / "portable.txt", ec) ? "portable (data\\ beside the program)"
                                                                             : "per user") << "\n";
-    if (fs::exists(d / "game" / "ph_game.dll", ec))
-        out << "Game:     game/ph_game.dll, " << (fs::file_size(d / "game" / "ph_game.dll", ec) >> 10)
-            << " KB, built by the exe with SHA-1 " << first_line(read_text(d / "game" / "ph_game.id", 100)) << "\n";
+    if (fs::exists(d / "game" / (NTR_GAME_SHORT "_game.dll"), ec))
+        out << "Game:     game/" NTR_GAME_SHORT "_game.dll, " << (fs::file_size(d / "game" / (NTR_GAME_SHORT "_game.dll"), ec) >> 10)
+            << " KB, built by the exe with SHA-1 " << first_line(read_text(d / "game" / (NTR_GAME_SHORT "_game.id"), 100)) << "\n";
     section(out, "settings.ini", read_text(d / "settings.ini", 16 * 1024));
     section(out, "perf.txt (frame timing, one line a second, the last two minutes of play)", read_text(d / "perf.txt", 40 * 1024));
     section(out, "opt-build.log (the game build)", read_text(d / "opt-build.log", 24 * 1024));
@@ -166,10 +161,10 @@ bool open_bug_report(const fs::path& report, const BugReportInfo& info, std::str
     const std::string gpu = first_line(read_text(info.data_dir / "gpu.txt", 400)).substr(0, 100);
     const std::string title = "Bug: ";
     const std::string body = "**What happened** (and what you were doing):\n\n\n**Can you make it happen again?**\n\n\n"
-                             "---\nApp " PH_BUILD_LABEL ", ROM " + info.rom_code + ", " + os_name() + ", " + gpu +
+                             "---\nApp " NTR_BUILD_LABEL ", ROM " + info.rom_code + ", " + os_name() + ", " + gpu +
                              ", " + info.renderer + "\n\n**Please attach " + report.filename().string() +
                              "** (drag it here from the folder that just opened).";
-    const std::string url = "https://github.com/" PH_REPORT_REPO "/issues/new?title=" + url_encode(title) +
+    const std::string url = "https://github.com/" NTR_REPORT_REPO "/issues/new?title=" + url_encode(title) +
                             "&body=" + url_encode(body);
     if (!SDL_OpenURL(url.c_str())) {
         error = "Cannot open the browser: " + std::string(SDL_GetError());
@@ -178,4 +173,4 @@ bool open_bug_report(const fs::path& report, const BugReportInfo& info, std::str
     return error.empty();
 }
 
-}  // namespace ph
+}  // namespace ntr

@@ -36,7 +36,7 @@ constexpr int kColumns = 4;  // of the save state slots
 constexpr int kCategories = 5;
 const char* const kCategoryNames[kCategories] = {"Display", "Graphics", "Game", "Buttons", "Dev"};
 constexpr int kButtonsCategory = 3, kDevCategory = 4;
-constexpr int kBindHelpLines = kDsButtons / 2;  // (the Buttons category's list of bindings: two DS buttons a line)
+constexpr int kBindHelpLines = ntr::kDsButtons / 2;  // (the Buttons category's list of bindings: two DS buttons a line)
 
 // The category a Settings row is in (-1: on every one).
 int row_category(int row) {
@@ -259,11 +259,11 @@ MenuResult Menu::choose(int row, int choice, MenuState& s) {
             break;
         case kPadMode: s.pad_mode = choice; break;
         case kPadLayout:
-            if (choice == 0) s.buttons.pad = nintendo_button_map().pad;
-            else if (choice == 1) s.buttons.pad = xbox_button_map().pad;
+            if (choice == 0) s.buttons.pad = ntr::nintendo_button_map().pad;
+            else if (choice == 1) s.buttons.pad = ntr::xbox_button_map().pad;
             else return MenuResult::None;  // ("Custom" only shows the map is neither)
             break;
-        case kBindReset: s.buttons = default_button_map(); break;
+        case kBindReset: s.buttons = ntr::default_button_map(); break;
         case kDev: s.unpaced = choice == 1; break;
         case kContinue: return s.resume_time.empty() ? MenuResult::None : MenuResult::Continue;
         case kReport: return MenuResult::ReportBug;
@@ -610,9 +610,10 @@ void Menu::draw_panel(GlPresenter& gl, const MenuState& s, float win_w, float wi
             std::string line;
             for (int ds : {2 * l, 2 * l + 1}) {
                 const int key = s.buttons.key[size_t(ds)];
-                std::string item = std::string(kDsButtonNames[ds]) + "  " + pad_short(s.buttons.pad[size_t(ds)]) + " / " +
+                std::string item = std::string(ntr::kDsButtonNames[ds]) + "  " +
+                                   ntr::pad_short(s.buttons.pad[size_t(ds)]) + " / " +
                                    (key ? SDL_GetScancodeName(SDL_Scancode(key)) : "-");
-                if (ds == kDsSelect && s.buttons.select_key2)
+                if (ds == ntr::kDsSelect && s.buttons.select_key2)
                     item += std::string(", ") + SDL_GetScancodeName(SDL_Scancode(s.buttons.select_key2));
                 item.resize(std::max<size_t>(item.size(), 21), ' ');
                 line += item;
@@ -627,7 +628,7 @@ void Menu::draw_panel(GlPresenter& gl, const MenuState& s, float win_w, float wi
     }
     std::string waiting;
     if (capture >= 0)
-        waiting = std::string("Press the new button or key for ") + kDsButtonNames[capture] + " (Esc: cancel)";
+        waiting = std::string("Press the new button or key for ") + ntr::kDsButtonNames[capture] + " (Esc: cancel)";
     const char* hint = capture >= 0 ? waiting.c_str()
                      : s.unpaced ? "Unpaced (testing only): no frame limit, no sound; gameplay bugs may happen."
                      : category == kDevCategory ? "Developer options are for testing only: gameplay bugs may happen."

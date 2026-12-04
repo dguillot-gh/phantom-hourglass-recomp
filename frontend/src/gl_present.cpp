@@ -108,9 +108,9 @@ bool GlPresenter::init(SDL_Window* window, std::string& error) {
     if (const char* v = reinterpret_cast<const char*>(glGetString(GL_VERSION))) version_ = v;
     if (const char* r = reinterpret_cast<const char*>(glGetString(GL_RENDERER))) version_ += std::string(" (") + r + ")";
 #if defined(__ANDROID__)
-    gpu_ok_ = GLAD_GL_VERSION_3_2 && install_gles_compat();
+    gpu_ok_ = GLAD_GL_VERSION_3_2 && ntr::install_gles_compat();
 #elif defined(PH_GLES_TEST)
-    gpu_ok_ = install_gles_compat();  // (the phone's shims, on desktop GL: the gles-test build)
+    gpu_ok_ = ntr::install_gles_compat();  // (the phone's shims, on desktop GL: the gles-test build)
     std::fprintf(stderr, "video: gles-test build: the phone's ES shaders and shims\n");
 #else
     gpu_ok_ = true;

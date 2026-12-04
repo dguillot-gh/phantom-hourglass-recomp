@@ -10,148 +10,148 @@
 #include "pad_input.hpp"
 
 extern "C" JNIEXPORT void JNICALL Java_com_phrecomp_ph_PhInput_nativeSetButtons(JNIEnv*, jclass, jint held) {
-    const uint32_t was = ph::pad::held.exchange(uint32_t(held));
-    ph::pad::pressed.fetch_or(uint32_t(held) & ~was);  // (a press, kept even if let go before the next frame)
+    const uint32_t was = ntr::pad::held.exchange(uint32_t(held));
+    ntr::pad::pressed.fetch_or(uint32_t(held) & ~was);  // (a press, kept even if let go before the next frame)
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_phrecomp_ph_PhInput_nativeSetMic(JNIEnv*, jclass, jboolean on) {
-    ph::pad::blow.store(on != JNI_FALSE);
+    ntr::pad::blow.store(on != JNI_FALSE);
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_phrecomp_ph_PhInput_nativeSetMicSample(JNIEnv*, jclass, jboolean on) {
-    ph::pad::blow_sample.store(on != JNI_FALSE);
+    ntr::pad::blow_sample.store(on != JNI_FALSE);
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_phrecomp_ph_PhInput_nativeSetLid(JNIEnv*, jclass, jboolean closed) {
-    ph::pad::lid.store(closed != JNI_FALSE);
+    ntr::pad::lid.store(closed != JNI_FALSE);
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_phrecomp_ph_PhInput_nativeShowScreen(JNIEnv*, jclass, jint layout) {
-    ph::pad::show.store(int(layout));
+    ntr::pad::show.store(int(layout));
 }
 
 extern "C" JNIEXPORT jint JNICALL Java_com_phrecomp_ph_PhInput_nativeMapOffset(JNIEnv*, jclass) {
-    return jint(ph::pad::map_dy.load());
+    return jint(ntr::pad::map_dy.load());
 }
 
 extern "C" JNIEXPORT jboolean JNICALL Java_com_phrecomp_ph_PhInput_nativeMapHidden(JNIEnv*, jclass) {
-    return ph::pad::map_hidden.load() ? JNI_TRUE : JNI_FALSE;
+    return ntr::pad::map_hidden.load() ? JNI_TRUE : JNI_FALSE;
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_phrecomp_ph_PhInput_nativeSetMap(JNIEnv*, jclass, jint x, jint y, jint w, jint h) {
-    ph::pad::map_x.store(int(x));
-    ph::pad::map_y.store(int(y));
-    ph::pad::map_h.store(int(h));
-    ph::pad::map_w.store(int(w));
+    ntr::pad::map_x.store(int(x));
+    ntr::pad::map_y.store(int(y));
+    ntr::pad::map_h.store(int(h));
+    ntr::pad::map_w.store(int(w));
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_phrecomp_ph_PhInput_nativeSetSmooth(JNIEnv*, jclass, jboolean on) {
-    ph::pad::smooth.store(on != JNI_FALSE ? 1 : 0);
+    ntr::pad::smooth.store(on != JNI_FALSE ? 1 : 0);
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_phrecomp_ph_PhInput_nativeSetHdText(JNIEnv*, jclass, jboolean on) {
-    ph::pad::hd_text.store(on != JNI_FALSE ? 1 : 0);
+    ntr::pad::hd_text.store(on != JNI_FALSE ? 1 : 0);
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_phrecomp_ph_PhInput_nativeSetSubtitles(JNIEnv*, jclass, jboolean on) {
-    ph::pad::subtitles.store(on != JNI_FALSE ? 1 : 0);
+    ntr::pad::subtitles.store(on != JNI_FALSE ? 1 : 0);
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_phrecomp_ph_PhInput_nativeSetPadMode(JNIEnv*, jclass, jint mode) {
-    ph::pad::pad_mode.store(mode >= 0 && mode <= 2 ? mode : 0);
+    ntr::pad::pad_mode.store(mode >= 0 && mode <= 2 ? mode : 0);
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_phrecomp_ph_PhInput_nativeSetPadPlay(JNIEnv*, jclass, jboolean on) {
-    ph::pad::pad_play.store(on != JNI_FALSE ? 1 : 0);
+    ntr::pad::pad_play.store(on != JNI_FALSE ? 1 : 0);
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_phrecomp_ph_PhInput_nativeSetPadMap(JNIEnv* env, jclass, jstring map) {
     const char* text = env->GetStringUTFChars(map, nullptr);
     {
-        std::lock_guard<std::mutex> lock(ph::pad::pad_map_mutex);
-        ph::pad::pad_map_text = text ? text : "";
+        std::lock_guard<std::mutex> lock(ntr::pad::pad_map_mutex);
+        ntr::pad::pad_map_text = text ? text : "";
     }
     if (text) env->ReleaseStringUTFChars(map, text);
-    ph::pad::pad_map_new = true;
+    ntr::pad::pad_map_new = true;
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_phrecomp_ph_PhInput_nativeSetFps(JNIEnv*, jclass, jboolean on) {
-    ph::pad::fps.store(on != JNI_FALSE);
+    ntr::pad::fps.store(on != JNI_FALSE);
 }
 
 extern "C" JNIEXPORT jfloat JNICALL Java_com_phrecomp_ph_PhInput_nativeGameFps(JNIEnv*, jclass) {
-    return jfloat(ph::pad::game_fps10.load()) / 10.0f;
+    return jfloat(ntr::pad::game_fps10.load()) / 10.0f;
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_phrecomp_ph_PhInput_nativeSaveState(JNIEnv*, jclass, jint slot) {
-    ph::pad::state_save.store(int(slot));
+    ntr::pad::state_save.store(int(slot));
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_phrecomp_ph_PhInput_nativeLoadState(JNIEnv*, jclass, jint slot) {
-    ph::pad::state_load.store(int(slot));
+    ntr::pad::state_load.store(int(slot));
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_phrecomp_ph_PhInput_nativeSetVideo(JNIEnv*, jclass, jboolean gpu, jint scale) {
-    ph::pad::video.store((gpu != JNI_FALSE ? 1 << 8 : 0) | (int(scale) & 0xFF));
+    ntr::pad::video.store((gpu != JNI_FALSE ? 1 << 8 : 0) | (int(scale) & 0xFF));
 }
 
 extern "C" JNIEXPORT jboolean JNICALL Java_com_phrecomp_ph_PhInput_nativeGpuFailed(JNIEnv*, jclass) {
-    return ph::pad::gpu_failed.load() ? JNI_TRUE : JNI_FALSE;
+    return ntr::pad::gpu_failed.load() ? JNI_TRUE : JNI_FALSE;
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_phrecomp_ph_PhInput_nativeSetFpsCorner(JNIEnv*, jclass, jint corner) {
-    ph::pad::fps_corner.store(int(corner) & 3);
+    ntr::pad::fps_corner.store(int(corner) & 3);
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_phrecomp_ph_PhInput_nativeSetUnpaced(JNIEnv*, jclass, jboolean on) {
-    ph::pad::unpaced.store(on != JNI_FALSE);
+    ntr::pad::unpaced.store(on != JNI_FALSE);
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_phrecomp_ph_PhInput_nativeSetStretch(JNIEnv*, jclass, jboolean on) {
-    ph::pad::stretch.store(on != JNI_FALSE ? 1 : 0);
+    ntr::pad::stretch.store(on != JNI_FALSE ? 1 : 0);
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_phrecomp_ph_PhInput_nativeSetStick(JNIEnv*, jclass, jfloat x, jfloat y) {
-    ph::pad::stick_x.store(int(x * 1000.0f));
-    ph::pad::stick_y.store(int(y * 1000.0f));
+    ntr::pad::stick_x.store(int(x * 1000.0f));
+    ntr::pad::stick_y.store(int(y * 1000.0f));
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_phrecomp_ph_PhInput_nativeSetCompute(JNIEnv*, jclass, jboolean on) {
-    ph::pad::compute.store(on != JNI_FALSE ? 1 : 0);
+    ntr::pad::compute.store(on != JNI_FALSE ? 1 : 0);
 }
 
 extern "C" JNIEXPORT jboolean JNICALL Java_com_phrecomp_ph_PhInput_nativeComputeFailed(JNIEnv*, jclass) {
-    return ph::pad::compute_failed.load() ? JNI_TRUE : JNI_FALSE;
+    return ntr::pad::compute_failed.load() ? JNI_TRUE : JNI_FALSE;
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_phrecomp_ph_PhInput_nativeSetTextures(JNIEnv*, jclass, jint mode) {
-    ph::pad::textures.store(int(mode));
+    ntr::pad::textures.store(int(mode));
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_phrecomp_ph_PhInput_nativeSetInterpolate(JNIEnv*, jclass, jboolean on) {
-    ph::pad::interpolate.store(on ? 1 : 0);
+    ntr::pad::interpolate.store(on ? 1 : 0);
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_phrecomp_ph_PhInput_nativeSetWide(JNIEnv*, jclass, jint mode) {
-    ph::pad::wide_mode.store(std::clamp(int(mode), 0, 2));
+    ntr::pad::wide_mode.store(std::clamp(int(mode), 0, 2));
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_phrecomp_ph_PhInput_nativeSetStickMode(JNIEnv*, jclass, jboolean on) {
-    ph::pad::stick_mode.store(on != JNI_FALSE ? 1 : 0);
+    ntr::pad::stick_mode.store(on != JNI_FALSE ? 1 : 0);
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_phrecomp_ph_PhInput_nativeRequestResume(JNIEnv*, jclass) {
-    ph::pad::resume_done.store(false);
-    ph::pad::resume_request.store(true);
+    ntr::pad::resume_done.store(false);
+    ntr::pad::resume_request.store(true);
 }
 
 extern "C" JNIEXPORT jboolean JNICALL Java_com_phrecomp_ph_PhInput_nativeResumeDone(JNIEnv*, jclass) {
-    return ph::pad::resume_done.load() && !ph::pad::resume_request.load() ? JNI_TRUE : JNI_FALSE;
+    return ntr::pad::resume_done.load() && !ntr::pad::resume_request.load() ? JNI_TRUE : JNI_FALSE;
 }
 
 extern "C" JNIEXPORT jstring JNICALL Java_com_phrecomp_ph_PhInput_nativeAchievementsData(JNIEnv* env, jclass) {
     std::string out;
-    if (ph::Achievements* ach = ph::pad::achievements.load()) {
+    if (ph::Achievements* ach = ph::live_achievements.load()) {
         const ph::AchievementsSnapshot snap = ach->snapshot();
         out.reserve(snap.items.size() * 120);
         out += std::to_string(snap.unlocked_count) + "\t" + std::to_string(snap.total_count) + "\t" +
@@ -167,7 +167,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_phrecomp_ph_PhInput_nativeAchievem
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_phrecomp_ph_PhInput_nativeResetAchievements(JNIEnv*, jclass) {
-    if (ph::Achievements* ach = ph::pad::achievements.load()) ach->reset_all();
+    if (ph::Achievements* ach = ph::live_achievements.load()) ach->reset_all();
 }
 
 #endif

@@ -1109,4 +1109,6 @@ void Achievements::draw_toast(GlPresenter& gl, int win_w, int win_h, float ui, u
     (void)win_h;
 }
 
+std::atomic<Achievements*> live_achievements{nullptr};
+
 }  // namespace ph

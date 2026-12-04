@@ -17,7 +17,7 @@
 #include <cstdio>
 #endif
 
-namespace ph {
+namespace ntr {
 
 class PerfHint {
 public:
@@ -66,4 +66,4 @@ private:
 #endif
 };
 
-}  // namespace ph
+}  // namespace ntr

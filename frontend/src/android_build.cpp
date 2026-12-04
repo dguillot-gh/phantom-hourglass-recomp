@@ -5,6 +5,7 @@
 #include <string>
 
 #include "game_builder.hpp"
+#include "game_info.hpp"
 
 static std::atomic<int> g_progress{0};
 
@@ -15,12 +16,12 @@ static std::string str(JNIEnv* env, jstring s) {
     return r;
 }
 
-extern "C" JNIEXPORT jstring JNICALL Java_com_phrecomp_ph_GameBuilder_build(JNIEnv* env, jclass, jstring rom,
+extern "C" JNIEXPORT jstring JNICALL NTR_JNI(GameBuilder, build)(JNIEnv* env, jclass, jstring rom,
                                                                            jstring assets, jstring out, jstring work,
                                                                            jstring keep_c, jboolean compile) {
-    const std::string err = ph::build_game(str(env, rom), str(env, assets), str(env, out), str(env, work), g_progress,
+    const std::string err = ntr::build_game(str(env, rom), str(env, assets), str(env, out), str(env, work), g_progress,
                                            keep_c ? str(env, keep_c) : std::string(), compile != JNI_FALSE);
     return err.empty() ? nullptr : env->NewStringUTF(err.c_str());
 }
 
-extern "C" JNIEXPORT jint JNICALL Java_com_phrecomp_ph_GameBuilder_progress(JNIEnv*, jclass) { return g_progress; }
+extern "C" JNIEXPORT jint JNICALL NTR_JNI(GameBuilder, progress)(JNIEnv*, jclass) { return g_progress; }

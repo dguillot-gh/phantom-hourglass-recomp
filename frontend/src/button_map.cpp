@@ -5,7 +5,7 @@
 
 #include "ntr/runtime.hpp"
 
-namespace ph {
+namespace ntr {
 
 const char* const kDsButtonNames[kDsButtons] = {"A", "B", "X", "Y", "L", "R", "Start", "Select", "Up", "Down", "Left",
                                                 "Right"};
@@ -183,4 +183,4 @@ void parse_key_map(const std::string& s, ButtonMap& m) {
     }
 }
 
-}  // namespace ph
+}  // namespace ntr
