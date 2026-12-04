@@ -713,11 +713,13 @@ Done first because every later phase builds with it, and generalising it now sav
 | 1.4 | **Done** (#94: `scripts/build.py` + `ntrbuild`, `cli` section in `game.json`, 57 tests). Generalise the CLI: `scripts/build.py` + `game.json` (no `ph` in the code) | 1.3 | M | the CLI's 48 tests + a test with ST's `game.json` |
 | 1.5 | **Done** (dguillot-gh/spirit-tracks-recomp#71, 2026-12-03; back-ported to PH in #98, so `ntrbuild` and its tests are identical in both; a plain dump builds the best version the player's files allow; tag build `build-1` green. Still to do on the maintainer's PC: first-run builds from clean, D-pad and EU dumps, and a private APK on the Pixel 8). Same CLI in ST (copy for now; it moves to the engine in Phase 2): ST's ROM variants (`release-dpad/clean/eur`, `bps_patch.py`) as `game.json` data | 1.4 | M | ST CI: Windows exe, Android shell; first-run build with clean, D-pad and EU dumps |
 | 1.6 | **Done** (PH in #47; ST in #71; tag builds `build-4` (PH) and `build-1` (ST) green on Windows, Linux and Android, 2026-12-03). CI rewrite (D), Android `ndkVersion` from `game.json` (E), docs (F) | 1.5 | S | both games' release workflow on a `build-*` tag (asked first) |
+| 1.7 | **Done** (PH #100, ST #73, 2026-12-04). melonDS to master 8818c4f: 1e65444 (start values for every field in the GL renderers and texture cache), 497aa6c (DS square-root overflow), 361ffa9 (DSi DMA); every build patch still applies; PH `flake.nix` follows | 1.6 | S | CI both games; PC test kit 60 runs, screenshots identical to the old melonDS on Software, OpenGL and Compute; Pixel 8 and Moto G, phone renderer and Software, both games |
+| 1.8 | **Done** (PH #101, ST #74, 2026-12-04). SDL `release-3.4.18` -> `release-3.4.22` (`build.sdlVersion`, fixtures, the Android job's SDL clone, PH `flake.nix`) | 1.6 | S | CI both games; 81 unit tests; gamepad in game on PC (8BitDo, XInput) in PH and ST; phones as 1.7 |
 
 Done when: both games build with the same CLI and presets on CI and on the maintainer's PC, and the READMEs show the CLI. Decided 2026-12-02: PR 47 was rebased by the maintainer (CyrosX credited as author) and the `.ps1` scripts are replaced outright, without wrappers.
 
-Status 2026-12-03: 1.1-1.4 done. Along the way: the build workflow renamed to `build.yml`, "Build (Windows, Linux,
-Android)" (#95, ST #68), and the Android NDK + CMake cached with download retries (#96, ST #69). Next: 1.5.
+Status 2026-12-04: 1.1-1.8 done. Phase 1 closes with the maintainer's ST real-ROM build checks (clean, patched,
+D-pad and EU dumps). Found while testing 1.7/1.8: 4.12, 5.5; decided: 3.13. Next: Phase 2.
 
 ### Phase 2: shared engine
 
