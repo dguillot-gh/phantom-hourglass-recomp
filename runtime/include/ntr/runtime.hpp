@@ -45,6 +45,15 @@ const char* renderer_name(Renderer r);
 // scaler of the xBRZ family, worked out per pixel at any scale: third_party/ffcc_smooth_tex.glsl).
 enum class TextureSmoothing { Off, Smooth, Sharp, Xbr };
 
+// The game's HUD, for VideoSettings::hud_sides (third_party: the HUD sides patch, FfccHudProfile).
+struct HudProfile {
+    bool menu_bar_right = false;   // the Menu button, and the menu bar that slides out with it, are at the right
+                                   // (Spirit Tracks); else at the left (Phantom Hourglass)
+    bool hanging_from_top = false; // a cluster hanging from the top edge goes to its side whatever its length (Spirit
+                                   // Tracks' train horn cord, which swings and is pulled)
+    bool hearts_top_left = false;  // the hearts at the top left show that the HUD is up (Phantom Hourglass)
+};
+
 struct VideoSettings {
     Renderer renderer = Renderer::Software;
     int scale = 1;                   // internal resolution multiplier for the GL renderers (1-16)
@@ -62,7 +71,10 @@ struct VideoSettings {
     bool hud_edges = false;          // OpenGL: the HUD's sprite clusters sit at the edges of the wide picture, not in the middle
     int hud_scale = 100;             // OpenGL: the HUD's size in percent
     bool hud_sides = false;          // with hud_edges: clusters in the HUD's top and bottom bands go to their side even
-                                     // when not touching the edge, and a full-width bottom bar to the left (PH)
+                                     // when not touching the edge, and a full-width bottom bar with the Menu button
+    HudProfile hud_profile;          // with hud_sides: where the game has its HUD (the game sets it)
+    bool wide_follow_scene = false;  // widescreen: a full-screen viewport is set again each frame from the scene's
+                                     // wide state (a game that sets its viewport once per scene: Spirit Tracks)
 };
 
 // One finished frame of both screens.

@@ -1,5 +1,5 @@
 {
-  "//": "Read by NDS Manager (the nds-manager repository): what this port is and where its scripts put things. Keep it in step with ph-common.ps1.",
+  "//": "Read by NDS Manager, CMake and scripts/build.py. Keep the legacy roms hash-to-label map; romMetadata extends it with build selection data.",
   "name": "Phantom Hourglass",
   "gameCode": "AZEE",
   "package": "com.phrecomp.ph",
@@ -27,5 +27,66 @@
       "gameFolder": "games/PhantomHourglass",
       "apk": "PhantomHourglass-latest.apk"
     }
-  ]
+  ],
+  "schemaVersion": 1,
+  "cli": {
+    "//": "The build CLI (scripts/build.py): prefix of its environment variables (PH_ROM), Gradle properties (phShell), CMake names (PH_ROM, ph_generate) and file names; stem of the exe, APK and default game folder.",
+    "prefix": "ph",
+    "stem": "PhantomHourglass"
+  },
+  "regions": {
+    "usa": {
+      "gameCode": "AZEE",
+      "aliases": [
+        "us",
+        "azee"
+      ]
+    },
+    "eur": {
+      "gameCode": "AZEP",
+      "aliases": [
+        "eu",
+        "europe",
+        "azep"
+      ]
+    }
+  },
+  "romMetadata": {
+    "4c8f52dd719918bbcd46e73a8bae8628139c1b85": {
+      "gameCode": "AZEE",
+      "region": "usa",
+      "priority": 4
+    },
+    "7e0d26d143992f1eee182b24f1abb9e7f038eacf": {
+      "gameCode": "AZEE",
+      "region": "usa",
+      "priority": 2
+    },
+    "2e61c66d449c64e4d79a4b8694712803f45878c1": {
+      "gameCode": "AZEE",
+      "region": "usa",
+      "priority": 2
+    },
+    "8915d99da2dd99bd2c05bc7a79fd2660a5e8ce5e": {
+      "gameCode": "AZEE",
+      "region": "usa",
+      "priority": 2
+    },
+    "02be55db55cf254bd064d2b3eb368b92a5b4156d": {
+      "gameCode": "AZEP",
+      "region": "eur",
+      "priority": 3
+    },
+    "8e3bbda6056c47f06fecf1a06d9f144a19283d88": {
+      "gameCode": "AZEP",
+      "region": "eur",
+      "priority": 1
+    }
+  },
+  "build": {
+    "ndkVersion": "28.2.13676358",
+    "sdlVersion": "release-3.4.22",
+    "buildToolsVersion": "35.0.0",
+    "llvmVersion": "20.1.8"
+  }
 }

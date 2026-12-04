@@ -1,14 +1,5 @@
 # Phantom Hourglass: the recompiled game (ph_game, from the player's ROM) and the program (PhantomHourglass).
-# Pick the per-region recompiler config from the ROM's 4-byte game code at offset 0x0C (AZEE = USA, AZEP = Europe).
-set(PH_CONFIG_CODE "azee")
-if(PH_ROM AND EXISTS "${PH_ROM}")
-  file(READ "${PH_ROM}" PH_ROM_CODE_HEX OFFSET 12 LIMIT 4 HEX)
-  if(PH_ROM_CODE_HEX STREQUAL "415a4550")      # AZEP (Europe)
-    set(PH_CONFIG_CODE "azep")
-  elseif(PH_ROM_CODE_HEX STREQUAL "415a4545")  # AZEE (USA)
-    set(PH_CONFIG_CODE "azee")
-  endif()
-endif()
+# PH_CONFIG_CODE is selected and validated from scripts/game.json by the root project.
 set(PH_CONFIG ${CMAKE_CURRENT_SOURCE_DIR}/config/${PH_CONFIG_CODE})
 if(PH_ROM)
   message(STATUS "Phantom Hourglass config: ${PH_CONFIG_CODE} (${PH_CONFIG})")
@@ -23,7 +14,26 @@ if(NOT PH_GIT_COMMIT)
 elseif(PH_GIT_DIRTY)
   string(APPEND PH_GIT_COMMIT "-dirty")
 endif()
-set(PH_BUILD_LABEL "v${PROJECT_VERSION} (${PH_GIT_COMMIT})")
+# CI passes -DPH_VERSION from the release tag (v0.2.1 -> 0.2.1), so the exe says what the Release says; local builds
+# show the project's version.
+set(PH_VERSION "${PROJECT_VERSION}" CACHE STRING "Version the program shows (CI: the release tag)")
+set(PH_BUILD_LABEL "v${PH_VERSION} (${PH_GIT_COMMIT})")
+
+# The game's identity for the engine's frontend files (src/game_info.hpp.in -> generated/game_info.hpp), from
+# scripts/game.json: title, log tag, repository, and the app package (JNI names, module file names).
+string(JSON NTR_GAME_TITLE GET "${PH_GAME_METADATA}" name)
+string(JSON NTR_LOG_TAG GET "${PH_GAME_METADATA}" logTag)
+string(JSON NTR_REPORT_REPO GET "${PH_GAME_METADATA}" github)
+string(JSON ntr_package GET "${PH_GAME_METADATA}" package)
+string(REGEX REPLACE "^.*[.]" "" NTR_GAME_SHORT "${ntr_package}")      # com.phrecomp.ph -> ph
+string(REPLACE "." "_" ntr_jni "${ntr_package}")
+set(NTR_JNI_PREFIX "Java_${ntr_jni}_")
+string(SUBSTRING "${NTR_GAME_SHORT}" 0 1 ntr_first)
+string(SUBSTRING "${NTR_GAME_SHORT}" 1 -1 ntr_rest)
+string(TOUPPER "${ntr_first}" ntr_first)
+set(NTR_INPUT_CLASS "${ntr_first}${ntr_rest}Input")                      # PhInput (DualDisplay.java, the bridge)
+configure_file(src/game_info.hpp.in ${CMAKE_CURRENT_BINARY_DIR}/generated/game_info.hpp @ONLY)
+include_directories(${CMAKE_CURRENT_BINARY_DIR}/generated)
 if(EXISTS ${CMAKE_SOURCE_DIR}/.git)
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/.git)
 endif()
@@ -42,18 +52,18 @@ add_custom_command(
 
 # ---- Android: the game's C comes from a PC build (recomp_generated), compiled here for the phone ----
 if(ANDROID)
-  set(PH_GENERATED_DIR "" CACHE PATH "The recomp_generated folder of a PC build (2-BUILD.ps1)")
+  set(PH_GENERATED_DIR "" CACHE PATH "The recomp_generated folder of a PC build (scripts/build.py build --generate-only)")
   if(PH_SHELL)
     # The shell APK: no game inside. libphbuild = the recompiler + TinyCC (LGPL, kept in its own library), which build
     # files/game/libph_game.so on the phone from the player's ROM (android_build.cpp).
     set(TCC_DIR ${CMAKE_SOURCE_DIR}/third_party/tinycc)
-    add_library(phbuild SHARED src/android_build.cpp src/game_builder.cpp ${TCC_DIR}/libtcc.c)
+    add_library(phbuild SHARED src/android_build.cpp src/game_builder.cpp src/ph_game.cpp ${TCC_DIR}/libtcc.c)
     set_source_files_properties(${TCC_DIR}/libtcc.c PROPERTIES COMPILE_OPTIONS "-w" COMPILE_DEFINITIONS "ONE_SOURCE=1")
     target_include_directories(phbuild PRIVATE ${TCC_DIR}/config/android ${TCC_DIR})
     target_compile_options(phbuild PRIVATE -O2)
     target_link_libraries(phbuild PRIVATE ntr_recomp ntr_common log)
   elseif(NOT EXISTS "${PH_GENERATED_DIR}/func_table.c")
-    message(FATAL_ERROR "PH_GENERATED_DIR must be a PC build's recomp_generated folder (run 2-BUILD.ps1 first)")
+    message(FATAL_ERROR "PH_GENERATED_DIR must be a PC build's recomp_generated folder (run scripts/build.py build --generate-only first)")
   endif()
   if(NOT PH_SHELL)
     file(GLOB PH_GEN_SHARDS CONFIGURE_DEPENDS "${PH_GENERATED_DIR}/funcs_*.c")
@@ -66,9 +76,9 @@ if(ANDROID)
   endif()
 
   # SDL's Android activity loads the program as libmain.so and calls its SDL_main.
-  add_library(main SHARED src/main.cpp src/game_module.cpp src/ph_hooks.cpp src/ph_stick.cpp src/ph_temple.cpp src/ph_text.cpp
-              ${PH_HD_FONT_SRC} src/png.cpp src/android_bridge.cpp src/second_display.cpp src/gl_present.cpp src/gles_compat.cpp
-              src/achievements.cpp src/log_file.cpp src/perf_log.cpp src/button_map.cpp src/ph_actions.cpp src/ph_pad_hooks.cpp)
+  add_library(main SHARED src/main.cpp src/game_module.cpp src/ph_game.cpp src/ph_hooks.cpp src/ph_stick.cpp src/ph_temple.cpp src/ph_text.cpp
+              ${PH_HD_FONT_SRC} src/png.cpp src/android_bridge.cpp src/pad_input.cpp src/second_display.cpp src/gl_present.cpp src/gles_compat.cpp
+              src/achievements.cpp src/log_file.cpp src/perf_log.cpp src/cpu_info.cpp src/button_map.cpp src/ph_actions.cpp src/ph_pad_hooks.cpp)
   target_include_directories(main PRIVATE src ${CMAKE_SOURCE_DIR}/third_party/stb)
   target_compile_options(main PRIVATE -O2)
   target_link_libraries(main PRIVATE ntr_runtime ntr_common SDL3::SDL3-static android log EGL
@@ -105,6 +115,9 @@ if(PH_ROM)
 
   # A freestanding shared library: the runtime's services reach it through a table when it is loaded (ntr/recomp.h).
   add_library(ph_game MODULE ${PH_GEN_SOURCES})
+  if(APPLE)
+    set_target_properties(ph_game PROPERTIES SUFFIX ".dylib")
+  endif()
   target_include_directories(ph_game PRIVATE ${PH_GEN_DIR} ${CMAKE_SOURCE_DIR}/runtime/include)
   target_compile_definitions(ph_game PRIVATE NTR_GAME_MODULE=1)
   set_target_properties(ph_game PROPERTIES
@@ -132,10 +145,10 @@ else()
 endif()
 
 # ---- the program ----
-add_executable(PhantomHourglass src/main.cpp src/game_module.cpp src/ph_hooks.cpp src/ph_stick.cpp src/ph_temple.cpp src/ph_text.cpp
+add_executable(PhantomHourglass src/main.cpp src/pad_input.cpp src/game_module.cpp src/ph_game.cpp src/ph_hooks.cpp src/ph_stick.cpp src/ph_temple.cpp src/ph_text.cpp
                ${PH_HD_FONT_SRC} src/png.cpp src/gl_present.cpp src/menu.cpp src/achievements.cpp
-               src/log_file.cpp src/perf_log.cpp src/bug_report.cpp src/button_map.cpp src/ph_actions.cpp src/ph_pad_hooks.cpp)
-target_compile_definitions(PhantomHourglass PRIVATE "PH_BUILD_LABEL=\"${PH_BUILD_LABEL}\"")
+               src/log_file.cpp src/perf_log.cpp src/bug_report.cpp src/cpu_info.cpp src/button_map.cpp src/ph_actions.cpp src/ph_pad_hooks.cpp)
+target_compile_definitions(PhantomHourglass PRIVATE "PH_BUILD_LABEL=\"${PH_BUILD_LABEL}\"" "NTR_BUILD_LABEL=\"${PH_BUILD_LABEL}\"")
 target_include_directories(PhantomHourglass PRIVATE src ${CMAKE_SOURCE_DIR}/third_party/stb)
 set_target_properties(PhantomHourglass PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 if(PH_ROM)
@@ -176,7 +189,7 @@ if(WIN32 OR (UNIX AND NOT APPLE))  # (Windows and desktop Linux; Android returne
   target_sources(PhantomHourglass PRIVATE src/embedded_toolchain.cpp ${PH_TOOLCHAIN_CPP})
   set_source_files_properties(${PH_TOOLCHAIN_CPP} PROPERTIES INCLUDE_DIRECTORIES ${CMAKE_CURRENT_SOURCE_DIR}/src)
   # The optimised build (pc_optimizer.cpp): clang + lld packed into the exe too. PH_PC_CLANG_DIR: a folder with
-  # clang.exe, ld.lld.exe, their DLLs, libmsvcrt.a, dllstart.c and chkstk_ms.S (CI: windows-exe.yml).
+  # clang.exe, ld.lld.exe, their DLLs, libmsvcrt.a, dllstart.c and chkstk_ms.S (CI: build.yml).
   set(PH_DATA_NAME "" CACHE STRING "PC data folder name under %APPDATA%\\PH-Recomp (empty: PhantomHourglass; test builds: their own)")
   if(PH_DATA_NAME)
     target_compile_definitions(PhantomHourglass PRIVATE "PH_DATA_NAME=\"${PH_DATA_NAME}\"")
@@ -197,9 +210,9 @@ if(WIN32 OR (UNIX AND NOT APPLE))  # (Windows and desktop Linux; Android returne
     target_compile_definitions(PhantomHourglass PRIVATE PH_PC_CLANG=1)
   endif()
 endif()
-if(PH_GLES_SHADERS)  # (the gles-test preset: the phone's renderer, its ES shaders and gles_compat, on the PC)
+if(NTR_GLES_SHADERS)  # (the gles-test preset: the phone's renderer, its ES shaders and gles_compat, on the PC)
   target_sources(PhantomHourglass PRIVATE src/gles_compat.cpp)
-  target_compile_definitions(PhantomHourglass PRIVATE PH_GLES_TEST=1)
+  target_compile_definitions(PhantomHourglass PRIVATE NTR_GLES_TEST=1)
 endif()
 if(APPLE)
   # Apple's ld64 resolves circular dependencies between static libraries automatically.
@@ -220,3 +233,5 @@ if(WIN32)
     target_link_options(PhantomHourglass PRIVATE -mwindows)
   endif()
 endif()
+
+include(${PROJECT_SOURCE_DIR}/cmake/InstallGame.cmake)

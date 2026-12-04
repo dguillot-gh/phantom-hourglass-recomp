@@ -23,6 +23,7 @@
 
 namespace melonDS {
 extern int FfccComputeOutputWidth;
+extern int FfccDrawnScreenSwap;
 }
 
 namespace ntr {
@@ -360,7 +361,9 @@ void RuntimeImpl::end_frame() {
         frame.gl_texture = *static_cast<const GLuint*>(top);
         frame.scale = video_.scale;
         frame.wide_extra = video_.wide_extra;
-        frame.wide_layer = n.GPU.ScreenSwap ? 0 : 1;  // (POWCNT1 bit 15: engine A on the top screen)
+        // (POWCNT1 bit 15: engine A on the top screen; as the frame was drawn, third_party/CMakeLists.txt)
+        const bool drawn_swap = melonDS::FfccDrawnScreenSwap >= 0 ? melonDS::FfccDrawnScreenSwap != 0 : n.GPU.ScreenSwap;
+        frame.wide_layer = drawn_swap ? 0 : 1;
         frame.hud_absent = melonDS::FfccHudSeen;
         if (melonDS::FfccHudEdges) {
             frame.hud_moves = std::clamp(melonDS::FfccHudMovedCount, 0, 32);
@@ -993,6 +996,9 @@ void RuntimeImpl::apply_video(VideoSettings s) {
     melonDS::FfccHudEdges = s.hud_edges && s.wide_extra;
     melonDS::FfccHudScale = s.hud_scale;
     melonDS::FfccHudSides = s.hud_sides && melonDS::FfccHudEdges;
+    melonDS::FfccHudProfile = (s.hud_profile.menu_bar_right ? 1 : 0) | (s.hud_profile.hanging_from_top ? 2 : 0) |
+                              (s.hud_profile.hearts_top_left ? 4 : 0);
+    melonDS::FfccWideFollowScene = s.wide_follow_scene;
     // (A new width needs the renderer's textures made again: a new renderer does that.)
     if (!video_applied_ || s.renderer != video_.renderer || s.wide_extra != video_.wide_extra) {
         if (s.renderer == Renderer::Software)

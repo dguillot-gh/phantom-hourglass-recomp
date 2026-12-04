@@ -8,7 +8,7 @@
 #include <filesystem>
 #include <string>
 
-namespace ph::log {
+namespace ntr::log {
 
 // Starts the log in `dir` (the data folder). The lines printed before this are kept and written first.
 void start(const std::filesystem::path& dir);
@@ -19,4 +19,4 @@ std::string tail(size_t max_bytes);
 // Remembers the GPU and driver (OpenGL's version and renderer strings) for the bug report: <data>/gpu.txt.
 void set_gpu(const std::string& text);
 
-}  // namespace ph::log
+}  // namespace ntr::log

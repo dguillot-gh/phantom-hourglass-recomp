@@ -89,11 +89,12 @@ def constants(scale):
 def assemble(parts, name, defines, c):
     s = ES_HEAD
     for d in defines:
-        s += "#define %s\n" % d
-    s += "#define ScreenWidth %d\n#define ScreenHeight %d\n#define MaxWorkTiles %d\n#define TileSize %d\n" % (
-        c["ScreenWidth"], c["ScreenHeight"], c["MaxWorkTiles"], c["TileSize"])
-    s += "const int CoarseTileCountY = %d;\n#define CoarseTileArea %d\n#define ClearCoarseBinMaskLocalSize %d" % (
-        c["CoarseTileCountY"], c["CoarseTileArea"], c["ClearCoarseBinMaskLocalSize"])
+        s += f"#define {d}\n"
+    s += (f"#define ScreenWidth {c['ScreenWidth']:d}\n#define ScreenHeight {c['ScreenHeight']:d}\n"
+          f"#define MaxWorkTiles {c['MaxWorkTiles']:d}\n#define TileSize {c['TileSize']:d}\n")
+    s += (f"const int CoarseTileCountY = {c['CoarseTileCountY']:d};\n"
+          f"#define CoarseTileArea {c['CoarseTileArea']:d}\n"
+          f"#define ClearCoarseBinMaskLocalSize {c['ClearCoarseBinMaskLocalSize']:d}")
     return s + parts["Common"] + parts[name]
 
 
@@ -114,11 +115,12 @@ def main():
                 'file(WRITE "${OUT}" "${gpu3d_compute_sh}")\n')
     fixes = os.path.join(ROOT, "third_party", "gles_compute_fixes.cmake")
     r = subprocess.run([cmake, "-D", "HEADER=" + HEADER.replace("\\", "/"), "-D", "FIXES=" + fixes.replace("\\", "/"),
-                        "-D", "OUT=" + fixed.replace("\\", "/"), "-P", script], capture_output=True, text=True)
+                        "-D", "OUT=" + fixed.replace("\\", "/"), "-P", script], capture_output=True, text=True, check=False)
     if r.returncode:
         print(r.stdout + r.stderr)
         return 1
-    parts = parse(open(fixed, encoding="utf-8").read())
+    with open(fixed, encoding="utf-8") as source:
+        parts = parse(source.read())
     failed = 0
     seen = {}
     for name, defines in VARIANTS:
@@ -128,7 +130,7 @@ def main():
         with open(path, "w", encoding="utf-8", newline="\n") as f:
             f.write(src)
         c = subprocess.run([glslc, "--target-env=opengl", "-fauto-map-locations", "-fauto-bind-uniforms", "-o",
-                            os.devnull, path], capture_output=True, text=True)
+                            os.devnull, path], capture_output=True, text=True, check=False)
         if c.returncode:
             failed += 1
             lines = src.split("\n")
@@ -141,8 +143,8 @@ def main():
                 if key in seen:  # (the same line in the Common part fails in every variant: once is enough)
                     continue
                 seen[key] = True
-                print("  %4d: %-80s %s" % (n, lines[n - 1].strip()[:80], m.group(2)[:110]))
-    print("%d of %d compute shaders compile as GLSL ES 3.20 (scale %d)" % (len(VARIANTS) - failed, len(VARIANTS), scale))
+                print(f"  {n:4d}: {lines[n - 1].strip()[:80]:<80s} {m.group(2)[:110]}")
+    print(f"{len(VARIANTS) - failed:d} of {len(VARIANTS):d} compute shaders compile as GLSL ES 3.20 (scale {scale:d})")
     return 1 if failed else 0
 
 

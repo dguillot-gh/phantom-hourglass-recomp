@@ -55,6 +55,13 @@ public class GameActivity extends SDLActivity {
                 "--renderer", compute ? "compute" : hardware ? "gpu" : "software",
                 "--scale", String.valueOf(hardware ? Math.min(4, prefs.getInt("scale", 2)) : 1)));
         if (getIntent() != null && getIntent().getBooleanExtra(EXTRA_CONTINUE, false)) args.add("--continue");
+        // Migrate (LauncherActivity): a state made with another ROM, opened with that ROM and its own build.
+        final int migrateSlot = getIntent() != null ? getIntent().getIntExtra(EXTRA_MIGRATE_SLOT, 0) : 0;
+        if (migrateSlot > 0) {
+            args.set(0, getIntent().getStringExtra(EXTRA_MIGRATE_ROM));
+            args.addAll(java.util.Arrays.asList("--module", Migrate.module(files).getAbsolutePath(),
+                    "--start-slot", String.valueOf(migrateSlot)));
+        }
         if (getIntent() != null && getIntent().getBooleanExtra("fps_probe", false)) args.add("--fps-probe");
         // Benchmark (adb: am start ... --ez unpaced true --ei exit_after 1320): as fast as it goes, then quit; the
         // log says how long the frames took ("bench:").
@@ -65,6 +72,7 @@ public class GameActivity extends SDLActivity {
         }
         if (hardware && prefs.getBoolean("wide", false)) args.add("--wide");
         if (hardware && prefs.getInt("wide_mode", 1) == 2) args.add("--wide21");
+        if (hardware && prefs.getInt("wide_mode", 1) == 3) args.add("--wide1610");
         final String[] textures = {"pixels", "smooth", "sharp", "xbr"};
         args.add("--textures");
         args.add(textures[Math.max(0, Math.min(3, prefs.getInt("textures", 0)))]);
@@ -81,6 +89,8 @@ public class GameActivity extends SDLActivity {
 
     /** Intent extra: start from the resume state (the start screen's Continue). */
     static final String EXTRA_CONTINUE = "continue";
+    /** Intent extras: Migrate (the slot made with another ROM, and that ROM). */
+    static final String EXTRA_MIGRATE_SLOT = "migrate_slot", EXTRA_MIGRATE_ROM = "migrate_rom";
 
     /** The FPS counter on or off (the menu's switch). */
     void setFpsShown(boolean on) { if (fps != null) fps.setShown(on); }
@@ -177,7 +187,7 @@ public class GameActivity extends SDLActivity {
         PhInput.nativeSetStretch(prefs.getBoolean("stretch", false));
         PhInput.nativeSetStickMode(pad.stickMode());
         final int wideMode = prefs.getBoolean("wide", false) && prefs.getBoolean("gpu", true)
-                ? Math.max(1, Math.min(2, prefs.getInt("wide_mode", 1))) : 0;
+                ? Math.max(1, Math.min(3, prefs.getInt("wide_mode", 1))) : 0;
         pad.setWide(wideMode);
         PhInput.nativeSetWide(wideMode);
         if (portrait()) pad.setScreen(PhInput.SCREEN_BOTH);
@@ -458,8 +468,12 @@ public class GameActivity extends SDLActivity {
         if (pad != null) pad.releaseAll();
         new AlertDialog.Builder(this)
                 .setTitle("Quit Phantom Hourglass?")
-                .setMessage("Continue on the start screen picks up from here next time. (The game's own save "
-                        + "holds only what you saved in the game.)")
+                // (A migration (Migrate in the launcher) writes no Continue point: only the in-game save carries over.)
+                .setMessage(getIntent() != null && getIntent().getIntExtra(EXTRA_MIGRATE_SLOT, 0) > 0
+                        ? "Did you save in the game (Menu, Save)? That save is what carries over to your current ROM: "
+                          + "Start game loads it. (No Continue point is kept from this migration.)"
+                        : "Continue on the start screen picks up from here next time. (The game's own save "
+                          + "holds only what you saved in the game.)")
                 .setPositiveButton("Quit", (d, w) -> quitWithResume())
                 .setNegativeButton("Keep playing", null)
                 .show();

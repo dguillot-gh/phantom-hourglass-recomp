@@ -17,13 +17,17 @@ import java.io.OutputStream;
 final class GameBuilder {
     private GameBuilder() {}
 
-    private static boolean loaded;
+    private static volatile boolean loaded;  // (set by run(), on the build thread)
 
     private static native String build(String rom, String assets, String out, String work, String keepC,
                                        boolean compile);
 
     /** 0-100 while build() runs. */
     static native int progress();
+
+    /** progress(), or 0 before run() has loaded the builder library (a progress bar's first ticks: calling the
+     *  native method then ends the app). */
+    static int progressSafe() { return loaded ? progress() : 0; }
 
     /**
      * Recompiles the ROM to C; with `tcc`, also compiles it with TinyCC into `out` (the quick build, and the fallback

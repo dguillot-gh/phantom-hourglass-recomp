@@ -8,7 +8,9 @@
 
 #include <string>
 
-namespace ph {
+#include "game_info.hpp"
+
+namespace ntr {
 
 // UTF-8 path of the picked file; "" when cancelled. On a dialog failure, error gets a message.
 std::string win_pick_rom(std::string& error) {
@@ -18,7 +20,7 @@ std::string win_pick_rom(std::string& error) {
     ofn.lpstrFilter = L"Nintendo DS ROM (*.nds)\0*.nds\0All files (*.*)\0*.*\0";
     ofn.lpstrFile = file;
     ofn.nMaxFile = DWORD(sizeof(file) / sizeof(file[0]));
-    ofn.lpstrTitle = L"Select your Phantom Hourglass ROM";
+    ofn.lpstrTitle = L"Select your " NTR_GAME_TITLE " ROM";
     ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | OFN_EXPLORER;
     if (!GetOpenFileNameW(&ofn)) {
         const DWORD code = CommDlgExtendedError();
@@ -42,5 +44,5 @@ std::string win_exe_path() {
     return out;
 }
 
-}  // namespace ph
+}  // namespace ntr
 #endif

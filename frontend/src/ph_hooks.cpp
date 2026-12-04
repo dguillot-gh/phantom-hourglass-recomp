@@ -1,5 +1,6 @@
 // Phantom Hourglass's hooks (frontend/config/<code>/hooks.txt): the NitroSDK routines the runtime replaces.
 #include "ph_hooks.hpp"
+#include "game.hpp"
 #include "ph_pad_hooks.hpp"
 #include "ph_text.hpp"
 
@@ -111,3 +112,6 @@ void set_wide_extra(int extra) {
 }
 
 }  // namespace ph
+
+// ntr::game (game.hpp): the hooks, by name.
+void* ntr::game::find_hook(const char* name) { return ph::find_hook(name); }

@@ -17,9 +17,11 @@
 //
 //   PhantomHourglass.exe <rom.nds> [--save-file F] [--data-dir D] [--input-script S] [--exit-after-frames N]
 //                        [--fullscreen] [--unpaced] [--module M] [--read-only-save] [--renderer software|gpu|compute]
-//                        [--scale 2|4|6|8] [--continue] [--wide] [--wide21] [--textures pixels|smooth|sharp|xbr]
+//                        [--scale 2|4|6|8] [--continue] [--wide] [--wide21] [--wide1610] [--textures pixels|smooth|sharp|xbr]
 //                        [--fixes 0-3] [--language auto|en|fr|de|it|es] [--hd-text] [--setup] [--no-launcher]
-//                        [--interpolate] [--fps-probe] [--gx-probe] [--gx-check] [--gx-dump-at-frame N]
+//                        [--pad-mode auto|controller|touch] [--interpolate] [--fps-probe] [--gx-probe] [--gx-check] [--gx-dump-at-frame N]
+// --pad-mode: the Controls setting for this run (a scripted test starts from the defaults, Auto, which uses Button
+// actions' pointer only while a controller is connected; controller: the script's D-pad and A drive the pointer).
 // --interpolate: the 3D at 60 fps, blended between the game's 30 Hz scenes (runtime/src/gx_stream.cpp). The probes
 // (testing, docs/TESTING.md) log how often a new 3D scene comes, how well consecutive scenes match and how many were
 // interpolated or cut (--gx-probe), whether replaying a scene gives the real polygon list (--gx-check, which turns
@@ -50,6 +52,7 @@
 #include <string>
 #include <vector>
 
+#include "cpu_info.hpp"
 #include "achievements.hpp"
 #include "game_module.hpp"
 #include "layout.hpp"
@@ -86,63 +89,23 @@
 #include "game_builder.hpp"
 #include "pc_launcher.hpp"
 #ifdef _WIN32
-namespace ph { std::string win_pick_rom(std::string& error); std::string win_exe_path(); }  // win_pick.cpp
+namespace ntr { std::string win_pick_rom(std::string& error); std::string win_exe_path(); }  // win_pick.cpp
 #else
 #include <unistd.h>
-namespace ph {
+namespace ntr {
 // The running program's path (Linux: /proc/self/exe; inside an AppImage, the program in its mounted image).
 std::string win_exe_path() {
     char buf[4096];
     const ssize_t n = readlink("/proc/self/exe", buf, sizeof(buf) - 1);
     return n > 0 ? std::string(buf, size_t(n)) : std::string();
 }
-}  // namespace ph
+}  // namespace ntr
 #endif
 #endif
 #endif
 
 namespace fs = std::filesystem;
-using ph::Layout;
-
-namespace ph::pad {
-std::atomic<uint32_t> held{0};
-std::atomic<uint32_t> pressed{0};
-std::atomic<bool> blow{false};
-std::atomic<bool> blow_sample{false};
-std::atomic<bool> lid{false};
-std::atomic<int> show{-1};
-std::atomic<int> smooth{-1};
-std::atomic<bool> fps{false};
-std::atomic<int> fps_corner{1};
-std::atomic<int> stretch{-1};
-std::atomic<int> game_fps10{0};
-std::atomic<int> state_save{0};
-std::atomic<int> state_load{0};
-std::atomic<int> video{-1};
-std::atomic<bool> gpu_failed{false};
-std::atomic<bool> resume_request{false};
-std::atomic<int> stick_x{0}, stick_y{0};
-std::atomic<int> stick_mode{-1};
-std::atomic<int> textures{-1};
-std::atomic<int> fixes{-1};
-std::atomic<int> interpolate{-1};
-std::atomic<int> compute{-1};
-std::atomic<bool> compute_failed{false};
-std::atomic<bool> resume_done{false};
-std::atomic<int> wide_mode{-1};
-std::atomic<int> hd_text{-1};
-std::atomic<int> subtitles{-1};
-std::atomic<int> pad_play{-1};
-std::atomic<int> pad_mode{-1};
-std::mutex pad_map_mutex;
-std::string pad_map_text;
-std::atomic<bool> pad_map_new{false};
-std::atomic<bool> unpaced{false};  // developer option (testing only): no frame limit
-std::atomic<int> map_x{0}, map_y{0}, map_w{0}, map_h{0};
-std::atomic<bool> map_hidden{false};
-std::atomic<int> map_dy{0};
-std::atomic<ph::Achievements*> achievements{nullptr};
-}  // namespace ph::pad
+using ntr::Layout;
 
 namespace {
 
@@ -157,10 +120,16 @@ constexpr int kScales[] = {2, 4, 6, 8};
 constexpr int kSlots = 12;  // save state slots
 constexpr int kWideExtra = 43;  // widescreen (a test): 256 + 2 x 43 = 342 pixels across 192, about 16:9
 constexpr int kUltraWideExtra = 96;  // 256 + 2 x 96 = 448 pixels across 192, 21:9
+constexpr int kWide1610Extra = 26;  // 256 + 2 x 26 = 308 pixels across 192, 16:10 (Steam Deck, tablets)
 // Phantom Hourglass's Menu button on the touch screen (DS pixels, the HUD's bottom band, at the left): a gamepad's
 // Start taps it, since the game opens its menu only by touch (issue #24).
 constexpr int kMenuButtonX = 20, kMenuButtonY = 182;
 constexpr int kResumeSlot = 99;  // the state written at quit, for Continue (resume.*)
+// Migrate (PC launcher): a save state made with another ROM of this game, opened with that ROM (migrate\).
+struct Migration {
+    int slot = 0;  // 0: none
+    fs::path rom, module;
+};
 constexpr uint64_t kResumeStaleFrames = 1800;  // a cartridge save after this much play makes the resume state old
 
 // ---- save state slots: <dir>/slot-NN.state, .png (both screens, 256 x 384) and .txt (when, "MM-DD HH:MM") ----------
@@ -280,7 +249,7 @@ struct Settings {
     bool stretch = false; // the picture stretched over the whole window (else the DS's shape, with bars)
     bool stick = false;   // the analog stick moves Link (a gamepad's left stick, the phone's on-screen stick)
     bool wide = false;    // widescreen, 16:9 (a test; GPU and Compute renderers)
-    int wide_mode = 1;    // 1: 16:9, 2: 21:9
+    int wide_mode = 1;    // 1: 16:9, 2: 21:9, 3: 16:10
     int textures = 0;     // the 3D's textures with the GPU renderer: 0 the DS's pixels, 1 smooth, 2 sharp, 3 xBR
     int fixes = 0;        // 3D fixes, bits: 1 fewer seams (GPU renderer's better polygons), 2 stable textures (no warp)
     int language = kLangAuto;  // DS firmware language: -1 auto (system locale), 0-5 explicit DS code
@@ -289,7 +258,7 @@ struct Settings {
     bool subtitles = false; // mirror top screen dialogue text as a styled balloon on touch screen
     int pad_mode = 0;      // the Controls: 0 Auto, 1 Controller, 2 Touch (menu.hpp)
     bool pad_play = true;  // Button actions: Link's sword, roll and talk on the buttons (ph_actions.hpp)
-    ph::ButtonMap buttons = ph::default_button_map();  // the pad editor's map (button_map.hpp)
+    ntr::ButtonMap buttons = ntr::default_button_map();  // the pad editor's map (button_map.hpp)
     bool perf_log = false;  // developer option: the frame timing log in log.txt too (perf_log.hpp)
 };
 
@@ -312,7 +281,7 @@ Settings load_settings(const fs::path& p) {
         else if (k == "stretch") s.stretch = v == "1";
         else if (k == "stick") s.stick = v == "1";
         else if (k == "wide") s.wide = v == "1";
-        else if (k == "wide_mode") s.wide_mode = std::clamp(std::atoi(v.c_str()), 1, 2);
+        else if (k == "wide_mode") s.wide_mode = std::clamp(std::atoi(v.c_str()), 1, 3);
         else if (k == "textures") s.textures = std::clamp(std::atoi(v.c_str()), 0, 3);
         else if (k == "fixes") s.fixes = std::clamp(std::atoi(v.c_str()), 0, 3);
         else if (k == "language") {
@@ -325,8 +294,8 @@ Settings load_settings(const fs::path& p) {
         else if (k == "subtitles") s.subtitles = v == "1";
         else if (k == "pad_play") s.pad_play = v == "1";
         else if (k == "pad_mode") s.pad_mode = std::clamp(std::atoi(v.c_str()), 0, 2);
-        else if (k == "pad_map") ph::parse_pad_map(v, s.buttons);
-        else if (k == "key_map") ph::parse_key_map(v, s.buttons);
+        else if (k == "pad_map") ntr::parse_pad_map(v, s.buttons);
+        else if (k == "key_map") ntr::parse_key_map(v, s.buttons);
     }
     if (std::find(std::begin(kScales), std::end(kScales), s.scale) == std::end(kScales)) s.scale = 4;
     return s;
@@ -358,8 +327,8 @@ void save_settings(const fs::path& p, const Settings& s) {
     f << "subtitles=" << (s.subtitles ? 1 : 0) << "\n";
     f << "pad_play=" << (s.pad_play ? 1 : 0) << "\n";
     f << "pad_mode=" << s.pad_mode << "\n";
-    f << "pad_map=" << ph::pad_map_string(s.buttons) << "\n";
-    f << "key_map=" << ph::key_map_string(s.buttons) << "\n";
+    f << "pad_map=" << ntr::pad_map_string(s.buttons) << "\n";
+    f << "key_map=" << ntr::key_map_string(s.buttons) << "\n";
 }
 
 ntr::VideoSettings video_for(const Settings& s) {
@@ -369,9 +338,10 @@ ntr::VideoSettings video_for(const Settings& s) {
 #ifdef __ANDROID__
     if (s.compute) v.scale = std::min(v.scale, 4);  // (its tile memory at 6x: some 300 MB of a phone's graphics memory)
 #endif
-    v.wide_extra = s.gpu && s.wide ? (s.wide_mode == 2 ? kUltraWideExtra : kWideExtra) : 0;
+    v.wide_extra = !s.gpu || !s.wide ? 0 : s.wide_mode == 2 ? kUltraWideExtra : s.wide_mode == 3 ? kWide1610Extra : kWideExtra;
     v.hud_edges = v.wide_extra > 0;  // the HUD at the wide picture's edges (touches on it are mapped back: to_ds)
     v.hud_sides = v.hud_edges;       // (the rupee count with its icon, the menu bar with the Menu button)
+    v.hud_profile.hearts_top_left = true;  // (the Menu button at the left)
     v.texture_smoothing = s.textures == 1 ? ntr::TextureSmoothing::Smooth
                           : s.textures == 2 ? ntr::TextureSmoothing::Sharp
                           : s.textures == 3 ? ntr::TextureSmoothing::Xbr : ntr::TextureSmoothing::Off;
@@ -474,8 +444,8 @@ struct Shared {
     std::atomic<int> pad_mode{0};  // the Controls setting: 0 Auto, 1 Controller (always the pointer), 2 Touch (never)  // a controller is connected (the pointer is drawn only then, or once used)
     // Widescreen as drawn: the extra pixels each side of the wide screen (0: none), and its layer (0 top, 1 bottom).
     std::atomic<int> wide_extra{0}, wide_layer{1};
-    std::mutex hud_mutex;  // the HUD clusters moved to the edges in the frame shown (ph::to_ds)
-    std::array<ph::HudMove, 32> hud{};
+    std::mutex hud_mutex;  // the HUD clusters moved to the edges in the frame shown (ntr::to_ds)
+    std::array<ntr::HudMove, 32> hud{};
     int hud_count = 0;
     std::atomic<bool> quit{false};
     std::atomic<bool> paused{false};  // the app is in the background (Android): the game waits
@@ -573,7 +543,8 @@ public:
     // Continue: load the resume state as soon as the game runs. `resume`: write one when the app quits or goes to the
     // background (not in scripted test runs).
     void set_resume(bool continue_at_start, bool resume) { continue_ = continue_at_start, resume_ = resume; }
-    void set_gl(ph::GlPresenter* gl) { gl_ = gl; }
+    void set_start_slot(int slot) { start_slot_ = slot; }  // (Migrate: that slot as soon as the game runs)
+    void set_gl(ntr::GlPresenter* gl) { gl_ = gl; }
 
     bool on_frame(const ntr::Frame& frame) override {
         const uint64_t f = ++frames_;
@@ -665,6 +636,11 @@ public:
             shot((s_.shot_dir / ("shot-" + std::to_string(SDL_GetTicks()) + ".png")).string());
         }
         if (continue_ && f == 2) continue_ = false, start_load(kResumeSlot);
+        if (start_slot_ && f == 2) {
+            const int slot = start_slot_;
+            start_slot_ = 0;
+            start_load(slot);
+        }
         if (const int slot = s_.state_save.exchange(0)) start_save(slot);
         if (const int slot = s_.state_load.exchange(0)) start_load(slot);
         if (blow != last_blow_ && ph::padhooks::debug()) std::fprintf(stderr, "pad: blow %s\n", blow ? "on" : "off");
@@ -698,7 +674,7 @@ public:
         }
         if (s_.paused.load()) {  // (Android: the window's surface goes in the background)
             if (gl_) {
-                ph::second::release();  // (Java may take its window away while the game waits: it does not wait for us)
+                ntr::second::release();  // (Java may take its window away while the game waits: it does not wait for us)
                 gl_->release();
             }
             while (s_.paused.load() && !s_.quit.load()) SDL_Delay(50);
@@ -719,10 +695,10 @@ public:
     }
 
     void on_audio(const int16_t* samples, size_t frames) override {
-        if (!audio_ || unpaced_ || ph::pad::unpaced.load() || s_.fast_forward.load()) return;
+        if (!audio_ || unpaced_ || ntr::pad::unpaced.load() || s_.fast_forward.load()) return;
         // Keep at most ~100 ms queued: if the output falls behind (a hitch), drop rather than lag.
         const int queued = SDL_GetAudioStreamQueued(audio_);
-        ph::perf::audio(double(queued) * 1000.0 / (48000.0 * 4), queued > 48000 * 4 / 10);
+        ntr::perf::audio(double(queued) * 1000.0 / (48000.0 * 4), queued > 48000 * 4 / 10);
         if (queued > 48000 * 4 / 10) return;
         SDL_PutAudioStreamData(audio_, samples, int(frames * 2 * sizeof(int16_t)));
     }
@@ -756,7 +732,7 @@ public:
         if (state.empty()) return s_.say("Could not save now: try again in a moment");
         if (!write_file_atomic(slot_file(s_.state_dir, slot, "state"), state))
             return s_.say("Could not write slot " + std::to_string(slot));
-        if (!thumb_.empty()) ph::write_png(slot_file(s_.state_dir, slot, "png").string(), thumb_.data(), kW, kH * 2);
+        if (!thumb_.empty()) ntr::write_png(slot_file(s_.state_dir, slot, "png").string(), thumb_.data(), kW, kH * 2);
         const std::time_t now = std::time(nullptr);
         char when[32] = "saved";
         if (const std::tm* t = std::localtime(&now)) std::strftime(when, sizeof when, "%m-%d %H:%M", t);
@@ -778,8 +754,13 @@ public:
         }
         if (ok) ph::hd_text_reset();
         if (ok) s_.achievements.on_state_loaded();
-        if (slot == kResumeSlot) return s_.say(ok ? "Continued from where you left off" : "Could not continue: " + error);
-        s_.say(ok ? "Loaded slot " + std::to_string(slot) : "Slot " + std::to_string(slot) + " not loaded: " + error);
+        std::string why = error;
+#ifdef PH_PC_SETUP
+        if (!ok && why.rfind("made with another ROM", 0) == 0)
+            why += ". Migrate in the launcher (Settings, Game files) brings its progress over";
+#endif
+        if (slot == kResumeSlot) return s_.say(ok ? "Continued from where you left off" : "Could not continue: " + why);
+        s_.say(ok ? "Loaded slot " + std::to_string(slot) : "Slot " + std::to_string(slot) + " not loaded: " + why);
     }
 
 private:
@@ -826,7 +807,7 @@ private:
         std::vector<uint32_t> pixels;
         int w = kW, h = kH * 2;
         screens(pixels, w, h);
-        if (!ph::write_png(path, pixels.data(), w, h)) std::fprintf(stderr, "screenshot: cannot write %s\n", path.c_str());
+        if (!ntr::write_png(path, pixels.data(), w, h)) std::fprintf(stderr, "screenshot: cannot write %s\n", path.c_str());
     }
 
     // Shows the frame (and the FPS counter, a note, the PC's menu) and applies a renderer change asked for in the menu.
@@ -856,7 +837,7 @@ private:
                             std::to_string(frame.scale) + "x" + (frame.wide_extra ? " wide" : "") + (view.interp ? " 60fps-3D" : "");
             if (r != perf_renderer_ || perf_cutscene_ != perf_context_cutscene_) {
                 perf_renderer_ = r, perf_context_cutscene_ = perf_cutscene_;
-                ph::perf::set_context(r, perf_cutscene_);
+                ntr::perf::set_context(r, perf_cutscene_);
             }
         }
         if (video_dirty) {
@@ -885,7 +866,7 @@ private:
         const int extra = view.wide ? frame.wide_extra : 0;  // (0 until the renderer has made the change)
         s_.wide_extra = extra;
         s_.wide_layer = frame.wide_layer;
-        std::array<ph::HudMove, 32> frame_hud{};
+        std::array<ntr::HudMove, 32> frame_hud{};
         int frame_hud_count = 0;
         {
             std::lock_guard<std::mutex> lock(s_.hud_mutex);
@@ -899,12 +880,12 @@ private:
         }
         // A second display (dual-screen handhelds, second_display.hpp): one screen there, the other in the window,
         // whatever the layout asked for. Drawn first, into its own EGL surface; then SDL's window is current again.
-        ph::Views v;
+        ntr::Views v;
         int second_w = 0, second_h = 0;
-        const bool two_displays = ph::second::begin(second_w, second_h);
+        const bool two_displays = ntr::second::begin(second_w, second_h);
         if (two_displays) {
-            const ph::DualViews d = ph::compute_views_dual(float(w), float(h), float(second_w), float(second_h),
-                                                           ph::second::layer(), view.stretch, extra, frame.wide_layer);
+            const ntr::DualViews d = ntr::compute_views_dual(float(w), float(h), float(second_w), float(second_h),
+                                                           ntr::second::layer(), view.stretch, extra, frame.wide_layer);
             v = d.views;
             const int sl = d.second_layer;
             gl_->begin(second_w, second_h);
@@ -912,10 +893,10 @@ private:
             const bool wide_here = extra > 0 && frame.wide_layer == sl;
             gl_->draw_hd_text(sl, d.second, wide_here ? extra : 0, wide_here ? frame_hud.data() : nullptr,
                               wide_here ? frame_hud_count : 0);
-            ph::second::end();
+            ntr::second::end();
         } else {
             const Layout shown = view.layout == Layout::Top && s_.pointer_shown.load() ? Layout::Bottom : view.layout;
-            v = ph::compute_views(float(w), float(h), shown, view.stretch, extra, frame.wide_layer);
+            v = ntr::compute_views(float(w), float(h), shown, view.stretch, extra, frame.wide_layer);
         }
         gl_->begin(w, h);
         if (v.top_shown) {
@@ -949,22 +930,22 @@ private:
                 gl_->fill({cx - 0.5f * u, cy - 0.5f * u, 1.0f * u, 1.0f * u}, 0xFFFFFFFFu);
             }
         }
-        // The minimap: the screen not shown, small, where the phone's pad put it (ph::pad::map_*), like a game's
+        // The minimap: the screen not shown, small, where the phone's pad put it (ntr::pad::map_*), like a game's
         // corner map. The same picture as that screen would show, kept to its own shape inside the rectangle.
         // (Hidden while the game shows no HUD for half a second: cutscenes. DsPad hides its frame too.)
-        ph::pad::map_hidden.store(frame.hud_absent >= 30 || two_displays);  // (two displays: each shows its screen)
-        if (v.top_shown != v.bottom_shown && !two_displays && ph::pad::map_w.load() > 0 && ph::pad::map_h.load() > 0 && frame.hud_absent < 30) {
+        ntr::pad::map_hidden.store(frame.hud_absent >= 30 || two_displays);  // (two displays: each shows its screen)
+        if (v.top_shown != v.bottom_shown && !two_displays && ntr::pad::map_w.load() > 0 && ntr::pad::map_h.load() > 0 && frame.hud_absent < 30) {
             const int layer = v.top_shown ? 1 : 0;
             const int layer_extra = layer == frame.wide_layer ? extra : 0;
             const float aspect = (256.0f + 2.0f * float(layer_extra)) / 192.0f;
-            const float bx = float(ph::pad::map_x.load()), by = float(ph::pad::map_y.load());
-            const float bw = float(ph::pad::map_w.load()), bh = float(ph::pad::map_h.load());
-            ph::Rect r{bx, by, bw, bh};
+            const float bx = float(ntr::pad::map_x.load()), by = float(ntr::pad::map_y.load());
+            const float bw = float(ntr::pad::map_w.load()), bh = float(ntr::pad::map_h.load());
+            ntr::Rect r{bx, by, bw, bh};
             if (bw / bh > aspect) r.w = bh * aspect, r.x = bx;  // (anchored to the corner it sits in: left and bottom)
             else r.h = bw / aspect, r.y = by + bh - r.h;
             // A text box under it (dialogue, a choice): the minimap goes up, just above the highest such box.
             {
-                const ph::Rect& main_r = v.top_shown ? v.top : v.bottom;
+                const ntr::Rect& main_r = v.top_shown ? v.top : v.bottom;
                 const int main_layer = v.top_shown ? 0 : 1;
                 const int main_extra = main_layer == frame.wide_layer ? extra : 0;
                 const float mx = main_r.w / (256.0f + 2.0f * float(main_extra)), my = main_r.h / 192.0f;
@@ -978,7 +959,7 @@ private:
                 }
                 const float dy = std::min(0.0f, std::max(bottom - r.h, 0.0f) - r.y);
                 r.y += dy;
-                ph::pad::map_dy.store(int(std::lround(dy)));
+                ntr::pad::map_dy.store(int(std::lround(dy)));
             }
             gl_->screen(frame, layer, r, view.smooth, extra > 0);
             // (Not the top screen's text when it is already shown as subtitles: drawn twice, at two sizes, the HD
@@ -989,15 +970,15 @@ private:
         // Frames per second: the game's frames shown, counted over a second.
         if (count_game_frame) fps_frames_++;
         if (count_game_frame) if (const uint64_t now = SDL_GetTicks(); now - fps_since_ >= 1000) {
-            ph::pad::game_fps10 = int(fps_frames_ * 10000 / (now - fps_since_));
+            ntr::pad::game_fps10 = int(fps_frames_ * 10000 / (now - fps_since_));
             fps_frames_ = 0;
             fps_since_ = now;
         }
-        if (ph::pad::fps.load()) {  // (the PC menu, F4 and the phone menu all set it)
+        if (ntr::pad::fps.load()) {  // (the PC menu, F4 and the phone menu all set it)
             char text[16];
-            std::snprintf(text, sizeof text, "%d.%d", ph::pad::game_fps10.load() / 10, ph::pad::game_fps10.load() % 10);
+            std::snprintf(text, sizeof text, "%d.%d", ntr::pad::game_fps10.load() / 10, ntr::pad::game_fps10.load() % 10);
             // In a corner of the picture (not of the window: on the phone its bars hold the controls).
-            ph::Rect pic = v.top_shown ? v.top : v.bottom;
+            ntr::Rect pic = v.top_shown ? v.top : v.bottom;
             if (v.top_shown && v.bottom_shown) {
                 const float x1 = std::max(v.top.x + v.top.w, v.bottom.x + v.bottom.w);
                 const float y1 = std::max(v.top.y + v.top.h, v.bottom.y + v.bottom.h);
@@ -1005,14 +986,14 @@ private:
                 pic.w = x1 - pic.x, pic.h = y1 - pic.y;
             }
             const float size = 12 * ui, bw = size * float(std::strlen(text)) + 8 * ui, bh = size + 8 * ui;
-            const int corner = ph::pad::fps_corner.load();
+            const int corner = ntr::pad::fps_corner.load();
             const float bx = (corner & 1) ? pic.x + pic.w - bw - 4 * ui : pic.x + 4 * ui;
             const float by = (corner & 2) ? pic.y + pic.h - bh - 4 * ui : pic.y + 4 * ui;
             gl_->fill({bx, by, bw, bh}, 0xA0000000);
             gl_->text(bx + 4 * ui, by + 4 * ui, size, text, 0xFFFFFFFF);
         }
         if (const std::string pick = ph::temple::picker_text(); !pick.empty()) {  // the lobby's floor picker
-            const ph::Rect pic = v.top_shown ? v.top : v.bottom;
+            const ntr::Rect pic = v.top_shown ? v.top : v.bottom;
             const float size = 14 * ui, tw = size * float(pick.size());
             const float x = pic.x + std::max(4 * ui, (pic.w - tw) / 2), y = pic.y + 28 * ui;
             gl_->fill({x - 8 * ui, y - 8 * ui, tw + 16 * ui, size + 16 * ui}, 0xC0000000);
@@ -1035,12 +1016,12 @@ private:
                 for (int i = 0; i < kSlots; i++) {
                     std::vector<uint32_t> px;
                     int tw = 0, th = 0;
-                    if (!times_[size_t(i)].empty() && ph::read_png(slot_file(s_.state_dir, i + 1, "png").string(), px, tw, th) &&
+                    if (!times_[size_t(i)].empty() && ntr::read_png(slot_file(s_.state_dir, i + 1, "png").string(), px, tw, th) &&
                         tw == kW && th == kH * 2)
                         gl_->set_thumbnail(i, px.data());
                 }
             }
-            ph::Menu menu;
+            ntr::Menu menu;
             menu.open = true;
             menu.page = page;
             menu.category = category;
@@ -1050,13 +1031,14 @@ private:
             menu.ach_filter = ach_filter;
             menu.ach_scroll = ach_scroll;
             menu.ach_reset_confirm = ach_reset_confirm;
-            ph::MenuState ms{view.layout, view.gpu, view.scale, view.smooth, view.fps, view.fullscreen, s_.gpu_failed.load(),
+            ntr::MenuState ms{view.layout, view.gpu, view.scale, view.smooth, view.fps, view.fullscreen, s_.gpu_failed.load(),
                              view.slot, times_};
             ms.fps_corner = view.fps_corner;
             ms.stretch = view.stretch;
             ms.resume_time = resume_time_;
             ms.stick = view.stick;
             ms.wide = view.wide;
+            ms.wide_mode = view.wide_mode;
             ms.textures = view.textures;
             ms.fixes = view.fixes;
             ms.interp = view.interp;
@@ -1064,7 +1046,7 @@ private:
             ms.language = view.language;
             ms.europe = s_.europe;
             ms.hd_text = view.hd_text;
-            ms.unpaced = ph::pad::unpaced.load();
+            ms.unpaced = ntr::pad::unpaced.load();
             ms.subtitles = view.subtitles;
             ms.buttons = view.buttons;
             ms.pad_play = view.pad_play;
@@ -1072,8 +1054,8 @@ private:
             ms.rom_patched = s_.rom_patched;
             if (page == 2) ms.achievements = s_.achievements.snapshot();
             const int layer = view.layout == Layout::Top ? 0 : 1;  // the screen the player looks at
-            menu.draw(*gl_, ms, float(w), float(h), ui, float(ph::pad::game_fps10.load()) / 10.0f,
-                      [&](int slot, const ph::Rect& r) { gl_->thumbnail(slot, layer, r); });
+            menu.draw(*gl_, ms, float(w), float(h), ui, float(ntr::pad::game_fps10.load()) / 10.0f,
+                      [&](int slot, const ntr::Rect& r) { gl_->thumbnail(slot, layer, r); });
         }
 #else
         (void)menu_open;
@@ -1091,7 +1073,7 @@ private:
         perf_hint_.start(int64_t(kFrameSeconds * 1e9));
         if (work_start_.time_since_epoch().count() != 0 && !s_.paused.load() && !s_.fast_forward.load())
             perf_hint_.report(std::chrono::duration_cast<std::chrono::nanoseconds>(now - work_start_).count());
-        if (unpaced_ || ph::pad::unpaced.load() || s_.fast_forward.load()) {
+        if (unpaced_ || ntr::pad::unpaced.load() || s_.fast_forward.load()) {
             next_ = now;
             work_start_ = clock::now();
             perf_end_ = {};
@@ -1108,18 +1090,18 @@ private:
             perf_.wait = late ? 0.0 : std::chrono::duration<double, std::milli>(work_start_ - now).count();
             perf_.total = std::chrono::duration<double, std::milli>(work_start_ - perf_end_).count();
             perf_.late = late;
-            ph::perf::frame(perf_);
+            ntr::perf::frame(perf_);
         }
         perf_end_ = work_start_;
     }
 
-    ph::perf::Frame perf_;  // this frame's times so far (the frame timing log)
+    ntr::perf::Frame perf_;  // this frame's times so far (the frame timing log)
     bool perf_cutscene_ = false;
     std::string perf_renderer_;  // (the context last given to the log)
     bool perf_context_cutscene_ = false;
     std::chrono::steady_clock::time_point perf_end_{};  // when the last frame's wait ended
 
-    ph::PerfHint perf_hint_;
+    ntr::PerfHint perf_hint_;
     std::chrono::steady_clock::time_point work_start_{};  // when this frame's work began (the end of the last wait)
 
     Shared& s_;
@@ -1134,6 +1116,7 @@ private:
     bool have_last_ = false;
     int save_slot_ = 0, load_slot_ = 0;  // a save or load under way
     bool continue_ = false, resume_ = false;  // (set_resume)
+    int start_slot_ = 0;                     // (set_start_slot)
     bool resume_cleared_ = false;  // the resume state was deleted as older than a cartridge save
     bool resume_pending_ = false;  // the resume state was asked for while another state was being saved
     std::vector<uint32_t> thumb_;        // the picture of the state being saved
@@ -1141,7 +1124,7 @@ private:
     uint64_t video_asked_ = 0;  // the frame of the last renderer change asked for
     uint64_t fps_since_ = 0, fps_frames_ = 0;  // (the FPS counter)
     std::chrono::steady_clock::time_point next_{};
-    ph::GlPresenter* gl_ = nullptr;  // (null: the phone's fallback, the main thread draws)
+    ntr::GlPresenter* gl_ = nullptr;  // (null: the phone's fallback, the main thread draws)
     ph::Stick stick_;
     ph::actions::Layout play_;    // Button actions (ph_actions.hpp)
     ph::actions::Pointer pointer_;  // ... and its pointer on the game's screens
@@ -1166,12 +1149,12 @@ struct GameThreadArgs {
 int SDLCALL game_thread(void* p) {
     auto* a = static_cast<GameThreadArgs*>(p);
     // The display's OpenGL context lives on this thread: the runtime's GPU renderer draws with it here.
-    ph::GlPresenter gl;
+    ntr::GlPresenter gl;
     std::string error;
     const bool have_gl = gl.init(a->window, error);
     if (have_gl) {
         std::fprintf(stderr, "video: OpenGL %s%s\n", gl.version().c_str(), gl.gpu_ok() ? "" : " (no GPU renderer)");
-        ph::log::set_gpu("OpenGL " + gl.version() + (gl.gpu_ok() ? "" : " (no GPU renderer)"));
+        ntr::log::set_gpu("OpenGL " + gl.version() + (gl.gpu_ok() ? "" : " (no GPU renderer)"));
         a->host->set_gl(&gl);
         if (!gl.gpu_ok()) a->options.video = ntr::VideoSettings{}, a->shared->gpu_failed = true;
         a->shared->gl_display = 1;
@@ -1179,7 +1162,7 @@ int SDLCALL game_thread(void* p) {
 #ifdef __ANDROID__
         // The main thread draws the software renderer's frames with SDL's renderer instead.
         std::fprintf(stderr, "video: %s: the phone's fallback display, software renderer\n", error.c_str());
-        ph::log::set_gpu("no OpenGL ES 3: " + error);
+        ntr::log::set_gpu("no OpenGL ES 3: " + error);
         a->options.video = ntr::VideoSettings{};
         a->shared->gpu_failed = true;
         a->shared->gl_display = -1;
@@ -1198,7 +1181,7 @@ int SDLCALL game_thread(void* p) {
         // (rt is destroyed here, on this thread: the GPU renderer's resources need the context)
     }
     if (have_gl) {
-        ph::second::release();
+        ntr::second::release();
         gl.shutdown();
     }
     a->shared->game_done = true;
@@ -1207,33 +1190,33 @@ int SDLCALL game_thread(void* p) {
 
 // The keyboard and gamepad through the player's button map (the menu's Buttons category; button_map.hpp). The
 // numbers it keeps are SDL's own:
-static_assert(ph::kPadSouth == SDL_GAMEPAD_BUTTON_SOUTH && ph::kPadEast == SDL_GAMEPAD_BUTTON_EAST &&
-              ph::kPadWest == SDL_GAMEPAD_BUTTON_WEST && ph::kPadNorth == SDL_GAMEPAD_BUTTON_NORTH &&
-              ph::kPadBack == SDL_GAMEPAD_BUTTON_BACK && ph::kPadGuide == SDL_GAMEPAD_BUTTON_GUIDE &&
-              ph::kPadStart == SDL_GAMEPAD_BUTTON_START && ph::kPadLeftStick == SDL_GAMEPAD_BUTTON_LEFT_STICK &&
-              ph::kPadRightStick == SDL_GAMEPAD_BUTTON_RIGHT_STICK &&
-              ph::kPadLeftShoulder == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER &&
-              ph::kPadRightShoulder == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER &&
-              ph::kPadUp == SDL_GAMEPAD_BUTTON_DPAD_UP && ph::kPadDown == SDL_GAMEPAD_BUTTON_DPAD_DOWN &&
-              ph::kPadLeft == SDL_GAMEPAD_BUTTON_DPAD_LEFT && ph::kPadRight == SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
+static_assert(ntr::kPadSouth == SDL_GAMEPAD_BUTTON_SOUTH && ntr::kPadEast == SDL_GAMEPAD_BUTTON_EAST &&
+              ntr::kPadWest == SDL_GAMEPAD_BUTTON_WEST && ntr::kPadNorth == SDL_GAMEPAD_BUTTON_NORTH &&
+              ntr::kPadBack == SDL_GAMEPAD_BUTTON_BACK && ntr::kPadGuide == SDL_GAMEPAD_BUTTON_GUIDE &&
+              ntr::kPadStart == SDL_GAMEPAD_BUTTON_START && ntr::kPadLeftStick == SDL_GAMEPAD_BUTTON_LEFT_STICK &&
+              ntr::kPadRightStick == SDL_GAMEPAD_BUTTON_RIGHT_STICK &&
+              ntr::kPadLeftShoulder == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER &&
+              ntr::kPadRightShoulder == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER &&
+              ntr::kPadUp == SDL_GAMEPAD_BUTTON_DPAD_UP && ntr::kPadDown == SDL_GAMEPAD_BUTTON_DPAD_DOWN &&
+              ntr::kPadLeft == SDL_GAMEPAD_BUTTON_DPAD_LEFT && ntr::kPadRight == SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
 static_assert(SDL_SCANCODE_X == 27 && SDL_SCANCODE_Z == 29 && SDL_SCANCODE_RSHIFT == 229 && SDL_SCANCODE_BACKSPACE == 42);
 
-uint32_t keyboard_buttons(const ph::ButtonMap& m) {
+uint32_t keyboard_buttons(const ntr::ButtonMap& m) {
     const bool* k = SDL_GetKeyboardState(nullptr);
     uint32_t b = 0;
-    for (int i = 0; i < ph::kDsButtons; i++)
-        if (const int sc = m.key[size_t(i)]; sc > 0 && sc < SDL_SCANCODE_COUNT && k[sc]) b |= ph::ds_bit(i);
+    for (int i = 0; i < ntr::kDsButtons; i++)
+        if (const int sc = m.key[size_t(i)]; sc > 0 && sc < SDL_SCANCODE_COUNT && k[sc]) b |= ntr::ds_bit(i);
     if (m.select_key2 > 0 && m.select_key2 < SDL_SCANCODE_COUNT && k[m.select_key2]) b |= ntr::KeySelect;
     return b;
 }
 
-uint32_t key_bit(const ph::ButtonMap& m, SDL_Scancode sc) { return ph::key_bits(m, int(sc)); }
+uint32_t key_bit(const ntr::ButtonMap& m, SDL_Scancode sc) { return ntr::key_bits(m, int(sc)); }
 
 // Gamepad: by position by default (the DS's A is the right face button, as on a Nintendo pad), else as remapped.
-uint32_t pad_button_bit(const ph::ButtonMap& m, int button) { return ph::pad_bits(m, button); }
+uint32_t pad_button_bit(const ntr::ButtonMap& m, int button) { return ntr::pad_bits(m, button); }
 
 // `stick`: the left stick is the analog stick (ph_stick.hpp), not the D-pad.
-uint32_t gamepad_buttons(SDL_Gamepad* pad, bool stick, const ph::ButtonMap& m) {
+uint32_t gamepad_buttons(SDL_Gamepad* pad, bool stick, const ntr::ButtonMap& m) {
     if (!pad) return 0;
     uint32_t b = 0;
     for (int i = 0; i < SDL_GAMEPAD_BUTTON_COUNT; i++)
@@ -1271,7 +1254,7 @@ std::string renderer_text(const Settings& s) {
 fs::path pick_rom_file() {
 #ifdef _WIN32
     std::string error;
-    const std::string picked = ph::win_pick_rom(error);
+    const std::string picked = ntr::win_pick_rom(error);
     if (!error.empty()) error_box(error);
     return picked.empty() ? fs::path() : fs::u8path(picked);
 #else
@@ -1304,6 +1287,87 @@ fs::path kept_rom(const fs::path& data_dir) {
     return {};
 }
 
+bool build_module(const fs::path& data_dir, const fs::path& rom_path, const fs::path& module);
+
+// ---- Migrate: save states made with another ROM of this game (a patched or clean dump) ----
+// A state loads only with the ROM it was made with (its cart id: the header's game code, its CRC above;
+// savestate.cpp). The ROM replaced by Change ROM is kept in rom\previous\ (named by SHA-1) for that.
+
+// The cart id the save states of this ROM carry; 0 when it cannot be read.
+uint32_t rom_state_id(const fs::path& rom) {
+    std::ifstream f(rom, std::ios::binary);
+    uint8_t h[0x160] = {};
+    if (!f.read(reinterpret_cast<char*>(h), sizeof h)) return 0;
+    uint32_t code = 0;
+    std::memcpy(&code, h + 0x0C, 4);
+    return code ^ (uint32_t(h[0x15E] | (h[0x15F] << 8)) << 16);
+}
+
+// The ROM's game code ("AZEE"), "" when it cannot be read.
+std::string rom_game_code(const fs::path& rom) {
+    std::ifstream f(rom, std::ios::binary);
+    char h[16] = {};
+    if (!f.read(h, sizeof h)) return {};
+    return std::string(h + 12, 4);
+}
+
+// The cart id in a save state file's header (magic "NTRS", version, id), 0 when it is not a state.
+uint32_t state_file_id(const fs::path& state) {
+    std::ifstream f(state, std::ios::binary);
+    uint8_t h[12] = {};
+    if (!f.read(reinterpret_cast<char*>(h), sizeof h)) return 0;
+    uint32_t magic = 0, id = 0;
+    std::memcpy(&magic, h, 4);
+    std::memcpy(&id, h + 8, 4);
+    return magic == 0x5354524Eu ? id : 0;
+}
+
+struct ForeignState {
+    int slot = 0;
+    uint32_t id = 0;
+    std::string when;
+};
+
+// The save state slots made with another ROM of this game than `current` (the low half of the id: the same game
+// code start), newest first.
+std::vector<ForeignState> foreign_states(const fs::path& data_dir, uint32_t current) {
+    std::vector<std::pair<fs::file_time_type, ForeignState>> found;
+    std::error_code ec;
+    const fs::path dir = data_dir / "states";
+    for (int slot = 1; current && slot <= kSlots; slot++) {
+        const fs::path state = slot_file(dir, slot, "state");
+        const uint32_t id = state_file_id(state);
+        if (!id || id == current || ((id ^ current) & 0xFFFFu) != 0) continue;
+        std::string when;
+        if (std::ifstream t(slot_file(dir, slot, "txt")); t) std::getline(t, when);
+        found.push_back({fs::last_write_time(state, ec), {slot, id, when.empty() ? "saved" : when}});
+    }
+    std::sort(found.begin(), found.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+    std::vector<ForeignState> out;
+    for (const auto& f : found) out.push_back(f.second);
+    return out;
+}
+
+// Keeps a copy of `rom` in rom\previous\ (unless its SHA-1 is `skip_sha1`: the ROM replacing it).
+void keep_previous_rom(const fs::path& data_dir, const fs::path& rom, const std::string& skip_sha1) {
+    std::error_code ec;
+    const std::vector<uint8_t> bytes = read_file(rom);
+    if (bytes.empty()) return;
+    const std::string sha = ntr::to_hex(ntr::sha1(bytes));
+    if (sha == skip_sha1) return;
+    const fs::path dir = data_dir / "rom" / "previous";
+    fs::create_directories(dir, ec);
+    if (!fs::exists(dir / (sha + ".nds"), ec)) fs::copy_file(rom, dir / (sha + ".nds"), ec);
+}
+
+// The kept previous ROM whose save states carry `id`, or none.
+fs::path previous_rom_for(const fs::path& data_dir, uint32_t id) {
+    std::error_code ec;
+    for (const auto& e : fs::directory_iterator(data_dir / "rom" / "previous", ec))
+        if (e.path().extension() == ".nds" && rom_state_id(e.path()) == id) return e.path();
+    return {};
+}
+
 // Asks for the ROM (until a supported one or Quit), keeps a copy in the data folder, builds the game with a progress
 // window. Returns false when the player quits or the build fails (after saying why).
 bool first_run_setup(const fs::path& data_dir, fs::path& rom_path, const fs::path& module) {
@@ -1319,6 +1383,9 @@ bool first_run_setup(const fs::path& data_dir, fs::path& rom_path, const fs::pat
                 const fs::path kept = data_dir / "rom" / (lower_code + ".nds");
                 if (rom_path != kept) {
                     fs::create_directories(kept.parent_path(), ec);
+                    // (the ROM it replaces: kept in rom\previous\, so states made with it can be migrated)
+                    const std::string new_sha1 = ntr::to_hex(ntr::sha1(rom));
+                    if (const fs::path old = kept_rom(data_dir); !old.empty()) keep_previous_rom(data_dir, old, new_sha1);
                     for (const char* name : {"azee.nds", "azep.nds"})  // (one kept ROM: a new region replaces the old)
                         fs::remove(data_dir / "rom" / name, ec);
                     std::ofstream(kept, std::ios::binary).write(reinterpret_cast<const char*>(rom.data()),
@@ -1343,6 +1410,12 @@ bool first_run_setup(const fs::path& data_dir, fs::path& rom_path, const fs::pat
         if (rom_path.empty()) continue;
     }
 
+    return build_module(data_dir, rom_path, module);
+}
+
+// Builds the game from `rom_path` into `module`, with a small progress window; the work files go under `data_dir`
+// (build-tools\, build-work\, opt\: removed afterwards). False after saying why when it fails.
+bool build_module(const fs::path& data_dir, const fs::path& rom_path, const fs::path& module) {
     // ---- build, with a small progress window ----
     SDL_Window* window = SDL_CreateWindow(kTitle, 520, 120, 0);
     SDL_Renderer* renderer = window ? SDL_CreateRenderer(window, nullptr) : nullptr;
@@ -1353,14 +1426,14 @@ bool first_run_setup(const fs::path& data_dir, fs::path& rom_path, const fs::pat
         const auto u8 = [](const fs::path& p) { const auto s = p.u8string(); return std::string(s.begin(), s.end()); };
         // The compiler's files travel inside the exe: unpack them next to the work folder, remove them afterwards.
         const fs::path tools = data_dir / "build-tools";
-        error = ph::unpack_toolchain(u8(tools));
+        error = ntr::unpack_toolchain(u8(tools));
 #ifdef PH_PC_CLANG
         // clang first (pc_optimizer.cpp): recompile to C, then clang -O2 compiles it; TinyCC only when that fails.
         if (error.empty()) {
-            const fs::path opt = ph::pc_opt_dir(data_dir);
+            const fs::path opt = ntr::pc_opt_dir(data_dir);
             std::error_code opt_ec;
             std::atomic<int> step{0};
-            std::string clang_error = ph::build_game(u8(rom_path), u8(tools), u8(module), u8(data_dir / "build-work"),
+            std::string clang_error = ntr::build_game(u8(rom_path), u8(tools), u8(module), u8(data_dir / "build-work"),
                                                      step, u8(opt / "gen"), false);
             if (clang_error.empty()) {
                 fs::rename(tools / "tcc" / "include", opt / "inc", opt_ec);
@@ -1369,18 +1442,18 @@ bool first_run_setup(const fs::path& data_dir, fs::path& rom_path, const fs::pat
             }
             if (clang_error.empty()) {
                 clang_phase = true;
-                clang_error = ph::pc_clang_build(data_dir, module, progress);
+                clang_error = ntr::pc_clang_build(data_dir, module, progress);
             }
             fs::remove_all(opt, opt_ec);
             if (!clang_error.empty()) {  // (TinyCC: a working, slower game)
                 std::fprintf(stderr, "setup: clang failed, TinyCC instead: %s\n", clang_error.c_str());
                 clang_phase = false;
-                error = ph::build_game(u8(rom_path), u8(tools), u8(module), u8(data_dir / "build-work"), progress);
+                error = ntr::build_game(u8(rom_path), u8(tools), u8(module), u8(data_dir / "build-work"), progress);
             }
         }
 #else
         if (error.empty())
-            error = ph::build_game(u8(rom_path), u8(tools), u8(module), u8(data_dir / "build-work"), progress);
+            error = ntr::build_game(u8(rom_path), u8(tools), u8(module), u8(data_dir / "build-work"), progress);
 #endif
         std::error_code rm_ec;
         fs::remove_all(tools, rm_ec);
@@ -1438,7 +1511,7 @@ bool supported_rom(const fs::path& path, std::string& why) {
 
 // "Report a bug" in the launcher (before the game starts): the ROM kept, if there is one, and the settings.
 void launcher_bug_report(const fs::path& data_dir, const fs::path& rom, const Settings& s) {
-    ph::BugReportInfo info{data_dir, "none", "(no ROM yet)", "-", renderer_text(s)};
+    ntr::BugReportInfo info{data_dir, "none", "(no ROM yet)", "-", renderer_text(s)};
     if (!rom.empty()) {
         const std::vector<uint8_t> bytes = read_file(rom);
         const ntr::Sha1Digest digest = ntr::sha1(bytes);
@@ -1449,9 +1522,80 @@ void launcher_bug_report(const fs::path& data_dir, const fs::path& rom, const Se
         info.rom_release = k ? k->description : "(not a known dump)";
     }
     std::string error;
-    const fs::path report = ph::write_bug_report(info, error);
-    if (!report.empty()) ph::open_bug_report(report, info, error);
+    const fs::path report = ntr::write_bug_report(info, error);
+    if (!report.empty()) ntr::open_bug_report(report, info, error);
     if (!error.empty()) error_box(error);
+}
+
+void info_box(const std::string& text) {
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, kTitle, text.c_str(), nullptr);
+}
+
+// Migrate: a save state made with another ROM of this game opens with that ROM (kept in rom\previous\, else the player
+// selects it), built beside the game in migrate\. The player saves in the game, and the in-game save (the same for
+// every dump of a release) then plays with the current ROM. `slot` 0: the player picks one (`ask`: the launcher; else
+// --migrate, which only uses a kept ROM). True when `m` is ready to run.
+bool prepare_migration(const fs::path& data_dir, const fs::path& current_rom, int slot, bool ask, Migration& m) {
+    const uint32_t current = rom_state_id(current_rom);
+    const std::string code = rom_game_code(current_rom);
+    const std::vector<ForeignState> states = foreign_states(data_dir, current);
+    if (states.empty()) {
+        const std::string none = "There are no save states here made with another ROM of Phantom Hourglass.";
+        if (ask) info_box(none);
+        else error_box(none);
+        return false;
+    }
+    const ForeignState* pick = nullptr;
+    if (slot) {
+        for (const ForeignState& f : states)
+            if (f.slot == slot) pick = &f;
+        if (!pick) return error_box("Slot " + std::to_string(slot) + " was not made with another ROM of this game."), false;
+    } else {
+        const size_t n = std::min<size_t>(states.size(), 6);
+        std::vector<std::string> labels;
+        for (size_t i = 0; i < n; i++) labels.push_back("Slot " + std::to_string(states[i].slot) + " (" + states[i].when + ")");
+        std::vector<SDL_MessageBoxButtonData> buttons;
+        for (size_t i = 0; i < n; i++)
+            buttons.push_back({i == 0 ? SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT : 0u, int(i) + 1, labels[i].c_str()});
+        buttons.push_back({SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, "Cancel"});
+        const std::string text = std::to_string(states.size()) +
+            " save state(s) here were made with another ROM of Phantom Hourglass (a patched or clean dump), so they "
+            "don't load with yours.\n\nPick one: the game opens there with that ROM. Save in the game (Menu, Save), "
+            "then close the game. Your progress is then in your save file, and it plays with your current ROM.";
+        const SDL_MessageBoxData box = {SDL_MESSAGEBOX_INFORMATION, nullptr, kTitle, text.c_str(), int(buttons.size()),
+                                        buttons.data(), nullptr};
+        int choice = 0;
+        if (!SDL_ShowMessageBox(&box, &choice) || choice <= 0) return false;
+        pick = &states[size_t(choice - 1)];
+    }
+    const std::string slot_name = "slot " + std::to_string(pick->slot);
+    fs::path rom = previous_rom_for(data_dir, pick->id);
+    if (rom.empty()) {
+        if (!ask) return error_box("No kept ROM (rom\\previous\\) matches " + slot_name + "."), false;
+        info_box("Select the ROM " + slot_name + " was made with (for example your D-pad patched dump). A copy is kept for next time.");
+        const fs::path picked = pick_rom_file();
+        if (picked.empty()) return false;
+        std::string why;
+        if (!supported_rom(picked, why)) return error_box(why), false;
+        if (rom_state_id(picked) != pick->id)
+            return error_box(picked.string() + " is not the ROM " + slot_name + " was made with."), false;
+        keep_previous_rom(data_dir, picked, "");
+        rom = previous_rom_for(data_dir, pick->id);
+        if (rom.empty()) rom = picked;
+    }
+    if (rom_game_code(rom) != code)
+        return error_box(slot_name + " is from another region (" + rom_game_code(rom) + ", your ROM is " + code +
+                         "): its save would not be yours."), false;
+    const fs::path dir = data_dir / "migrate", module = dir / "game" / ntr::default_module_path().filename();
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(module.parent_path(), ec);
+    if (!build_module(dir, rom, module)) return false;
+    m.slot = pick->slot, m.rom = rom, m.module = module;
+    if (ask)
+        info_box("The game now opens at " + slot_name + " with that ROM. Save in the game (Menu, Save), then close "
+                 "the game: your save file then has that progress, for your current ROM.");
+    return true;
 }
 
 std::string mib(uintmax_t bytes) { return std::to_string((bytes + (1u << 19)) >> 20) + " MB"; }
@@ -1461,14 +1605,14 @@ std::string u8_string(const fs::path& p) {
     return std::string(s.begin(), s.end());
 }
 
-// 0: quit, 1: start the game, 2: continue from the resume state. `rom_path` becomes the ROM the game was built from
+// 0: quit, 1: start the game, 2: continue from the resume state, 3: Migrate (`migration`). `rom_path` becomes the ROM the game was built from
 // when the player builds again here; game/ph_game.id is written after each build (removed when one fails, so the
 // next start builds again). Saves, save states and settings stay.
 int run_launcher(const fs::path& data_dir, fs::path& rom_path, const fs::path& module, const fs::path& id_path,
-                 const std::string& exe_id) {
+                 const std::string& exe_id, Migration& migration) {
     const fs::path settings_path = data_dir / "settings.ini";
     Settings s = load_settings(settings_path);
-    ph::launcher::Window win(kTitle, ph::kHdFontData, ph::kHdFontSize);
+    ntr::launcher::Window win(kTitle, ph::kHdFontData, ph::kHdFontSize);
     if (!win.ok()) return 1;  // (no window for it: straight into the game, as before)
     const auto build = [&](fs::path rom) {
         std::error_code ec;
@@ -1483,7 +1627,7 @@ int run_launcher(const fs::path& data_dir, fs::path& rom_path, const fs::path& m
     };
     for (;;) {
         std::error_code ec;
-        ph::launcher::View v;
+        ntr::launcher::View v;
         v.app_name = "Phantom Hourglass Recomp";
         v.short_name = "PH";
         v.series = "THE LEGEND OF ZELDA";
@@ -1505,7 +1649,16 @@ int run_launcher(const fs::path& data_dir, fs::path& rom_path, const fs::path& m
                                  : "Not built for this version yet: Rebuild game";
         v.data_dir = u8_string(data_dir);
         v.resume_time = resume_time(data_dir / "states");
+        if (const size_t n = rom.empty() ? 0 : foreign_states(data_dir, rom_state_id(rom)).size(); n) {
+            v.can_migrate = true;
+            v.migrate_line = std::to_string(n) + (n == 1 ? " state" : " states") +
+                             " made with another ROM (for example a patched one): open one with it, save in the game";
+        }
         const bool gl = s.gpu && !s.compute;  // (texture filtering: the OpenGL renderer only)
+        constexpr int kWideModes[] = {0, 3, 1, 2};  // the Widescreen row: 4:3 (off), 16:10, 16:9, 21:9
+        int wide = 0;
+        for (int i = 1; i < 4; i++)
+            if (s.wide && s.gpu && kWideModes[i] == s.wide_mode) wide = i;
         int res = 1;
         for (int i = 0; i < 4; i++)
             if (kScales[i] == s.scale) res = i;
@@ -1514,26 +1667,26 @@ int run_launcher(const fs::path& data_dir, fs::path& rom_path, const fs::path& m
             {"Renderer", {"Software", "GPU", "Compute"}, !s.gpu ? 0 : s.compute ? 2 : 1, {true, true, true}},
             {"Resolution", {"2x", "4x", "6x", "8x"}, res, {s.gpu, s.gpu, s.gpu, s.gpu}},
             {"3D textures", {"Pixels", "Smooth", "Sharp", "xBR"}, gl ? s.textures : 0, {true, gl, gl, gl}},
-            {"Widescreen", {"4:3", "16:9", "21:9"}, s.gpu && s.wide ? s.wide_mode : 0, {true, s.gpu, s.gpu}},
+            {"Widescreen", {"4:3", "16:10", "16:9", "21:9"}, wide, {true, s.gpu, s.gpu, s.gpu}},
             // 3D at 60 fps by blending the game's 30 fps 3D (a test: off until tried; one frame more latency).
             {"3D frame rate (test)", {"30 fps", "60 fps"}, s.interp ? 1 : 0, {true, true}},
             {"Fullscreen", {"Off", "On"}, s.fullscreen ? 1 : 0, {true, true}},
             {"HD text", {"Off", "On"}, s.hd_text ? 1 : 0, {true, true}},
             // Developer option, for testing only (gameplay bugs may happen; not saved): no 60 fps limit, no sound.
-            {"Developer (testing only)", {"60 fps", "Unpaced"}, ph::pad::unpaced.load() ? 1 : 0, {true, true}},
+            {"Developer (testing only)", {"60 fps", "Unpaced"}, ntr::pad::unpaced.load() ? 1 : 0, {true, true}},
             // Developer option: the frame timing log in log.txt, with each slow frame (for slowdown reports).
             {"Performance log (developer)", {"Off", "On"}, s.perf_log ? 1 : 0, {true, true}},
         };
         switch (win.run(v)) {
-            case ph::launcher::Action::Quit: return 0;
-            case ph::launcher::Action::Play: return 1;
-            case ph::launcher::Action::Continue: return 2;
-            case ph::launcher::Action::Rebuild: {
+            case ntr::launcher::Action::Quit: return 0;
+            case ntr::launcher::Action::Play: return 1;
+            case ntr::launcher::Action::Continue: return 2;
+            case ntr::launcher::Action::Rebuild: {
                 const fs::path from = kept_rom(data_dir);
                 build(from.empty() ? rom_path : from);  // (none at all: the setup asks for one)
                 break;
             }
-            case ph::launcher::Action::ChangeRom: {
+            case ntr::launcher::Action::ChangeRom: {
                 const fs::path picked = pick_rom_file();
                 std::string why;
                 if (picked.empty()) break;
@@ -1544,15 +1697,20 @@ int run_launcher(const fs::path& data_dir, fs::path& rom_path, const fs::path& m
                 build(picked);
                 break;
             }
-            case ph::launcher::Action::OpenFolder: {
+            case ntr::launcher::Action::OpenFolder: {
                 fs::create_directories(data_dir, ec);
                 const auto u8 = fs::absolute(data_dir, ec).generic_u8string();
                 const std::string url = "file:///" + std::string(u8.begin(), u8.end());
                 if (!SDL_OpenURL(url.c_str())) error_box("Cannot open " + url + ": " + SDL_GetError());
                 break;
             }
-            case ph::launcher::Action::ReportBug: launcher_bug_report(data_dir, rom, s); break;
-            case ph::launcher::Action::Changed: {
+            case ntr::launcher::Action::ReportBug: launcher_bug_report(data_dir, rom, s); break;
+            case ntr::launcher::Action::Migrate:
+                win.hide();
+                if (prepare_migration(data_dir, rom, 0, true, migration)) return 3;
+                win.show();
+                break;
+            case ntr::launcher::Action::Changed: {
                 const int c = v.options[size_t(win.changed_option)].chosen;
                 switch (win.changed_option) {
                     case 0: s.layout = Layout(c); break;
@@ -1561,12 +1719,12 @@ int run_launcher(const fs::path& data_dir, fs::path& rom_path, const fs::path& m
                     case 3: s.textures = c; break;
                     case 4:
                         s.wide = c != 0;
-                        if (c) s.wide_mode = c;
+                        if (c) s.wide_mode = kWideModes[c];
                         break;
                     case 5: s.interp = c == 1; break;
                     case 6: s.fullscreen = c == 1; break;
                     case 7: s.hd_text = c == 1; break;
-                    case 8: ph::pad::unpaced = c == 1; break;  // (not saved: the next start is paced)
+                    case 8: ntr::pad::unpaced = c == 1; break;  // (not saved: the next start is paced)
                     case 9: s.perf_log = c == 1; break;
                     default: break;
                 }
@@ -1583,10 +1741,13 @@ int run_launcher(const fs::path& data_dir, fs::path& rom_path, const fs::path& m
 
 int main(int argc, char** argv) {
     // ---- arguments ----
-    fs::path rom_path, save_path, data_dir, script_path, module_path = ph::default_module_path();
+    fs::path rom_path, save_path, data_dir, script_path, module_path = ntr::default_module_path();
     uint64_t exit_after = 0;
-    bool fullscreen_arg = false, unpaced = false, read_only_save = false, continue_arg = false, wide_arg = false, wide21_arg = false;
+    int pad_mode_arg = -1;  // --pad-mode
+    bool fullscreen_arg = false, unpaced = false, read_only_save = false, continue_arg = false, wide_arg = false, wide21_arg = false, wide1610_arg = false;
     bool fps_probe_arg = false, hd_text_arg = false, setup_arg = false, no_launcher_arg = false;
+    int migrate_arg = 0;
+    Migration migration;
     bool perf_log_arg = false;
     bool interpolate_arg = false, gx_probe_arg = false, gx_check_arg = false;
     uint64_t gx_dump_arg = 0;
@@ -1606,8 +1767,11 @@ int main(int argc, char** argv) {
         else if (a == "--unpaced") unpaced = true;
         else if (a == "--read-only-save") read_only_save = true;
         else if (a == "--continue") continue_arg = true;
+        else if (a == "--start-slot" && has) migration.slot = std::atoi(argv[++i]);  // (Android Migrate: ROM, --module given)
+        else if (a == "--migrate" && has) migrate_arg = std::atoi(argv[++i]);  // (PC: Migrate that slot, no launcher)
         else if (a == "--wide") wide_arg = true;
         else if (a == "--wide21") wide_arg = wide21_arg = true;
+        else if (a == "--wide1610") wide_arg = wide1610_arg = true;
         else if (a == "--fps-probe") fps_probe_arg = true;
         else if (a == "--interpolate") interpolate_arg = true;
         else if (a == "--perf-log") perf_log_arg = true;
@@ -1615,6 +1779,14 @@ int main(int argc, char** argv) {
         else if (a == "--gx-check") gx_check_arg = true;
         else if (a == "--gx-dump-at-frame" && has) gx_dump_arg = std::strtoull(argv[++i], nullptr, 10);
         else if (a == "--textures" && has) textures_arg = argv[++i];
+        else if (a == "--pad-mode" && has) {
+            const std::string m = argv[++i];
+            pad_mode_arg = m == "auto" ? 0 : m == "controller" ? 1 : m == "touch" ? 2 : -2;
+            if (pad_mode_arg == -2) {
+                std::fprintf(stderr, "--pad-mode takes auto, controller or touch, not %s\n", m.c_str());
+                return 2;
+            }
+        }
         else if (a == "--fixes" && has) fixes_arg = std::atoi(argv[++i]);
         else if (a == "--language" && has) {
             language_arg = parse_language(argv[++i]);
@@ -1655,8 +1827,10 @@ int main(int argc, char** argv) {
     }
     // Everything printed from here on also goes to <data>/log.txt (log_file.hpp), for bug reports.
     if (!testing) {
-        ph::log::start(data_dir);
+        ntr::log::start(data_dir);
         std::fprintf(stderr, "%s, %s\n", kTitle, SDL_GetPlatform());
+        if (const std::string cpu = ntr::cpu_model(); !cpu.empty())
+            std::fprintf(stderr, "cpu: %s, %d threads\n", cpu.c_str(), SDL_GetNumLogicalCPUCores());
     }
 #ifdef __ANDROID__
     // A shell APK (built with -PphShell) carries no game: the game is built on the phone from the player's ROM into
@@ -1664,21 +1838,24 @@ int main(int argc, char** argv) {
     // small APK reinstalled. A module there is used in either APK.
     // (SDL_GetBasePath is not the files dir on Android: use the internal storage path.)
     if (const char* files = SDL_GetAndroidInternalStoragePath();
-        files && module_path == ph::default_module_path() && fs::exists(fs::path(files) / "game" / "libph_game.so", ec))
+        files && module_path == ntr::default_module_path() && fs::exists(fs::path(files) / "game" / "libph_game.so", ec))
         module_path = fs::path(files) / "game" / "libph_game.so";
 #endif
 #ifdef PH_PC_SETUP
     // No ph_game next to the program (a release download): the game lives in the data folder, built here from the
     // player's ROM on the first start (or with --setup); the ROM is kept there too.
-    if (module_path == ph::default_module_path() && !fs::exists(module_path, ec)) {
-        module_path = data_dir / "game" / ph::default_module_path().filename();  // (ph_game.dll, libph_game.so)
+    if (module_path == ntr::default_module_path() && !fs::exists(module_path, ec)) {
+        module_path = data_dir / "game" / ntr::default_module_path().filename();  // (ph_game.dll, libph_game.so)
+        // (a migration's build of another ROM, left by the last run: Windows keeps the module it loaded until the
+        // program ends, so it is removed here, the next time)
+        if (!migrate_arg) fs::remove_all(data_dir / "migrate", ec);
         const bool rom_beside = fs::exists(base / "rom" / "azee.nds", ec) || fs::exists(base / "rom" / "azep.nds", ec);
         if (rom_path.empty() && !rom_beside) rom_path = kept_rom(data_dir);
         // The built game belongs to the exe that built it (its runtime, recompiler and hook lists): a new exe (an
         // update) rebuilds it from the kept ROM, without asking. game/ph_game.id holds the builder exe's SHA-1.
         const fs::path id_path = data_dir / "game" / "ph_game.id";
         std::string exe_id;
-        if (const std::string exe = ph::win_exe_path(); !exe.empty())
+        if (const std::string exe = ntr::win_exe_path(); !exe.empty())
             if (const std::vector<uint8_t> bytes = read_file(fs::u8path(exe)); !bytes.empty())
                 exe_id = ntr::to_hex(ntr::sha1(bytes));
         std::string built_id;
@@ -1692,10 +1869,16 @@ int main(int argc, char** argv) {
         }
         // The launcher (Change ROM, Rebuild game, settings) before the game; scripted tests and --continue skip it.
         if (!testing && !continue_arg && !no_launcher_arg) {
-            const int chosen = run_launcher(data_dir, rom_path, module_path, id_path, exe_id);
+            const int chosen = run_launcher(data_dir, rom_path, module_path, id_path, exe_id, migration);
             if (chosen == 0) return 0;
             continue_arg = chosen == 2;
         }
+        if (migrate_arg > 0 && !prepare_migration(data_dir, rom_path.empty() ? kept_rom(data_dir) : rom_path,
+                                                  migrate_arg, false, migration))
+            return 1;
+        // Migrate: the game runs with the state's ROM, built in migrate\ (the save file stays the same one).
+        if (migration.slot && !migration.rom.empty())
+            rom_path = migration.rom, module_path = migration.module, continue_arg = false;
     }
 #endif
     if (rom_path.empty()) {
@@ -1714,6 +1897,7 @@ int main(int argc, char** argv) {
     const ntr::KnownRom* known = ntr::find_known_rom(rom_digest);
     if (!known || !known->supported || !ph::select_release(known->game_code))
         return error_box(rom_path.string() + " is not a supported Phantom Hourglass dump (USA or Europe, clean or patched)."), 1;
+    ph::set_ptbr_glyph_remap(known->region && std::strstr(known->region, "PT-BR") != nullptr);
     if (save_path.empty()) {
         std::string lower_code = known->game_code;
         for (char& ch : lower_code)
@@ -1721,11 +1905,11 @@ int main(int argc, char** argv) {
         save_path = data_dir / "saves" / (lower_code + ".sav");
     }
     ntr::GameCode code;
-    std::string error;
-    if (!ph::load_game_module(module_path, code, error)) return error_box(error), 1;
+    std::string error, module_rom;  // (module_rom: the module's ROM SHA-1; PH checks the game code, below)
+    if (!ntr::load_game_module(module_path, code, module_rom, error)) return error_box(error), 1;
     if (!code.game_code.empty() && code.game_code != known->game_code)
         return error_box("The recompiled game module (" + module_path.string() + ") was built for " + code.game_code +
-                         ", not " + known->game_code + ": rebuild it (2-BUILD.ps1) with the matching ROM."),
+                         ", not " + known->game_code + ": rebuild it (python scripts/build.py build) with the matching ROM."),
                1;
     std::vector<ScriptStep> script;
     if (!script_path.empty() && !load_script(script_path, script, error)) return error_box(error), 1;
@@ -1734,7 +1918,9 @@ int main(int argc, char** argv) {
     if (testing) settings.language = kLangEn;  // scripted tests stay deterministic unless --language overrides it
     if (fullscreen_arg) settings.fullscreen = true;
     if (wide_arg) settings.wide = true;
+    if (pad_mode_arg >= 0) settings.pad_mode = pad_mode_arg;
     if (wide21_arg) settings.wide_mode = 2;
+    if (wide1610_arg) settings.wide_mode = 3;
     if (textures_arg == "pixels") settings.textures = 0;
     else if (textures_arg == "smooth") settings.textures = 1;
     else if (textures_arg == "sharp") settings.textures = 2;
@@ -1751,10 +1937,10 @@ int main(int argc, char** argv) {
 #else
     const bool perf_on = perf_log_arg || settings.perf_log;
 #endif
-    ph::perf::set_enabled(perf_on);
+    ntr::perf::set_enabled(perf_on);
     ntr::set_render_timing(perf_on);
     if (!testing) {
-        ph::perf::start(data_dir, std::string(kTitle) + " on " + SDL_GetPlatform() + ", " +
+        ntr::perf::start(data_dir, std::string(kTitle) + " on " + SDL_GetPlatform() + ", " +
                                       std::to_string(SDL_GetNumLogicalCPUCores()) + " CPU threads");
     }
     // "opengl" = "gpu" (melonDS's OpenGL renderer), the name ST and phoneperf use.
@@ -1765,15 +1951,15 @@ int main(int argc, char** argv) {
 #ifdef __ANDROID__
     settings.layout = Layout::Bottom;  // (on the phone the on-screen pad chooses the screens: it starts on the touch screen)
 #endif
-    ph::pad::fps = settings.fps;
-    ph::pad::fps_corner = settings.fps_corner;
+    ntr::pad::fps = settings.fps;
+    ntr::pad::fps_corner = settings.fps_corner;
     ph::set_hd_text_enabled(settings.hd_text || settings.subtitles);
 
     // ---- window: the largest whole multiple of the DS screen that fits the desktop with room to spare ----
     SDL_Rect usable{0, 0, 1280, 720};
     SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), &usable);
     const int scale = std::max(1, std::min(int(usable.w * 0.9) / kW, int(usable.h * 0.85) / kH));
-    ph::set_gl_attributes();
+    ntr::set_gl_attributes();
 #ifdef __ANDROID__
     const SDL_WindowFlags window_flags = SDL_WINDOW_FULLSCREEN | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_OPENGL;
 #else
@@ -1805,10 +1991,12 @@ int main(int argc, char** argv) {
     shared.shot_dir = data_dir / "screenshots";
     shared.state_dir = data_dir / "states";
     shared.achievements.load(data_dir / "saves" / "achievements.txt", read_only_save || testing);
-    ph::pad::achievements.store(&shared.achievements);
+    ph::live_achievements.store(&shared.achievements);
     Host host(shared, window, audio, std::move(script), exit_after, unpaced);
+    host.set_start_slot(migration.slot);
     // (a benchmark, --exit-after-frames without a script, may start from the resume state: --continue)
-    host.set_resume(continue_arg && script_path.empty(), !testing);
+    // (Migrate writes no resume state: it would be one of the other ROM)
+    host.set_resume(continue_arg && script_path.empty(), !testing && !migration.slot);
 #ifdef __ANDROID__
     const bool lifecycle_watch_registered = SDL_AddEventWatch(watch_android_lifecycle, &shared);
     if (!lifecycle_watch_registered) std::fprintf(stderr, "android: could not register SDL lifecycle event watch: %s\n", SDL_GetError());
@@ -1884,7 +2072,7 @@ int main(int argc, char** argv) {
     // Quitting: first the resume state (for Continue), at the game's next moment; quit without it after a while.
     uint64_t quit_deadline = 0;
     auto request_quit = [&] {
-        if (testing || shared.started.load() != 1 || quit_deadline || shared.resume_done.load()) {
+        if (testing || migration.slot || shared.started.load() != 1 || quit_deadline || shared.resume_done.load()) {
             shared.quit = true;
             return;
         }
@@ -1893,11 +2081,14 @@ int main(int argc, char** argv) {
     };
 #ifndef __ANDROID__
     // (On the phone the start screen has a Continue button.)
-    if (!testing && !continue_arg && !resume_time(shared.state_dir).empty())
+    if (migration.slot)
+        shared.say("Migrating slot " + std::to_string(migration.slot) +
+                       ": save in the game (Menu, Save), then close the game", 24 * 3600 * 1000);
+    else if (!testing && !continue_arg && !resume_time(shared.state_dir).empty())
         shared.say("F9: continue from where you quit", 8000);
 #endif
 #ifndef __ANDROID__
-    ph::Menu menu;
+    ntr::Menu menu;
 #endif
     bool menu_open = false;
     // Sends the settings (and the menu) to the game thread; `video`: the renderer changed too.
@@ -1925,13 +2116,14 @@ int main(int argc, char** argv) {
 #ifndef __ANDROID__
     // The menu: what it shows, and what a key or click in it did.
     auto menu_state = [&] {
-        ph::MenuState ms{settings.layout, settings.gpu, settings.scale, settings.smooth, settings.fps,
+        ntr::MenuState ms{settings.layout, settings.gpu, settings.scale, settings.smooth, settings.fps,
                          settings.fullscreen, shared.gpu_failed.load(), settings.slot, slot_times(shared.state_dir)};
         ms.fps_corner = settings.fps_corner;
         ms.stretch = settings.stretch;
         ms.resume_time = resume_time(shared.state_dir);
         ms.stick = settings.stick;
         ms.wide = settings.wide;
+        ms.wide_mode = settings.wide_mode;
         ms.textures = settings.textures;
         ms.fixes = settings.fixes;
         ms.interp = settings.interp;
@@ -1939,7 +2131,7 @@ int main(int argc, char** argv) {
         ms.language = settings.language;
         ms.europe = is_europe;
         ms.hd_text = settings.hd_text;
-        ms.unpaced = ph::pad::unpaced.load();
+        ms.unpaced = ntr::pad::unpaced.load();
         ms.subtitles = settings.subtitles;
         ms.buttons = settings.buttons;
         ms.pad_play = settings.pad_play;
@@ -1948,13 +2140,13 @@ int main(int argc, char** argv) {
         if (menu.page == 2) ms.achievements = shared.achievements.snapshot();
         return ms;
     };
-    auto menu_done = [&](const ph::MenuState& ms, ph::MenuResult r) {
+    auto menu_done = [&](const ntr::MenuState& ms, ntr::MenuResult r) {
         const bool video = ms.gpu != settings.gpu || ms.compute != settings.compute || ms.scale != settings.scale ||
-                           ms.wide != settings.wide ||
+                           ms.wide != settings.wide || (ms.wide && ms.wide_mode != settings.wide_mode) ||
                            ms.textures != settings.textures || ms.fixes != settings.fixes ||
                            ms.interp != settings.interp;
         const bool lang_changed = ms.language != settings.language;
-        if (r == ph::MenuResult::Quit) request_quit();
+        if (r == ntr::MenuResult::Quit) request_quit();
         settings.layout = ms.layout, settings.gpu = ms.gpu, settings.scale = ms.scale;
         settings.smooth = ms.smooth, settings.fps = ms.fps, settings.slot = ms.slot;
         settings.fps_corner = ms.fps_corner, settings.stretch = ms.stretch;
@@ -1963,50 +2155,51 @@ int main(int argc, char** argv) {
         settings.pad_play = ms.pad_play;
         settings.pad_mode = ms.pad_mode;
         settings.wide = ms.wide;
+        if (ms.wide) settings.wide_mode = ms.wide_mode;
         settings.textures = ms.textures;
         settings.fixes = ms.fixes;
         settings.interp = ms.interp;
         settings.compute = ms.compute;
         settings.language = ms.language;
-        ph::pad::unpaced = ms.unpaced;  // (not saved: every start is paced again)
+        ntr::pad::unpaced = ms.unpaced;  // (not saved: every start is paced again)
         if (ms.hd_text != settings.hd_text || ms.subtitles != settings.subtitles) {
             settings.hd_text = ms.hd_text;
             settings.subtitles = ms.subtitles;
             ph::set_hd_text_enabled(settings.hd_text || settings.subtitles);
         }
         if (ms.fullscreen != settings.fullscreen) set_fullscreen(ms.fullscreen);
-        ph::pad::fps = settings.fps;
-        ph::pad::fps_corner = settings.fps_corner;
+        ntr::pad::fps = settings.fps;
+        ntr::pad::fps_corner = settings.fps_corner;
         if (lang_changed) {
             if (!testing) save_settings(settings_path, settings);
             shared.say("Language applies on next launch (not Continue)", 5000);
         }
-        if (r == ph::MenuResult::SaveState) shared.state_save = settings.slot;
-        if (r == ph::MenuResult::LoadState) {  // (back to the game to see it)
+        if (r == ntr::MenuResult::SaveState) shared.state_save = settings.slot;
+        if (r == ntr::MenuResult::LoadState) {  // (back to the game to see it)
             shared.state_load = settings.slot;
             menu.open = false;
         }
-        if (r == ph::MenuResult::Continue) {
+        if (r == ntr::MenuResult::Continue) {
             shared.state_load = kResumeSlot;
             menu.open = false;
         }
-        if (r == ph::MenuResult::ResetAchievements) {
+        if (r == ntr::MenuResult::ResetAchievements) {
             shared.achievements.reset_all();
             shared.say("Achievements reset");
         }
-        if (r == ph::MenuResult::ReportBug) {
+        if (r == ntr::MenuResult::ReportBug) {
             // The report file in the data folder, then the folder and GitHub's new-issue page (the browser over a
             // windowed game).
             if (!testing) save_settings(settings_path, settings);
-            ph::perf::flush();  // (the report has the frame timing too)
-            ph::BugReportInfo info{data_dir, known->game_code, known->description, ntr::to_hex(rom_digest),
+            ntr::perf::flush();  // (the report has the frame timing too)
+            ntr::BugReportInfo info{data_dir, known->game_code, known->description, ntr::to_hex(rom_digest),
                                    renderer_text(settings)};
             std::string report_error;
-            const fs::path report = ph::write_bug_report(info, report_error);
+            const fs::path report = ntr::write_bug_report(info, report_error);
             if (!report.empty()) {
                 if (settings.fullscreen) set_fullscreen(false);
                 menu.open = false;
-                ph::open_bug_report(report, info, report_error);
+                ntr::open_bug_report(report, info, report_error);
             }
             if (!report_error.empty()) error_box(report_error, window);
             else shared.say("Bug report saved: attach " + report.filename().string() + " to the GitHub page", 8000);
@@ -2069,18 +2262,18 @@ int main(int argc, char** argv) {
                     const int b = e.gbutton.button;
 #ifndef __ANDROID__
                     if (menu.open && menu.capture >= 0) {  // the pad editor waits for this button
-                        ph::MenuState ms = menu_state();
+                        ntr::MenuState ms = menu_state();
                         menu_done(ms, menu.bind_input(b, 0, ms));
                         break;
                     }
-                    const int ds = ph::ds_of_pad(settings.buttons, b);  // (the DS button it is, -1: none)
+                    const int ds = ntr::ds_of_pad(settings.buttons, b);  // (the DS button it is, -1: none)
                     // Select + Start, either one first: opens or closes this menu (issue #24).
                     const auto held_ds = [&](int d) {
                         const int other = settings.buttons.pad[size_t(d)];
                         return other >= 0 && SDL_GetGamepadButton(pad, SDL_GamepadButton(other));
                     };
-                    const bool combo = pad && ((ds == ph::kDsStart && held_ds(ph::kDsSelect)) ||
-                                               (ds == ph::kDsSelect && held_ds(ph::kDsStart)));
+                    const bool combo = pad && ((ds == ntr::kDsStart && held_ds(ntr::kDsSelect)) ||
+                                               (ds == ntr::kDsSelect && held_ds(ntr::kDsStart)));
                     if (combo && !testing) {
                         // (Start first, then Select: Start alone already closed the menu - the chord is the same press)
                         if (!menu.open && SDL_GetTicks() - start_closed_menu_at < 500) break;
@@ -2092,24 +2285,24 @@ int main(int argc, char** argv) {
                     if (menu.open) {  // the gamepad drives the menu as the keyboard does
                         SDL_Scancode k = SDL_SCANCODE_UNKNOWN;
                         switch (ds) {  // (by the map: the DS's A chooses wherever the player put it)
-                            case ph::kDsUp: k = SDL_SCANCODE_UP; break;
-                            case ph::kDsDown: k = SDL_SCANCODE_DOWN; break;
-                            case ph::kDsLeft: k = SDL_SCANCODE_LEFT; break;
-                            case ph::kDsRight: k = SDL_SCANCODE_RIGHT; break;
-                            case ph::kDsA: k = SDL_SCANCODE_RETURN; break;
-                            case ph::kDsB:
-                            case ph::kDsStart: k = SDL_SCANCODE_ESCAPE; break;
-                            case ph::kDsL: k = SDL_SCANCODE_PAGEUP; break;    // category
-                            case ph::kDsR: k = SDL_SCANCODE_PAGEDOWN; break;
-                            case ph::kDsSelect: k = SDL_SCANCODE_TAB; break;  // next page
-                            case ph::kDsX: k = SDL_SCANCODE_S; break;         // save states: save
-                            case ph::kDsY: k = SDL_SCANCODE_L; break;         // ...load
+                            case ntr::kDsUp: k = SDL_SCANCODE_UP; break;
+                            case ntr::kDsDown: k = SDL_SCANCODE_DOWN; break;
+                            case ntr::kDsLeft: k = SDL_SCANCODE_LEFT; break;
+                            case ntr::kDsRight: k = SDL_SCANCODE_RIGHT; break;
+                            case ntr::kDsA: k = SDL_SCANCODE_RETURN; break;
+                            case ntr::kDsB:
+                            case ntr::kDsStart: k = SDL_SCANCODE_ESCAPE; break;
+                            case ntr::kDsL: k = SDL_SCANCODE_PAGEUP; break;    // category
+                            case ntr::kDsR: k = SDL_SCANCODE_PAGEDOWN; break;
+                            case ntr::kDsSelect: k = SDL_SCANCODE_TAB; break;  // next page
+                            case ntr::kDsX: k = SDL_SCANCODE_S; break;         // save states: save
+                            case ntr::kDsY: k = SDL_SCANCODE_L; break;         // ...load
                             default: break;
                         }
                         if (k != SDL_SCANCODE_UNKNOWN) {
-                            ph::MenuState ms = menu_state();
+                            ntr::MenuState ms = menu_state();
                             menu_done(ms, menu.key(k, ms));
-                            if (ds == ph::kDsStart && !menu.open) start_closed_menu_at = SDL_GetTicks(), hold_back_start = true;
+                            if (ds == ntr::kDsStart && !menu.open) start_closed_menu_at = SDL_GetTicks(), hold_back_start = true;
                         }
                         break;
                     }
@@ -2119,12 +2312,12 @@ int main(int argc, char** argv) {
                         break;
                     }
                     // Start: also a tap on the game's Menu button, which is on the touch screen (issue #24).
-                    if (ds == ph::kDsStart && !testing) menu_tap = 6;
+                    if (ds == ntr::kDsStart && !testing) menu_tap = 6;
 #else
                     // The phone, as on PC: Start also taps the game's Menu button (not with Select held: that is the
                     // app's menu, GameActivity.java).
-                    if (ph::ds_of_pad(settings.buttons, b) == ph::kDsStart && !testing) {
-                        const int select_pad = settings.buttons.pad[size_t(ph::kDsSelect)];
+                    if (ntr::ds_of_pad(settings.buttons, b) == ntr::kDsStart && !testing) {
+                        const int select_pad = settings.buttons.pad[size_t(ntr::kDsSelect)];
                         if (!(select_pad >= 0 && SDL_GetGamepadButton(pad, SDL_GamepadButton(select_pad)))) menu_tap = 6;
                     }
 #endif
@@ -2135,7 +2328,7 @@ int main(int argc, char** argv) {
                 case SDL_EVENT_MOUSE_BUTTON_DOWN:
                     if (testing) break;  // (a test run's input is its script's alone)
                     if (menu.open && e.button.button == SDL_BUTTON_LEFT) {
-                        ph::MenuState ms = menu_state();
+                        ntr::MenuState ms = menu_state();
                         menu_done(ms, menu.click(e.button.x * density, e.button.y * density, float(win_pw), float(win_ph),
                                                  ui, ms));
                     }
@@ -2143,7 +2336,7 @@ int main(int argc, char** argv) {
                 case SDL_EVENT_MOUSE_WHEEL:
                     if (testing) break;
                     if (menu.open && menu.page == 2) {
-                        ph::MenuState ms = menu_state();
+                        ntr::MenuState ms = menu_state();
                         menu.wheel(e.wheel.y, ms);
                         publish(false);
                     }
@@ -2154,12 +2347,12 @@ int main(int argc, char** argv) {
                     const SDL_Scancode k = e.key.scancode;
 #ifndef __ANDROID__
                     if (menu.open && menu.capture >= 0) {  // the pad editor waits for this key
-                        ph::MenuState ms = menu_state();
+                        ntr::MenuState ms = menu_state();
                         menu_done(ms, menu.bind_input(-1, int(k), ms));
                         break;
                     }
                     if (menu.open) {  // the menu has the keyboard
-                        ph::MenuState ms = menu_state();
+                        ntr::MenuState ms = menu_state();
                         menu_done(ms, menu.key(k, ms));
                         break;
                     }
@@ -2180,7 +2373,7 @@ int main(int argc, char** argv) {
                         settings.smooth = !settings.smooth;
                     } else if (k == SDL_SCANCODE_F4) {  // FPS counter
                         settings.fps = !settings.fps;
-                        ph::pad::fps = settings.fps;
+                        ntr::pad::fps = settings.fps;
                     } else if (k == SDL_SCANCODE_F12) {  // screenshot of both screens
                         shared.shot_request = true;
                     } else if (k == SDL_SCANCODE_F5) {  // save state, to the slot chosen in the menu
@@ -2202,15 +2395,15 @@ int main(int argc, char** argv) {
         shared.pad_connected = pad != nullptr;
         if (hold_back_start && !(gamepad_buttons(pad, settings.stick, settings.buttons) & ntr::KeyStart)) hold_back_start = false;
         shared.pad_mode = settings.pad_mode;
-        shared.held = (menu_open ? 0u : keyboard_buttons(settings.buttons) | gamepad_buttons(pad, settings.stick, settings.buttons)) | ph::pad::held.load();
-        if (const uint32_t p = ph::pad::pressed.exchange(0); p && !menu_open) shared.pressed |= p;
+        shared.held = (menu_open ? 0u : keyboard_buttons(settings.buttons) | gamepad_buttons(pad, settings.stick, settings.buttons)) | ntr::pad::held.load();
+        if (const uint32_t p = ntr::pad::pressed.exchange(0); p && !menu_open) shared.pressed |= p;
         if (hold_back_start) shared.held = shared.held & ~ntr::KeyStart, shared.pressed &= ~ntr::KeyStart;  // (on-screen presses)
         // The analog stick: the gamepad's left stick or the phone's on-screen one, whichever is pushed farther.
-        if (const int want = ph::pad::stick_mode.exchange(-1); want >= 0) settings.stick = want != 0;
+        if (const int want = ntr::pad::stick_mode.exchange(-1); want >= 0) settings.stick = want != 0;
         shared.stick_on = settings.stick && !menu_open;
         shared.pad_play = settings.pad_play && !rom_patched && !menu_open;
         {
-            float sx = float(ph::pad::stick_x.load()) / 1000.0f, sy = float(ph::pad::stick_y.load()) / 1000.0f;
+            float sx = float(ntr::pad::stick_x.load()) / 1000.0f, sy = float(ntr::pad::stick_y.load()) / 1000.0f;
             if (pad && settings.stick) {
                 const float gx = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX) / 32767.0f;
                 const float gy = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTY) / 32767.0f;
@@ -2219,7 +2412,7 @@ int main(int argc, char** argv) {
             shared.stick_x = int(std::clamp(sx, -1.0f, 1.0f) * 1000.0f);
             shared.stick_y = int(std::clamp(sy, -1.0f, 1.0f) * 1000.0f);
             // (the pointer on the game's screens takes the stick whatever the analog stick setting)
-            float px = float(ph::pad::stick_x.load()) / 1000.0f, py = float(ph::pad::stick_y.load()) / 1000.0f;
+            float px = float(ntr::pad::stick_x.load()) / 1000.0f, py = float(ntr::pad::stick_y.load()) / 1000.0f;
             if (pad) {
                 const float gx = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX) / 32767.0f;
                 const float gy = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTY) / 32767.0f;
@@ -2231,62 +2424,62 @@ int main(int argc, char** argv) {
         shared.fast_forward = !menu_open && keys[SDL_SCANCODE_GRAVE];
         // The microphone: M / stick click provides generated noise for shouting; N plays the blow sample.
         shared.blow = (!menu_open && keys[SDL_SCANCODE_M]) ||
-                      (pad && SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_RIGHT_STICK)) || ph::pad::blow.load();
-        shared.blow_sample = (!menu_open && keys[SDL_SCANCODE_N]) || ph::pad::blow_sample.load();
+                      (pad && SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_RIGHT_STICK)) || ntr::pad::blow.load();
+        shared.blow_sample = (!menu_open && keys[SDL_SCANCODE_N]) || ntr::pad::blow_sample.load();
         // The lid: closed while C is held (or the pad's Lid button is on).
-        ntr::set_lid_closed((!menu_open && keys[SDL_SCANCODE_C]) || ph::pad::lid.load());
+        ntr::set_lid_closed((!menu_open && keys[SDL_SCANCODE_C]) || ntr::pad::lid.load());
         // Choices from the Android app's on-screen pad and menu.
         bool changed = false;
-        if (const int want = ph::pad::show.exchange(-1); want >= 0 && want <= 2) settings.layout = Layout(want), changed = true;
-        if (const int want = ph::pad::smooth.exchange(-1); want >= 0) settings.smooth = want != 0, changed = true;
-        if (const int want = ph::pad::hd_text.exchange(-1); want >= 0) {
+        if (const int want = ntr::pad::show.exchange(-1); want >= 0 && want <= 2) settings.layout = Layout(want), changed = true;
+        if (const int want = ntr::pad::smooth.exchange(-1); want >= 0) settings.smooth = want != 0, changed = true;
+        if (const int want = ntr::pad::hd_text.exchange(-1); want >= 0) {
             settings.hd_text = want != 0;
             ph::set_hd_text_enabled(settings.hd_text || settings.subtitles);
             changed = true;
         }
-        if (const int want = ph::pad::subtitles.exchange(-1); want >= 0) {
+        if (const int want = ntr::pad::subtitles.exchange(-1); want >= 0) {
             settings.subtitles = want != 0;
             ph::set_hd_text_enabled(settings.hd_text || settings.subtitles);
             changed = true;
         }
-        if (const int want = ph::pad::pad_play.exchange(-1); want >= 0) settings.pad_play = want != 0, changed = true;
-        if (const int want = ph::pad::pad_mode.exchange(-1); want >= 0) settings.pad_mode = want, changed = true;
-        if (ph::pad::pad_map_new.exchange(false)) {
-            std::lock_guard<std::mutex> lock(ph::pad::pad_map_mutex);
-            ph::parse_pad_map(ph::pad::pad_map_text, settings.buttons);
+        if (const int want = ntr::pad::pad_play.exchange(-1); want >= 0) settings.pad_play = want != 0, changed = true;
+        if (const int want = ntr::pad::pad_mode.exchange(-1); want >= 0) settings.pad_mode = want, changed = true;
+        if (ntr::pad::pad_map_new.exchange(false)) {
+            std::lock_guard<std::mutex> lock(ntr::pad::pad_map_mutex);
+            ntr::parse_pad_map(ntr::pad::pad_map_text, settings.buttons);
             changed = true;
         }
-        if (const int want = ph::pad::stretch.exchange(-1); want >= 0) settings.stretch = want != 0, changed = true;
+        if (const int want = ntr::pad::stretch.exchange(-1); want >= 0) settings.stretch = want != 0, changed = true;
         bool video = false;
-        if (const int want = ph::pad::wide_mode.exchange(-1); want >= 0 && want <= 2) {
+        if (const int want = ntr::pad::wide_mode.exchange(-1); want >= 0 && want <= 3) {
             const bool on = want != 0;
             const int mode = on ? want : settings.wide_mode;
             if (settings.wide != on || (on && settings.wide_mode != mode))
                 settings.wide = on, settings.wide_mode = mode, changed = video = true;
         }
-        if (const int want = ph::pad::textures.exchange(-1); want >= 0 && want <= 3 && want != settings.textures)
+        if (const int want = ntr::pad::textures.exchange(-1); want >= 0 && want <= 3 && want != settings.textures)
             settings.textures = want, changed = video = true;
-        if (const int want = ph::pad::fixes.exchange(-1); want >= 0 && want <= 3 && want != settings.fixes)
+        if (const int want = ntr::pad::fixes.exchange(-1); want >= 0 && want <= 3 && want != settings.fixes)
             settings.fixes = want, changed = video = true;
-        if (const int want = ph::pad::interpolate.exchange(-1); want >= 0 && (want != 0) != settings.interp)
+        if (const int want = ntr::pad::interpolate.exchange(-1); want >= 0 && (want != 0) != settings.interp)
             settings.interp = want != 0, changed = video = true;
-        if (const int want = ph::pad::compute.exchange(-1); want >= 0 && (want != 0) != settings.compute)
+        if (const int want = ntr::pad::compute.exchange(-1); want >= 0 && (want != 0) != settings.compute)
             settings.compute = want != 0, changed = video = true;
-        ph::pad::compute_failed = shared.compute_failed.load();
-        if (const int want = ph::pad::video.exchange(-1); want >= 0) {  // (gpu << 8) | scale
+        ntr::pad::compute_failed = shared.compute_failed.load();
+        if (const int want = ntr::pad::video.exchange(-1); want >= 0) {  // (gpu << 8) | scale
             settings.gpu = (want >> 8) != 0;
             if (std::find(std::begin(kScales), std::end(kScales), want & 0xFF) != std::end(kScales)) settings.scale = want & 0xFF;
             changed = video = true;
         }
-        ph::pad::gpu_failed = shared.gpu_failed.load();
-        if (ph::pad::resume_request.exchange(false)) {  // (the phone's Quit, before it ends the app)
+        ntr::pad::gpu_failed = shared.gpu_failed.load();
+        if (ntr::pad::resume_request.exchange(false)) {  // (the phone's Quit, before it ends the app)
             shared.resume_done = false;
-            if (testing || shared.started.load() != 1) shared.resume_done = true;
+            if (testing || migration.slot || shared.started.load() != 1) shared.resume_done = true;
             else shared.state_save = kResumeSlot;
         }
-        ph::pad::resume_done = shared.resume_done.load();
-        if (const int slot = ph::pad::state_save.exchange(0); slot >= 1 && slot <= kSlots) shared.state_save = slot;
-        if (const int slot = ph::pad::state_load.exchange(0); slot >= 1 && slot <= kSlots) shared.state_load = slot;
+        ntr::pad::resume_done = shared.resume_done.load();
+        if (const int slot = ntr::pad::state_save.exchange(0); slot >= 1 && slot <= kSlots) shared.state_save = slot;
+        if (const int slot = ntr::pad::state_load.exchange(0); slot >= 1 && slot <= kSlots) shared.state_load = slot;
         if (changed) publish(video);
 
         // The stylus: the mouse's left button or the finger, where the touch screen is shown.
@@ -2295,21 +2488,21 @@ int main(int argc, char** argv) {
         mx *= density, my *= density;  // (window coordinates to pixels)
         if (finger_down && !menu_open) down = true, mx = finger_x, my = finger_y;
         const int wide_extra = settings.wide ? shared.wide_extra.load() : 0, wide_layer = shared.wide_layer.load();
-        ph::Views views;
-        ph::Rect touch_rect;  // the touch screen where the stylus is on it
+        ntr::Views views;
+        ntr::Rect touch_rect;  // the touch screen where the stylus is on it
         bool on_touch = false;
-        if (ph::second::active()) {  // (two displays: as the game thread laid them out)
+        if (ntr::second::active()) {  // (two displays: as the game thread laid them out)
             int sw = 0, sh = 0;
-            ph::second::size(sw, sh);
-            const ph::DualViews d = ph::compute_views_dual(float(win_pw), float(win_ph), float(sw), float(sh),
-                                                           ph::second::layer(), settings.stretch, wide_extra, wide_layer);
+            ntr::second::size(sw, sh);
+            const ntr::DualViews d = ntr::compute_views_dual(float(win_pw), float(win_ph), float(sw), float(sh),
+                                                           ntr::second::layer(), settings.stretch, wide_extra, wide_layer);
             views = d.views;
             float sx = 0, sy = 0;  // a finger on the second display, when it shows the touch screen (the AYN Thor)
-            if (d.second_layer == 1 && !menu_open && ph::second::finger(sx, sy) && d.second.w > 0 && d.second.contains(sx, sy))
+            if (d.second_layer == 1 && !menu_open && ntr::second::finger(sx, sy) && d.second.w > 0 && d.second.contains(sx, sy))
                 on_touch = true, touch_rect = d.second, mx = sx, my = sy;
         } else {
             const Layout shown = settings.layout == Layout::Top && shared.pointer_shown ? Layout::Bottom : settings.layout;
-            views = ph::compute_views(float(win_pw), float(win_ph), shown, settings.stretch, wide_extra, wide_layer);
+            views = ntr::compute_views(float(win_pw), float(win_ph), shown, settings.stretch, wide_extra, wide_layer);
         }
         if (!on_touch && down && views.bottom_shown && views.bottom.contains(mx, my) && views.bottom.w > 0)
             on_touch = true, touch_rect = views.bottom;
@@ -2317,14 +2510,14 @@ int main(int argc, char** argv) {
         if (on_touch) {
             touching = true;
             int tx = 0, ty = 0;
-            std::array<ph::HudMove, 32> hud{};
+            std::array<ntr::HudMove, 32> hud{};
             int hud_count = 0;
             if (wide_layer == 1 && wide_extra) {
                 std::lock_guard<std::mutex> lock(shared.hud_mutex);
                 hud = shared.hud;
                 hud_count = shared.hud_count;
             }
-            ph::to_ds(touch_rect, wide_layer == 1 ? wide_extra : 0, mx, my, tx, ty, hud.data(), hud_count);
+            ntr::to_ds(touch_rect, wide_layer == 1 ? wide_extra : 0, mx, my, tx, ty, hud.data(), hud_count);
             shared.touch_x = tx;
             shared.touch_y = ty;
         }
@@ -2362,13 +2555,13 @@ int main(int argc, char** argv) {
         // Frames per second: the game's frames that reached the screen, counted over a second.
         if (fresh) fps_frames++;
         if (const uint64_t now = SDL_GetTicks(); now - fps_since >= 1000) {
-            ph::pad::game_fps10 = int(fps_frames * 10000 / (now - fps_since));
+            ntr::pad::game_fps10 = int(fps_frames * 10000 / (now - fps_since));
             fps_frames = 0;
             fps_since = now;
         }
-        if (ph::pad::fps.load()) {
+        if (ntr::pad::fps.load()) {
             char text[16];
-            std::snprintf(text, sizeof text, "%d.%d", ph::pad::game_fps10.load() / 10, ph::pad::game_fps10.load() % 10);
+            std::snprintf(text, sizeof text, "%d.%d", ntr::pad::game_fps10.load() / 10, ntr::pad::game_fps10.load() % 10);
             const float k = std::max(1.0f, float(win_ph) / 360.0f);  // (8x8 text, scaled to the screen)
             SDL_SetRenderScale(renderer, k, k);
             SDL_SetRenderDrawColor(renderer, 0, 0, 0, 160);
@@ -2424,14 +2617,24 @@ int main(int argc, char** argv) {
 
     shared.quit = true;
     SDL_WaitThread(thread, nullptr);
-    ph::pad::achievements.store(nullptr);
+    ph::live_achievements.store(nullptr);
 #ifdef __ANDROID__
     if (lifecycle_watch_registered) SDL_RemoveEventWatch(watch_android_lifecycle, &shared);
 #endif
     flush_save();
+    if (migration.slot) {  // (the other ROM's game, built for this; the ROM itself stays in rom\previous\)
+        std::error_code mec;
+        fs::remove_all(data_dir / "migrate", mec);
+#ifndef __ANDROID__
+        if (!testing)
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, kTitle,
+                                     "Migration finished. If you saved in the game, start it again and load your "
+                                     "file from the title screen (Start game, not Continue).", window);
+#endif
+    }
     if (shared.started == -1) error_box(shared.start_error, window);
     if (!testing) save_settings(settings_path, settings);
-    ph::perf::flush();
+    ntr::perf::flush();
     const int rc = shared.started == -1 ? 1 : shared.exit_code;
     if (rc != 0 && ntr::last_fatal()[0]) error_box(std::string("The game stopped: ") + ntr::last_fatal(), window);
     if (pad) SDL_CloseGamepad(pad);

@@ -6,7 +6,7 @@
 
 #include "gl_present.hpp"
 
-namespace ph {
+namespace ntr {
 namespace {
 
 // The Android menu's colours.
@@ -30,13 +30,14 @@ std::vector<const AchievementView*> filtered_achievements(const AchievementsSnap
 enum RowId { kCategory, kScreen, kRenderer, kResolution, kTextures, kFixes, kFrameRate, kPicture, kHdText, kSubtitles, kSize, kWide, kFps, kFullscreen, kStick, kLanguage,
              kPadPlay, kPadMode, kPadLayout, kBindFace, kBindMove, kBindReset, kDev, kContinue, kReport, kQuit, kRowCount };
 constexpr int kScales[] = {2, 4, 6, 8};
+constexpr int kWideModes[] = {0, 3, 1, 2};  // the Widescreen row: 4:3 (off), 16:10, 16:9, 21:9
 constexpr int kUsaLanguages[] = {-1, 1, 2, 5};        // Auto, English, French, Spanish (AZEE)
 constexpr int kEurLanguages[] = {-1, 1, 2, 3, 4, 5};  // Auto, English, French, German, Italian, Spanish (AZEP)
 constexpr int kColumns = 4;  // of the save state slots
 constexpr int kCategories = 5;
 const char* const kCategoryNames[kCategories] = {"Display", "Graphics", "Game", "Buttons", "Dev"};
 constexpr int kButtonsCategory = 3, kDevCategory = 4;
-constexpr int kBindHelpLines = kDsButtons / 2;  // (the Buttons category's list of bindings: two DS buttons a line)
+constexpr int kBindHelpLines = ntr::kDsButtons / 2;  // (the Buttons category's list of bindings: two DS buttons a line)
 
 // The category a Settings row is in (-1: on every one).
 int row_category(int row) {
@@ -65,7 +66,7 @@ const char* const kPadHelp[] = {
 
 }  // namespace
 
-Rect Menu::panel(float win_w, float win_h, float ui) {
+ntr::Rect Menu::panel(float win_w, float win_h, float ui) {
     const float w = std::min(win_w, std::max(420.0f * ui, win_w * 0.42f));
     return {win_w - w, 0, w, win_h};
 }
@@ -74,15 +75,15 @@ Menu::Geometry Menu::geometry(const MenuState& s, float win_w, float win_h, floa
                               int focus) {
     Geometry g;
     g.panel = panel(win_w, win_h, ui);
-    const Rect& p = g.panel;
+    const ntr::Rect& p = g.panel;
     const float pad = 16 * ui, text = 16 * ui, chip_h = 36 * ui, gap = 6 * ui;
     float y = pad + text * 2.2f;
     const float half = (p.w - 2 * pad - gap) / 2;
     const float third = (p.w - 2 * pad - 2 * gap) / 3;
     g.tabs = {
-        Rect{p.x + pad, y, third, chip_h},
-        Rect{p.x + pad + third + gap, y, third, chip_h},
-        Rect{p.x + pad + 2 * (third + gap), y, third, chip_h},
+        ntr::Rect{p.x + pad, y, third, chip_h},
+        ntr::Rect{p.x + pad + third + gap, y, third, chip_h},
+        ntr::Rect{p.x + pad + 2 * (third + gap), y, third, chip_h},
     };
     y += chip_h + 18 * ui;
 
@@ -110,7 +111,12 @@ Menu::Geometry Menu::geometry(const MenuState& s, float win_w, float win_h, floa
     r[kHdText] = {"HD text", {"Off", "On"}, s.hd_text ? 1 : 0, {true, true}, {}, {}};
     r[kSubtitles] = {"Top text on touch", {"Off", "On"}, s.subtitles ? 1 : 0, {true, true}, {}, {}};
     r[kSize] = {"Picture size", {"Fit", "Stretch"}, s.stretch ? 1 : 0, {true, true}, {}, {}};
-    r[kWide] = {"Widescreen (test)", {"4:3", "16:9"}, s.wide && s.gpu ? 1 : 0, {true, s.gpu}, {}, {}};
+    {
+        int chosen = 0;
+        for (int i = 1; i < 4; i++)
+            if (s.wide && s.gpu && kWideModes[i] == s.wide_mode) chosen = i;
+        r[kWide] = {"Widescreen", {"4:3", "16:10", "16:9", "21:9"}, chosen, {true, s.gpu, s.gpu, s.gpu}, {}, {}};
+    }
     r[kFps] = {"FPS counter", {"Off", "Top L", "Top R", "Bot L", "Bot R"}, s.fps ? s.fps_corner + 1 : 0,
                {true, true, true, true, true}, {}, {}};
     r[kFullscreen] = {"Fullscreen", {"Off", "On"}, s.fullscreen ? 1 : 0, {true, true}, {}, {}};
@@ -194,15 +200,15 @@ Menu::Geometry Menu::geometry(const MenuState& s, float win_w, float win_h, floa
         g.thumbs[size_t(i)] = {cx + 2 * ui, cy + 2 * ui, cw - 4 * ui, th - 4 * ui};
     }
     const float by = y + float((kStateSlots + kColumns - 1) / kColumns) * (ch + gap) + 12 * ui;
-    g.buttons = {Rect{p.x + pad, by, half, chip_h + 6 * ui}, Rect{p.x + pad + half + gap, by, half, chip_h + 6 * ui}};
+    g.buttons = {ntr::Rect{p.x + pad, by, half, chip_h + 6 * ui}, ntr::Rect{p.x + pad + half + gap, by, half, chip_h + 6 * ui}};
 
     // Achievements page layout: summary header, filter chips, scrollable card list, bottom nav/reset bar
     const float ach_filter_y = y + 48 * ui;
     const float f_h = 30 * ui;
     g.ach_filters = {
-        Rect{p.x + pad, ach_filter_y, third, f_h},
-        Rect{p.x + pad + third + gap, ach_filter_y, third, f_h},
-        Rect{p.x + pad + 2 * (third + gap), ach_filter_y, third, f_h},
+        ntr::Rect{p.x + pad, ach_filter_y, third, f_h},
+        ntr::Rect{p.x + pad + third + gap, ach_filter_y, third, f_h},
+        ntr::Rect{p.x + pad + 2 * (third + gap), ach_filter_y, third, f_h},
     };
     const float list_top = ach_filter_y + f_h + 10 * ui;
     const float footer_h = 34 * ui + 24 * ui;
@@ -210,16 +216,16 @@ Menu::Geometry Menu::geometry(const MenuState& s, float win_w, float win_h, floa
     g.ach_list = {p.x + pad, list_top, p.w - 2 * pad, list_h};
     const float nav_y = list_top + list_h + 8 * ui;
     g.ach_buttons = {
-        Rect{p.x + pad, nav_y, third, 30 * ui},
-        Rect{p.x + pad + third + gap, nav_y, third, 30 * ui},
-        Rect{p.x + pad + 2 * (third + gap), nav_y, third, 30 * ui},
+        ntr::Rect{p.x + pad, nav_y, third, 30 * ui},
+        ntr::Rect{p.x + pad + third + gap, nav_y, third, 30 * ui},
+        ntr::Rect{p.x + pad + 2 * (third + gap), nav_y, third, 30 * ui},
     };
     return g;
 }
 
 MenuResult Menu::choose(int row, int choice, MenuState& s) {
     switch (row) {
-        case kScreen: s.layout = Layout(choice); break;
+        case kScreen: s.layout = ntr::Layout(choice); break;
         case kRenderer:
             if (choice >= 1 && s.gpu_failed) return MenuResult::None;
             s.gpu = choice >= 1;
@@ -243,8 +249,9 @@ MenuResult Menu::choose(int row, int choice, MenuState& s) {
         case kSubtitles: s.subtitles = choice == 1; break;
         case kSize: s.stretch = choice == 1; break;
         case kWide:
-            if (choice == 1 && !s.gpu) return MenuResult::None;
-            s.wide = choice == 1;
+            if (choice != 0 && !s.gpu) return MenuResult::None;
+            s.wide = choice != 0;
+            if (s.wide) s.wide_mode = kWideModes[choice];
             break;
         case kFps:
             s.fps = choice != 0;
@@ -259,11 +266,11 @@ MenuResult Menu::choose(int row, int choice, MenuState& s) {
             break;
         case kPadMode: s.pad_mode = choice; break;
         case kPadLayout:
-            if (choice == 0) s.buttons.pad = nintendo_button_map().pad;
-            else if (choice == 1) s.buttons.pad = xbox_button_map().pad;
+            if (choice == 0) s.buttons.pad = ntr::nintendo_button_map().pad;
+            else if (choice == 1) s.buttons.pad = ntr::xbox_button_map().pad;
             else return MenuResult::None;  // ("Custom" only shows the map is neither)
             break;
-        case kBindReset: s.buttons = default_button_map(); break;
+        case kBindReset: s.buttons = ntr::default_button_map(); break;
         case kDev: s.unpaced = choice == 1; break;
         case kContinue: return s.resume_time.empty() ? MenuResult::None : MenuResult::Continue;
         case kReport: return MenuResult::ReportBug;
@@ -284,6 +291,7 @@ MenuResult Menu::key(SDL_Scancode key, MenuState& s) {
         return MenuResult::None;
     }
     if (page == 2) {
+        if (s.achievements.total_count == 0) return MenuResult::None;  // ("Coming soon")
         const auto items = filtered_achievements(s.achievements, ach_filter);
         const int max_scroll = std::max(0, int(items.size()) - 1);
         if (key == SDL_SCANCODE_UP) ach_scroll = std::max(0, ach_scroll - 1);
@@ -390,6 +398,7 @@ MenuResult Menu::click(float x, float y, float win_w, float win_h, float ui, Men
             return MenuResult::None;
         }
     if (page == 2) {
+        if (s.achievements.total_count == 0) return MenuResult::None;  // ("Coming soon")
         for (int f = 0; f < 3; f++) {
             if (g.ach_filters[size_t(f)].contains(x, y)) {
                 ach_filter = f;
@@ -451,7 +460,7 @@ MenuResult Menu::click(float x, float y, float win_w, float win_h, float ui, Men
 }
 
 namespace {
-void chip(GlPresenter& gl, const Rect& b, const std::string& t, bool chosen, bool on, float text, float ui) {
+void chip(ntr::GlPresenter& gl, const ntr::Rect& b, const std::string& t, bool chosen, bool on, float text, float ui) {
     gl.fill(b, chosen ? kAccent : on ? kRow : kRowOff);
     const float size = std::min(text, (b.w - 8 * ui) / float(std::max<size_t>(t.size(), 1)));
     gl.text(b.x + (b.w - size * float(t.size())) / 2, b.y + (b.h - size) / 2, size, t,
@@ -459,10 +468,10 @@ void chip(GlPresenter& gl, const Rect& b, const std::string& t, bool chosen, boo
 }
 }  // namespace
 
-void Menu::draw_panel(GlPresenter& gl, const MenuState& s, float win_w, float win_h, float ui, float fps) const {
+void Menu::draw_panel(ntr::GlPresenter& gl, const MenuState& s, float win_w, float win_h, float ui, float fps) const {
     const Geometry g = geometry(s, win_w, win_h, ui, category, capture,
                                 selected == kBindFace || selected == kBindMove ? bind_focus : -1);
-    const Rect& p = g.panel;
+    const ntr::Rect& p = g.panel;
     const float pad = 16 * ui, text = 16 * ui;
     gl.fill({0, 0, win_w, win_h}, kShade);
     gl.fill(p, kPanel);
@@ -480,6 +489,14 @@ void Menu::draw_panel(GlPresenter& gl, const MenuState& s, float win_w, float wi
 
     if (page == 2) {
         const auto& snap = s.achievements;
+        if (snap.total_count == 0) {  // a game without achievements (yet)
+            const float y0 = g.tabs[0].y + g.tabs[0].h + 40 * ui;
+            const char* line = "Achievements for this game are on the way.";
+            gl.text(p.x + pad, y0, text * 1.2f, "Coming soon", kGold);
+            gl.text(p.x + pad, y0 + text * 2.2f, std::min(11 * ui, (p.w - 2 * pad) / float(std::strlen(line))), line, kHint);
+            gl.text(p.x + pad, win_h - pad - small, small, "Tab: page.", kHint);
+            return;
+        }
         const float sum_y = g.tabs[0].y + g.tabs[0].h + 14 * ui;
         const int pct = snap.total_count > 0 ? (snap.unlocked_count * 100 / snap.total_count) : 0;
         char hdr[96];
@@ -488,7 +505,7 @@ void Menu::draw_panel(GlPresenter& gl, const MenuState& s, float win_w, float wi
         const float hdr_sz = std::min(13 * ui, (p.w - 2 * pad) / float(std::max<size_t>(1, std::strlen(hdr))));
         gl.text(p.x + pad, sum_y, hdr_sz, hdr, kGold);
         // Progress bar
-        const Rect bar{p.x + pad, sum_y + hdr_sz + 8 * ui, p.w - 2 * pad, 8 * ui};
+        const ntr::Rect bar{p.x + pad, sum_y + hdr_sz + 8 * ui, p.w - 2 * pad, 8 * ui};
         gl.fill(bar, kRowOff);
         if (snap.total_count > 0 && snap.unlocked_count > 0) {
             const float frac = float(snap.unlocked_count) / float(snap.total_count);
@@ -513,7 +530,7 @@ void Menu::draw_panel(GlPresenter& gl, const MenuState& s, float win_w, float wi
         } else {
             for (int i = 0; i < visible && start + i < int(items.size()); i++) {
                 const AchievementView& a = *items[size_t(start + i)];
-                const Rect card{g.ach_list.x, g.ach_list.y + float(i) * (card_h + card_gap), g.ach_list.w, card_h};
+                const ntr::Rect card{g.ach_list.x, g.ach_list.y + float(i) * (card_h + card_gap), g.ach_list.w, card_h};
                 gl.fill(card, a.unlocked ? kGoldBg : kRowOff);
                 // Left accent stripe
                 gl.fill({card.x, card.y, 4 * ui, card.h}, a.unlocked ? kGold : kOff);
@@ -540,7 +557,7 @@ void Menu::draw_panel(GlPresenter& gl, const MenuState& s, float win_w, float wi
                 gl.text(tx, card.y + 24 * ui, desc_draw, desc, a.unlocked ? kWhite : kHint);
 
                 if (a.progress_max > 0) {
-                    const Rect pbar{tx, card.y + card.h - 10 * ui, inner_w, 4 * ui};
+                    const ntr::Rect pbar{tx, card.y + card.h - 10 * ui, inner_w, 4 * ui};
                     gl.fill(pbar, 0xFF14141C);
                     if (a.progress_cur > 0) {
                         const float f = std::clamp(float(a.progress_cur) / float(a.progress_max), 0.0f, 1.0f);
@@ -568,10 +585,10 @@ void Menu::draw_panel(GlPresenter& gl, const MenuState& s, float win_w, float wi
     if (page == 1) {
         const float label = 10 * ui;
         for (int i = 0; i < kStateSlots; i++) {
-            const Rect& c = g.cards[size_t(i)];
+            const ntr::Rect& c = g.cards[size_t(i)];
             const std::string& when = s.slot_time[size_t(i)];
             if (i + 1 == s.slot) gl.fill(c, kAccent);  // the chosen slot: framed
-            const Rect& t = g.thumbs[size_t(i)];
+            const ntr::Rect& t = g.thumbs[size_t(i)];
             gl.fill(t, when.empty() ? kEmpty : kRow);  // (the picture is drawn over this, see draw())
             if (i + 1 != s.slot) gl.fill({c.x, t.y + t.h + 2 * ui, c.w, c.h - t.h - 4 * ui}, kRowOff);
             std::string name = std::to_string(i + 1) + (when.empty() ? " empty" : " " + when);
@@ -593,7 +610,7 @@ void Menu::draw_panel(GlPresenter& gl, const MenuState& s, float win_w, float wi
             gl.text(row.label_at.x, row.label_at.y + (text - size) / 2, size, row.label, kAccent);
         }
         if (int(i) == selected && !row.chips.empty()) {  // the keyboard's place: a bar beside the row's chips
-            const Rect& c0 = row.chips.front();
+            const ntr::Rect& c0 = row.chips.front();
             gl.fill({c0.x - 8 * ui, c0.y, 3 * ui, c0.h}, kAccent);
         }
         for (size_t c = 0; c < row.chips.size(); c++)
@@ -610,9 +627,10 @@ void Menu::draw_panel(GlPresenter& gl, const MenuState& s, float win_w, float wi
             std::string line;
             for (int ds : {2 * l, 2 * l + 1}) {
                 const int key = s.buttons.key[size_t(ds)];
-                std::string item = std::string(kDsButtonNames[ds]) + "  " + pad_short(s.buttons.pad[size_t(ds)]) + " / " +
+                std::string item = std::string(ntr::kDsButtonNames[ds]) + "  " +
+                                   ntr::pad_short(s.buttons.pad[size_t(ds)]) + " / " +
                                    (key ? SDL_GetScancodeName(SDL_Scancode(key)) : "-");
-                if (ds == kDsSelect && s.buttons.select_key2)
+                if (ds == ntr::kDsSelect && s.buttons.select_key2)
                     item += std::string(", ") + SDL_GetScancodeName(SDL_Scancode(s.buttons.select_key2));
                 item.resize(std::max<size_t>(item.size(), 21), ' ');
                 line += item;
@@ -627,7 +645,7 @@ void Menu::draw_panel(GlPresenter& gl, const MenuState& s, float win_w, float wi
     }
     std::string waiting;
     if (capture >= 0)
-        waiting = std::string("Press the new button or key for ") + kDsButtonNames[capture] + " (Esc: cancel)";
+        waiting = std::string("Press the new button or key for ") + ntr::kDsButtonNames[capture] + " (Esc: cancel)";
     const char* hint = capture >= 0 ? waiting.c_str()
                      : s.unpaced ? "Unpaced (testing only): no frame limit, no sound; gameplay bugs may happen."
                      : category == kDevCategory ? "Developer options are for testing only: gameplay bugs may happen."
@@ -641,4 +659,4 @@ void Menu::draw_panel(GlPresenter& gl, const MenuState& s, float win_w, float wi
     gl.text(p.x + pad, win_h - pad - small, hint_size, hint, capture >= 0 ? kAccent : kHint);
 }
 
-}  // namespace ph
+}  // namespace ntr

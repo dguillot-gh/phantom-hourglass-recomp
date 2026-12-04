@@ -11,21 +11,21 @@
         value = f (import nixpkgs { inherit system; });
       }) systems);
 
-      # The PC build fetches SDL3 release-3.4.18 at configure time. Pin it here too so that
+      # The PC build fetches SDL3 release-3.4.22 at configure time. Pin it here too so that
       # `nix build` is reproducible and works in the Nix sandbox (no network during the build).
       sdl3Src = pkgs: pkgs.fetchFromGitHub {
         owner = "libsdl-org";
         repo = "SDL";
-        rev = "release-3.4.18";
-        hash = "sha256-3dP4FJ5OvZI6UPykJpE3hTH6kdW+Nn7gUSf3yiPCobo=";
+        rev = "release-3.4.22";
+        hash = "sha256-v7vWXKpKV8m0hH7bZOZbFU2YA7Z9meNLlZVTI7Isyho=";
       };
 
       # Same commit as .gitmodules / `git submodule status` in this repository.
       melondsSrc = pkgs: pkgs.fetchFromGitHub {
         owner = "melonDS-emu";
         repo = "melonDS";
-        rev = "906e9ebb27da8c6a715cd7abab4abfe8a8d29427";
-        hash = "sha256-hJFzH7qPk2NIXl9OQQyqSId6uofJ//FoslmbyX5ZjUk=";
+        rev = "8818c4fe2c48790c94bf84d49e91bbd82efe5ebc";
+        hash = "sha256-XOxZJ1KpT0+2JH02MNA2VQkAOah6a+CBKad6G/Fbfik=";
       };
 
       # Headers/libs SDL3's CMake configuration needs on Linux (X11, Wayland, audio, ...).
@@ -152,7 +152,7 @@
             # SDL3 and the other shared libraries need to be found when running the built program.
             export LD_LIBRARY_PATH="${pkgs.lib.makeLibraryPath (runtimeLibs pkgs)}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
             echo "Phantom Hourglass Recomp: nix develop ready."
-            echo "Build with: ./scripts/build-linux.sh --rom /roms/your-dump.nds"
+            echo "Build with: python3 scripts/build.py build --rom /roms/your-dump.nds --game-dir ../games/PhantomHourglass"
           '';
         };
       });

@@ -43,7 +43,7 @@ ffcc_patch(gpu3d_src GPU3D.cpp "void GPU3D::CheckFIFOIRQ() noexcept\n{\n"
 ffcc_patch(gpu3d_src GPU3D.cpp "void GPU3D::CheckFIFODMA() noexcept\n{\n"
   "void GPU3D::CheckFIFODMA() noexcept\n{\n    if (FfccGxReplaying) return; // ffcc patch\n")
 ffcc_patch(gpu3d_src GPU3D.cpp "void GPU3D::VBlank() noexcept\n{\n"
-  "void GPU3D::VBlank() noexcept\n{\n    const bool ffcc_flushed = GeometryEnabled && RenderingEnabled && FlushRequest; // ffcc patch\n    if (!FfccGxReplaying) // ffcc patch: a replayed scene (interpolation, runtime/src/gx_stream.cpp) is not a new scene\n    {\n    if (ffcc_wide_scene > 0 && ffcc_flushed) ffcc_wide_scene--; // ffcc patch: counts scenes, not VBlanks, so a stall (a load) does not end it\n    if (ffcc_ortho_verts > 16 && ffcc_persp_verts == 0) ffcc_wide_block = 30; else if (ffcc_wide_block > 0) ffcc_wide_block--;\n    ffcc_ortho_verts = ffcc_persp_verts = 0;\n    }\n")
+  "void GPU3D::VBlank() noexcept\n{\n    const bool ffcc_flushed = GeometryEnabled && RenderingEnabled && FlushRequest; // ffcc patch\n    if (!FfccGxReplaying) // ffcc patch: a replayed scene (interpolation, runtime/src/gx_stream.cpp) is not a new scene\n    {\n    if (ffcc_wide_scene > 0 && ffcc_flushed) ffcc_wide_scene--; // ffcc patch: counts scenes, not VBlanks, so a stall (a load) does not end it\n    if (ffcc_ortho_verts > 16 && ffcc_persp_verts == 0) ffcc_wide_block = 30; else if (ffcc_wide_block > 0) ffcc_wide_block--;\n    ffcc_ortho_verts = ffcc_persp_verts = 0;\n    }\n    if (FfccWideExtra && FfccWideFollowScene && Viewport[1] == 191 && Viewport[3] == 0 && Viewport[2] - Viewport[0] == 255 && Viewport[0] <= 128) // ffcc patch: a full-screen viewport set once per scene (Spirit Tracks) or restored by a save state follows the scene, each frame (FfccWideFollowScene: the game asks for it)\n    {\n        if (FFCC_WIDE_ACTIVE) { Viewport[0] = 0; Viewport[2] = 255; Viewport[4] = 256 + 2 * FfccWideExtra; }\n        else { Viewport[0] = FfccWideExtra; Viewport[2] = 255 + FfccWideExtra; Viewport[4] = 256; }\n    }\n")
 ffcc_patch(gpu3d_src GPU3D.cpp "            FlushRequest = 0;\n        }\n    }\n}\n"
   "            FlushRequest = 0;\n        }\n    }\n    if (FfccGxVBlankHook && !FfccGxReplaying) FfccGxVBlankHook(FfccGxCommandHookContext, ffcc_flushed); // ffcc patch\n}\n")
 ffcc_patch(gpu3d_src GPU3D.cpp "            Viewport[4] = (Viewport[2] - Viewport[0] + 1) & 0x1FF;          // width\n"
@@ -69,10 +69,17 @@ ffcc_patch(gpu3d_src GPU3D.cpp "#include <algorithm>\n"
   "#include <algorithm>\n#include <cmath>\n")
 ffcc_patch(gpu3d_src GPU3D.cpp "bool FfccGxReplaying = false;\n"
   "bool FfccGxReplaying = false;\nint FfccStableUV = 0; // ffcc patch\nint FfccSmoothTex = 0; // ffcc patch\nstatic bool ffcc_subdividing = false;\nstatic int ffcc_added_p = 0, ffcc_added_v = 0, ffcc_base_p = 0, ffcc_base_v = 0, ffcc_last_p = 0, ffcc_last_v = 0;\n#define FFCC_UV_GRID 4\n")
+# Two-screen 3D shown joined (the frontend sets ffcc_join_screens: Spirit Tracks): the game splits one tall view between
+# the screens, the top one's projection shifted up by 2.19 screen heights (_21 = 8960) for the DS's gap between them.
+# Shown one above the other that gap was a seam; shifted by exactly 2 (8192) the two halves meet.
+ffcc_patch(gpu3d_src GPU3D.cpp "                        MatrixLoad4x4(ProjMatrix, (s32*)ExecParams);\n"
+  "                        MatrixLoad4x4(ProjMatrix, (s32*)ExecParams);\n                        if (ffcc_join_screens && ProjMatrix[9] > 8192 && ProjMatrix[9] < 12288) ProjMatrix[9] = 8192; // ffcc patch (ffcc_join_screens)\n                        else if (ffcc_join_screens && ProjMatrix[9] < -8192 && ProjMatrix[9] > -12288) ProjMatrix[9] = -8192;\n")
+ffcc_patch(gpu3d_src GPU3D.cpp "bool FfccGxReplaying = false;\n"
+  "bool FfccGxReplaying = false;\nextern \"C\" int ffcc_join_screens = 0; // the two screens are shown joined (frontend: Spirit Tracks)\nint FfccWideFollowScene = 0; // the full-screen viewport follows the scene each frame (VBlank; the game sets it: Spirit Tracks)\n")
 ffcc_write_patched(gpu3d_src ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/GPU3D.cpp)
 
 # GPU3D_OpenGL.cpp: with FfccWideExtra set, the 3D texture is (256 + 2 * extra) pixels wide (a widescreen picture; the
-# geometry engine's viewport and the game's projection are widened to match, a game hook sets them; not used by Phantom Hourglass).
+# geometry engine's viewport and the game's projection are widened to match, a game hook sets them).
 file(READ ${MS}/GPU3D_OpenGL.cpp gpu3d_gl_src)
 string(REPLACE "\r\n" "\n" gpu3d_gl_src "${gpu3d_gl_src}")
 ffcc_patch(gpu3d_gl_src GPU3D_OpenGL.cpp "    if (betterpolygons == BetterPolygons && scale == ScaleFactor)\n        return;\n"
@@ -129,6 +136,13 @@ ffcc_patch(gpu_gl_src GPU_OpenGL.cpp "    glUseProgram(CaptureShader);\n\n    GL
   "    glUseProgram(CaptureShader);\n    glUniform1i(glGetUniformLocation(CaptureShader, \"uExtra\"), FfccWideExtra); // ffcc patch\n\n    GLuint inputA;\n")
 ffcc_patch(gpu_gl_src GPU_OpenGL.cpp "namespace melonDS\n{\n"
   "namespace melonDS\n{\nextern int FfccWideExtra; // ffcc patch\n")
+# The screens the frame was drawn with (POWCNT1 bit 15 at its last line), for the runtime: a game that moves engine A
+# between the screens every frame (Spirit Tracks' two-screen 3D) changes it again in its VBlank handler, before the
+# frame is handed over, so GPU.ScreenSwap then is the next frame's.
+ffcc_patch(gpu_gl_src GPU_OpenGL.cpp "    FinalPassConfig.uScreenSwap[line] = GPU.ScreenSwap;\n"
+  "    FinalPassConfig.uScreenSwap[line] = GPU.ScreenSwap;\n    if (line == 191) FfccDrawnScreenSwap = GPU.ScreenSwap; // ffcc patch\n")
+ffcc_patch(gpu_gl_src GPU_OpenGL.cpp "extern int FfccWideExtra; // ffcc patch\n"
+  "extern int FfccWideExtra; // ffcc patch\nint FfccDrawnScreenSwap = -1; // ffcc patch: GPU.ScreenSwap at the frame's last line (-1: none yet)\n")
 ffcc_write_patched(gpu_gl_src ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/GPU_OpenGL.cpp)
 
 # GPU2D_OpenGL.cpp: the compositor reads the 3D layer's middle 256 pixels when that texture is wider.
@@ -160,16 +174,19 @@ ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "u16* vtxbuf = SpriteVtxData;\n    int 
 # The HUD clusters moved out to the wide picture's edges this frame (engine A), so the frontend can map a touch on one
 # back to the DS pixel the game sees: FfccHudMoved = x0, y0, x1, y1 (DS pixels, before the move), x offset.
 ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "extern int FfccWideExtra, FfccHudEdges, FfccHudScale; // ffcc patch\n"
-  "extern int FfccWideExtra, FfccHudEdges, FfccHudScale; // ffcc patch\nint FfccHudMoved[32][5]; int FfccHudMovedCount = 0; // ph patch\nint FfccHudSides = 0; // ph patch\nint FfccHudSeen = 1000; // frames since the game's HUD was last on engine A's screen (the minimap hides without it)\n")
-# FfccHudSides (Phantom Hourglass): in the HUD's bands (the top 56 rows, the bottom 42) a cluster goes to the side of
-# the screen it is on even when it does not touch the edge (the rupee count beside its icon), and the menu bar that
-# slides out at the bottom (as wide as the screen) stays with the Menu button, at the left.
+  "extern int FfccWideExtra, FfccHudEdges, FfccHudScale; // ffcc patch\nint FfccHudMoved[32][5]; int FfccHudMovedCount = 0; // ph patch\nint FfccHudSides = 0; // ph patch\nint FfccHudProfile = 0; // the game's HUD (gx_hook.hpp: 1 menu bar at the right, 2 hanging clusters, 4 hearts at the top left)\nint FfccHudSeen = 1000; // frames since the game's HUD was last on engine A's screen\n")
+# FfccHudSides: in the HUD's bands (the top 56 rows, the bottom 42) a cluster goes to the side of the screen it is on
+# even when it does not touch the edge (the rupee count beside its icon), and the menu bar that slides out at the bottom
+# (as wide as the screen) stays with the Menu button. FfccHudProfile says where the game has things (the runtime's
+# HudProfile): bit 1, the Menu button is at the right (Spirit Tracks; else at the left, Phantom Hourglass); bit 2, a
+# cluster hanging from the top edge counts too, whatever its length (Spirit Tracks' train horn cord, which swings and is
+# pulled); bit 4, the hearts at the top left show that the HUD is up (Phantom Hourglass, FfccHudSeen).
 ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "                if (cx1[r] - cx0[r] > 150 || cy1[r] - cy0[r] > 110) continue;\n                const bool left = cx0[r] <= 4, right = cx1[r] >= 252;\n"
-  "                const bool ph_bar = FfccHudSides && cy0[r] >= 150 && cy1[r] - cy0[r] <= 48; // ph patch\n                if ((cx1[r] - cx0[r] > 150 && !ph_bar) || cy1[r] - cy0[r] > 110) continue;\n                bool left = cx0[r] <= 4, right = cx1[r] >= 252;\n                if (FfccHudSides && !left && !right && (cy1[r] <= 56 || cy0[r] >= 150)) { left = cx1[r] <= 128; right = cx0[r] >= 128; }\n                if (ph_bar && left && right) right = false;\n")
+  "                const bool menu_bar = FfccHudSides && cy0[r] >= 150 && cy1[r] - cy0[r] <= 48; // ffcc patch (FfccHudSides, FfccHudProfile)\n                const bool hanging = FfccHudSides && (FfccHudProfile & 2) && cy0[r] <= 2; // from the top edge (the horn cord: pulled down it is long and joins the train lever at the right edge, 52 wide)\n                if ((cx1[r] - cx0[r] > 150 && !menu_bar) || (cy1[r] - cy0[r] > 110 && !(hanging && cx1[r] - cx0[r] <= 64))) continue;\n                bool left = cx0[r] <= 4, right = cx1[r] >= 252;\n                if (FfccHudSides && !left && !right && (cy1[r] <= 56 || hanging || cy0[r] >= 150)) { left = cx1[r] <= 128; right = cx0[r] >= 128; }\n                if (menu_bar && left && right) { if (FfccHudProfile & 1) left = false; else right = false; } // (with the Menu button)\n")
 ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "                if (left && bottom && cy0[r] < 152 && cx1[r] - cx0[r] >= 100)\n"
   "                if (!FfccHudSides && left && bottom && cy0[r] < 152 && cx1[r] - cx0[r] >= 100) // (ph patch: FFCC's pickup text)\n")
 ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "        if (GPU2D.Num == 0 && !window) ffcc_text_rect[0] = ffcc_text_rect[2] = 0;\n"
-  "        if (GPU2D.Num == 0 && !window) ffcc_text_rect[0] = ffcc_text_rect[2] = 0;\n        if (GPU2D.Num == 0 && !window) FfccHudMovedCount = 0; // ph patch\n        bool ph_recorded[128] = {};\n        if (GPU2D.Num == 0 && !window) // the HUD is a sprite at least 32 wide at a side edge in the top or bottom band (hearts, Menu button)\n        {\n            bool seen = false;\n            for (int i = 0; i < NumSprites && !seen; i++)\n            {\n                auto& sp = SpriteConfig.uOAM[i];\n                int sx0 = sp.Position[0], sy0 = sp.Position[1] & 0xFF;\n                if (sy0 >= 224) sy0 -= 256;\n                const int sx1 = sx0 + sp.BoundSize[0], sy1 = sy0 + sp.BoundSize[1];\n                if (sp.OBJMode == 2 || sx1 <= 0 || sx0 >= 256 || sy1 <= 0 || sy0 >= 192) continue;\n                if (sp.BoundSize[0] >= 32 && (sx0 <= 4 || sx1 >= 252) && (sy1 <= 56 || sy0 >= 150)) seen = true; // Menu / Items buttons (they slide away while Link walks)\n                if (sx0 < 64 && sy0 >= -4 && sy1 <= 28) seen = true; // the hearts, top left (always up in play; they sit at y -1)\n            }\n            FfccHudSeen = seen ? 0 : std::min(FfccHudSeen + 1, 1000);\n        }\n")
+  "        if (GPU2D.Num == 0 && !window) ffcc_text_rect[0] = ffcc_text_rect[2] = 0;\n        if (GPU2D.Num == 0 && !window) FfccHudMovedCount = 0; // ph patch\n        bool ph_recorded[128] = {};\n        if (GPU2D.Num == 0 && !window) // the HUD is up: a sprite at a side edge in the top or bottom band (Menu, Items, the train timer), or the hearts\n        {\n            bool seen = false;\n            for (int i = 0; i < NumSprites && !seen; i++)\n            {\n                auto& sp = SpriteConfig.uOAM[i];\n                int sx0 = sp.Position[0], sy0 = sp.Position[1] & 0xFF;\n                if (sy0 >= 224) sy0 -= 256;\n                const int sx1 = sx0 + sp.BoundSize[0], sy1 = sy0 + sp.BoundSize[1];\n                if (sp.OBJMode == 2 || sx1 <= 0 || sx0 >= 256 || sy1 <= 0 || sy0 >= 192) continue;\n                if (sp.BoundSize[0] >= 32 && (sx0 <= 4 || sx1 >= 252) && (sy1 <= 56 || sy0 >= 150)) seen = true; // (32 wide: not a dialogue's 16-pixel next arrow; they slide away while Link walks)\n                if ((FfccHudProfile & 4) && sx0 < 64 && sy0 >= -4 && sy1 <= 28) seen = true; // the hearts, top left (always up in play; they sit at y -1)\n            }\n            FfccHudSeen = seen ? 0 : std::min(FfccHudSeen + 1, 1000);\n        }\n")
 ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "                hud[i][3] = scale;\n"
   "                hud[i][3] = scale;\n                if (FfccHudEdges && !window && !ph_recorded[r] && FfccHudMovedCount < 32) // ph patch\n                {\n                    ph_recorded[r] = true;\n                    int* m = FfccHudMoved[FfccHudMovedCount++];\n                    m[0] = cx0[r]; m[1] = cy0[r]; m[2] = cx1[r]; m[3] = cy1[r]; m[4] = (int)hud[i][2];\n                }\n")
 # FfccHudSides: a sprite moved last frame that is still in the same place with the same picture keeps its move, even
@@ -182,6 +199,14 @@ ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "                }\n            }\n    
 # where it was found (nds-recomp-manager tools/phone-survey, 2026-10-29). Other GPUs draw as before.
 ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "    glBindBuffer(GL_ARRAY_BUFFER, Parent.RectVtxBuffer);\n    glBindVertexArray(Parent.RectVtxArray);\n    glDrawArrays(GL_TRIANGLES, 0, 2*3);\n\n    glDisable(GL_SCISSOR_TEST);\n}"
   "    // ph patch: Adreno 5xx drivers crash on this draw unless the queued work is sent first (third_party/CMakeLists.txt)\n    static const bool ph_adreno5 = [] { const char* r = (const char*)glGetString(GL_RENDERER); return r && std::string(r).find(\"Adreno (TM) 5\") != std::string::npos; }();\n    if (ph_adreno5) glFlush();\n    glBindBuffer(GL_ARRAY_BUFFER, Parent.RectVtxBuffer);\n    glBindVertexArray(Parent.RectVtxArray);\n    glDrawArrays(GL_TRIANGLES, 0, 2*3);\n\n    glDisable(GL_SCISSOR_TEST);\n}")
+# Widescreen, the game's letterbox: a cutscene (both games) shows its 3D through window 0, a rectangle almost as wide
+# as the DS's screen (7..249) with bars above and below. Its x range is in DS pixels, so the wide picture's sides fell
+# outside it and stayed black: the scene looked 4:3. A window spanning nearly the whole width now spans the wide picture
+# too (the compositor's x runs from -extra to 256 + extra); narrower windows (a spotlight) keep their place.
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "        if (x0 <= x1)\n        {\n            cfg.WinPos[0] = x0;\n            cfg.WinPos[1] = x1;\n"
+  "        if (x0 <= x1)\n        {\n            cfg.WinPos[0] = x0;\n            cfg.WinPos[1] = x1;\n            if (FfccWideExtra && x0 <= 16 && x1 >= 240) { cfg.WinPos[0] = -FfccWideExtra; cfg.WinPos[1] = 256 + FfccWideExtra; } // ffcc patch: a letterbox spans the wide picture\n")
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "        if (x0 <= x1)\n        {\n            cfg.WinPos[2] = x0;\n            cfg.WinPos[3] = x1;\n"
+  "        if (x0 <= x1)\n        {\n            cfg.WinPos[2] = x0;\n            cfg.WinPos[3] = x1;\n            if (FfccWideExtra && x0 <= 16 && x1 >= 240) { cfg.WinPos[2] = -FfccWideExtra; cfg.WinPos[3] = 256 + FfccWideExtra; } // ffcc patch\n")
 ffcc_write_patched(gpu2d_gl_src ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/GPU2D_OpenGL.cpp)
 
 # NDSCart.cpp: fast cartridge transfers. The game reads the card with the CPU waiting on every word, at the card's
@@ -226,7 +251,7 @@ ffcc_write_patched(gpu3d_compute_sh ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/
 
 # GPU.cpp: the constructor's SetRenderer() syncs VRAM captures for the *old* renderer before any is set, and
 # VRAMCaptureBlockFlags is not cleared until Reset(). Leftover heap bytes in it made that call go through a null Rend:
-# SIGSEGV at start on some launches (LG V30 OpenGL, tombstone 2026-11-03). No renderer = nothing to sync.
+# SIGSEGV at start on some launches (seen in PH on the LG V30, tombstone 2026-11-03). No renderer = nothing to sync.
 file(READ ${MS}/GPU.cpp gpu_src)
 string(REPLACE "\r\n" "\n" gpu_src "${gpu_src}")
 ffcc_patch(gpu_src GPU.cpp "void GPU::SyncAllVRAMCaptures()\n{\n"
@@ -342,20 +367,20 @@ ffcc_patch(shader_3DRenderFS 3DRenderFS.glsl "            tcol = vec4(texture(Cu
 ffcc_write_patched(shader_3DRenderFS ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/OpenGL_shaders/3DRenderFS.glsl)
 # 3DRenderVS: the DS's "depth equal" test (polygon attribute bit 14) passes within a margin (0x200 in Z-buffer mode, 0xFF
 # in W-buffer mode); melonDS's OpenGL renderer uses plain GL_LEQUAL ("TODO: proper 'equal' depth test!" in
-# GPU3D_OpenGL.cpp), so a coplanar piece a hair behind wins and loses from frame to frame: flicker on objects such as
-# PH's cut grass (user report, 2026-11-03). Moving those polygons toward the camera by the margin lets GL_LEQUAL pass
-# where the DS's test passes. OpenGL renderer only (Compute and software emulate the test exactly).
+# GPU3D_OpenGL.cpp), so a coplanar piece a hair behind wins and loses from frame to frame: flicker (PH's cut grass,
+# user report and check, 2026-11-03). Moving those polygons toward the camera by the margin lets GL_LEQUAL pass where
+# the DS's test passes. OpenGL renderer only (Compute and software emulate the test exactly).
 file(READ ${MS}/OpenGL_shaders/3DRenderVS.glsl shader_3DRenderVS)
 string(REPLACE "\r\n" "\n" shader_3DRenderVS "${shader_3DRenderVS}")
 ffcc_patch(shader_3DRenderVS 3DRenderVS.glsl "    fpos.z = (float(vPosition.z << zshift) / 8388608.0) - 1.0;\n#endif\n"
   "    fpos.z = (float(vPosition.z << zshift) / 8388608.0) - 1.0;\n#endif\n    if ((attr & 0x4000) != 0) // ffcc patch: depth-equal margin\n    {\n#ifdef WBuffer\n        fZ -= 255.0 / 16777216.0;\n#else\n        fpos.z -= 1024.0 / 16777216.0;\n#endif\n    }\n")
 ffcc_write_patched(shader_3DRenderVS ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/OpenGL_shaders/3DRenderVS.glsl)
 
-# The phone: OpenGL ES 3.2 copies of all of them (ours where patched above), made by gles_shaders.cmake. PH_GLES_SHADERS
+# The phone: OpenGL ES 3.2 copies of all of them (ours where patched above), made by gles_shaders.cmake. NTR_GLES_SHADERS
 # builds the PC program with them too (the gles-test preset: NVIDIA's and AMD's drivers take ES shaders), to test the
 # phone's renderer on the PC.
-option(PH_GLES_SHADERS "Use the OpenGL ES copies of melonDS's shaders on PC too (testing the phone's renderer)" OFF)
-if(ANDROID OR PH_GLES_SHADERS)
+option(NTR_GLES_SHADERS "Use the OpenGL ES copies of melonDS's shaders on PC too (testing the phone's renderer)" OFF)
+if(ANDROID OR NTR_GLES_SHADERS)
   set(GLES_SRC_DIR ${MS}/OpenGL_shaders)
   set(GLES_PATCHED_DIR ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/OpenGL_shaders)
   set(GLES_OUT_DIR ${CMAKE_CURRENT_BINARY_DIR}/melonds_gles/OpenGL_shaders)
@@ -372,7 +397,7 @@ foreach(sh ${MELONDS_SHADERS})
   if(sh MATCHES "^(2DCompositorVS|2DCompositorFS|2DSpriteVS|FinalPassFS|CaptureFS|3DRenderVS|3DRenderFS)$")
     set(in ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/OpenGL_shaders/${sh}.glsl)
   endif()
-  if(ANDROID OR PH_GLES_SHADERS)
+  if(ANDROID OR NTR_GLES_SHADERS)
     set(in ${GLES_OUT_DIR}/${sh}.glsl)
   endif()
   add_custom_command(OUTPUT ${out}
@@ -430,7 +455,7 @@ if(FFCC_BUILD_GAME)
   set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
   FetchContent_Declare(SDL3
     GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
-    GIT_TAG release-3.4.18
+    GIT_TAG "${NTR_SDL_VERSION}"
     GIT_SHALLOW TRUE
     EXCLUDE_FROM_ALL)
   FetchContent_MakeAvailable(SDL3)

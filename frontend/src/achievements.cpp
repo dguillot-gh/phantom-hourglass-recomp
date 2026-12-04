@@ -1020,7 +1020,7 @@ AchievementsSnapshot Achievements::snapshot() const {
         v.title = cat[i].title;
         v.description = cat[i].description;
         v.points = cat[i].points;
-        v.category = cat[i].category;
+        v.category = category_name(cat[i].category);
         v.unlocked = unlocked_[i];
         v.unlocked_at = unlocked_at_[i];
         v.progress_cur = unlocked_[i] && cat[i].progress_max > 0 ? cat[i].progress_max : progress_cur_[i];
@@ -1109,4 +1109,21 @@ void Achievements::draw_toast(GlPresenter& gl, int win_w, int win_h, float ui, u
     (void)win_h;
 }
 
+std::atomic<Achievements*> live_achievements{nullptr};
+
 }  // namespace ph
+
+// Phantom Hourglass's achievements for the engine (game.hpp).
+namespace ntr::game {
+
+bool achievements(AchievementsSnapshot& out) {
+    ph::Achievements* a = ph::live_achievements.load();
+    if (a) out = a->snapshot();
+    return a != nullptr;
+}
+
+void reset_achievements() {
+    if (ph::Achievements* a = ph::live_achievements.load()) a->reset_all();
+}
+
+}  // namespace ntr::game

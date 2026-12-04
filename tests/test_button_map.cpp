@@ -13,7 +13,7 @@ static int failures = 0;
         }                                                                                 \
     } while (0)
 
-using namespace ph;
+using namespace ntr;
 
 static void test_defaults() {
     // The default is the Xbox layout (by label: the bottom face button is the DS's A).

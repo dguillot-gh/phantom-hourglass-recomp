@@ -15,10 +15,10 @@
 
 namespace fs = std::filesystem;
 
-extern "C" const unsigned char ph_clang_pack[];  // clang_pack.S
-extern "C" const unsigned char ph_clang_pack_end[];
+extern "C" const unsigned char ntr_clang_pack[];  // clang_pack.S
+extern "C" const unsigned char ntr_clang_pack_end[];
 
-namespace ph {
+namespace ntr {
 
 bool pc_opt_available() { return kClangPackCount > 0; }
 fs::path pc_opt_dir(const fs::path& data_dir) { return data_dir / "opt"; }
@@ -73,7 +73,7 @@ std::string pc_clang_build(const fs::path& data_dir, const fs::path& out_module,
     for (int i = 0; i < kClangPackCount; i++) {
         const ClangPackEntry& e = kClangPack[i];
         std::ofstream f(tools / e.name, std::ios::binary);
-        f.write(reinterpret_cast<const char*>(ph_clang_pack + e.offset), std::streamsize(e.size));
+        f.write(reinterpret_cast<const char*>(ntr_clang_pack + e.offset), std::streamsize(e.size));
         if (!f) return "cannot unpack " + std::string(e.name) + " to " + tools.string();
     }
 
@@ -164,4 +164,4 @@ std::string pc_clang_build(const fs::path& data_dir, const fs::path& out_module,
     return error;
 }
 
-}  // namespace ph
+}  // namespace ntr

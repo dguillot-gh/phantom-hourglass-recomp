@@ -1,6 +1,6 @@
 # Phantom Hourglass Recomp
 
-[![Build](https://github.com/dguillot-gh/phantom-hourglass-recomp/actions/workflows/windows-exe.yml/badge.svg?branch=main)](https://github.com/dguillot-gh/phantom-hourglass-recomp/actions/workflows/windows-exe.yml)
+[![Build](https://github.com/dguillot-gh/phantom-hourglass-recomp/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/dguillot-gh/phantom-hourglass-recomp/actions/workflows/build.yml)
 [![Latest release](https://img.shields.io/github/v/release/dguillot-gh/phantom-hourglass-recomp?include_prereleases&label=release)](https://github.com/dguillot-gh/phantom-hourglass-recomp/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/dguillot-gh/phantom-hourglass-recomp/total)](https://github.com/dguillot-gh/phantom-hourglass-recomp/releases)
 [![Open issues](https://img.shields.io/github/issues/dguillot-gh/phantom-hourglass-recomp)](https://github.com/dguillot-gh/phantom-hourglass-recomp/issues)
@@ -125,85 +125,23 @@ Save states and the in-game save: a save state holds the game's save as it was w
 - Windows 10/11 64-bit or Linux, about 10 GB of disk, and an OpenGL 3.3 GPU for the GPU renderer.
 - For Android: an Android 8+ arm64 phone (OpenGL ES 3.2 for the GPU renderer) and a USB cable.
 
-## Quick start (new to this?)
+## Building from source
 
-You build the game on a Windows PC from your own copy of the game. It takes about an hour the first time, mostly
-waiting. Step by step:
+Use **Python 3.12+**, **CMake 3.28+**, Ninja, Git and your platform's C/C++ toolchain.
+Clone with `--recurse-submodules` (GitHub ZIP downloads omit melonDS).
+The same commands work on Windows, Linux and macOS; on Windows use `py -3.12` instead of `python3` if needed.
 
-1. **Install Git** (to download this project): open the Start menu, type `PowerShell`, open it, and paste this line
-   (right-click pastes), then press Enter:
-   ```powershell
-   winget install --id Git.Git -e
-   ```
-   Close PowerShell and open it again afterwards.
-2. **Make a folder for everything**, for example `C:\Games\ph-workspace`, and inside it a folder named `roms`. Put
-   your Phantom Hourglass dump in `roms` (any file name).
-3. **Download the project** into that folder. In PowerShell, paste these two lines (change the path if you used another
-   folder):
-   ```powershell
-   cd C:\Games\ph-workspace
-   git clone --recurse-submodules https://github.com/dguillot-gh/phantom-hourglass-recomp.git ph-recomp
-   ```
-   Don't use GitHub's green "Download ZIP" button: the ZIP leaves out melonDS, and the build then fails.
-   The folder should now look like this:
-   ```
-   C:\Games\ph-workspace\
-     ph-recomp\           (the project)
-     roms\your-dump.nds   (your game)
-   ```
-4. **Build it** (installs the build tools the first time; Windows asks for admin once):
-   ```powershell
-   powershell -NoProfile -ExecutionPolicy Bypass -File ph-recomp\scripts\RUN-ALL.ps1
-   ```
-   When it says it's done, open `C:\Games\ph-workspace\games\PhantomHourglass\` and double-click
-   `PhantomHourglass.exe` (`PLAY.cmd` does the same). That folder is the whole game: move it anywhere you like.
-5. **For an Android phone:**
-   - Turn on USB debugging once: Settings → About phone → tap **Build number** seven times; then Settings → System →
-     Developer options → **USB debugging** on.
-   - Plug the phone into the PC with a USB cable and tap **Allow** on the phone when it asks.
-   - In the same PowerShell window:
-     ```powershell
-     powershell -NoProfile -ExecutionPolicy Bypass -File ph-recomp\scripts\RUN-ANDROID.ps1
-     ```
-     It builds the app, installs it and copies your game in. Without a cable, add `-NoPhone`: it only makes the app (in
-     `apks\`); copy that file to the phone, tap it to install, and pick your ROM on the app's start screen.
-
-**If something goes wrong:** the script stops with a `FAIL` line that says what's missing. Every step's full output is
-in the `logs\` folder; attach the newest log when you [open an issue](../../issues). Don't attach your ROM.
-
-## Building
-
-The short version, for people who already use Git and PowerShell.
-
-
-Put the repository and your ROM side by side:
-
-```
-workspace/
-  ph-recomp/          (this repository)
-  roms/your-dump.nds  (any name)
+```text
+python3 scripts/build.py doctor
+python3 scripts/build.py build --rom "/path/to/your dump.nds" --tests --game-dir ../games/PhantomHourglass
+python3 scripts/build.py play
 ```
 
-**Windows**
-
-```powershell
-git clone --recurse-submodules <this repository> ph-recomp
-powershell -NoProfile -ExecutionPolicy Bypass -File ph-recomp\scripts\RUN-ALL.ps1
-```
-
-This installs the build tools, builds the game and makes a `PhantomHourglass\` folder; run its `PLAY.cmd`. For the phone,
-run `scripts\RUN-ANDROID.ps1` next. Every script takes `-DryRun`. Details and what each script changes on your PC:
-[scripts/README.md](scripts/README.md).
-
-**Linux**
-
-```sh
-nix develop --command ./scripts/build-linux.sh
-nix develop --command games/PhantomHourglass/play.sh
-```
-
-Without Nix, install CMake 3.28+, Ninja, GCC and SDL3's build dependencies, then run `./scripts/build-linux.sh --rom
-<path>`. Details: [scripts/README-LINUX.md](scripts/README-LINUX.md).
+`setup --install --yes` explicitly installs desktop tools on supported hosts; Linux can use `nix develop`.
+For Android use `python3 scripts/build.py android build --shell` for the public, ROM-free app, or generate C first
+with `build --rom PATH --generate-only` for a private game APK. `android install --serial DEVICE_ID` installs it.
+All commands accept `--dry-run`. Saves are preserved; local packages containing game data must not be redistributed.
+See [the complete build guide](scripts/README.md) for setup, packaging, ROM selection, Android and tests.
 
 ## Controls
 
@@ -257,9 +195,8 @@ Or [open an issue](../../issues) yourself and include:
 
 Please don't attach your ROM or any game files.
 
-**For contributors:** the unit tests need no ROM. After building, run `ctest --preset release` (Windows) or
-`ctest --preset linux-release` (Linux). On Windows, `scripts\4-TEST.ps1` also plays the game for a minute as a smoke
-test. Before a PR that touches settings or menus, check both the PC menu and the Android menu and settings.
+**For contributors:** run `python3 -m unittest discover -s scripts/tests -v` or build with `--tests`.
+`python3 scripts/build.py smoke-test` checks a local game package using scratch data and copied saves. Before a PR that touches settings or menus, check both the PC menu and the Android menu and settings.
 
 ## How it works
 

@@ -5,10 +5,10 @@
 #include <atomic>
 #include <string>
 
-namespace ph {
+namespace ntr {
 
 // `assets`: tcc/include (TinyCC's headers + stdint.h/string.h), tcc/lib (Windows: msvcrt.def, chkstk.S, dllstart.c),
-// rt (runtime/include), config/<azee|azep> (the recompiler config per release). `work` is scratch (~200 MB, removed after).
+// rt (runtime/include), config/<release> (the recompiler config per release: ntr::game::recompiler_config). `work` is scratch (~200 MB, removed after).
 // Returns "" on success, else a message for the player. `progress` goes 0-100.
 // `keep_c` (optional): where the generated C goes after the build instead of being deleted, for the optimised
 // build with clang (Android: GameOptimizer.java, PC: pc_optimizer.cpp). `compile` false: only recompile to C and
@@ -16,4 +16,4 @@ namespace ph {
 std::string build_game(const std::string& rom_path, const std::string& assets, const std::string& out_module,
                        const std::string& work, std::atomic<int>& progress, const std::string& keep_c = "", bool compile = true);
 
-}  // namespace ph
+}  // namespace ntr
