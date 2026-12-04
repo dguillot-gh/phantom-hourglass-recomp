@@ -6,7 +6,7 @@
 #include <mutex>
 #include <string>
 
-namespace st::pad {
+namespace ntr::pad {
 
 extern std::atomic<uint32_t> held;  // DS buttons held on the pad (ntr::Key bits)
 extern std::atomic<uint32_t> pressed;  // DS buttons pressed on the pad since the frontend last took them
@@ -48,4 +48,4 @@ extern std::atomic<int> map_x, map_y, map_w, map_h;
 extern std::atomic<int> map_dy;      // the minimap is drawn this far up from its place (pixels): a text box is under it
 extern std::atomic<bool> map_hidden;  // the game shows no HUD now (a cutscene): the minimap is not drawn
 
-}  // namespace st::pad
+}  // namespace ntr::pad
