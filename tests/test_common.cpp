@@ -2,6 +2,7 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <vector>
 
 #include "ntr/rom.hpp"
 
@@ -77,6 +78,10 @@ static void test_known_roms() {
         CHECK(std::string(eur_dpad->crc32_hex) == "fbb3c296");
     }
     CHECK(!ntr::find_known_rom(digest_of("0000000000000000000000000000000000000000")));
+    // Every PH dump is listed by SHA-1 (none by CRC-32 and size alone), all revision 0.
+    for (const ntr::KnownRom& r : ntr::known_roms()) CHECK(*r.sha1_hex && r.revision == 0);
+    const std::vector<uint8_t> junk(64, 0);
+    CHECK(!ntr::find_known_rom(std::span<const uint8_t>(junk)));
     // No dump is listed twice.
     for (const ntr::KnownRom& a : ntr::known_roms())
         for (const ntr::KnownRom& b : ntr::known_roms())

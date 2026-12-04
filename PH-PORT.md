@@ -17,7 +17,7 @@ Build from the repository root with `python3 scripts/build.py build --rom PATH -
 | `frontend/config/azee/` | functions.txt (24,608 functions from the zeldaret/ph decomp, `tools/import_dsd.py`), hooks.txt, regions.txt |
 | `frontend/res/app.ico` | our icon (`tools/gen_icon.py`, drawn from shapes) |
 | `runtime/src/melon_platform.cpp` | engine change: `ntr::set_mic_blow` feeds the mic loud noise while held |
-| `common/src/known_roms.cpp` | engine change: the two supported Phantom Hourglass dumps |
+| `game/known_roms.cpp` | game data: the Phantom Hourglass dumps the engine knows (USA and Europe, clean and patched) |
 
 ## Addresses (AZEE), found by instructions; the decomp leaves them unnamed
 
