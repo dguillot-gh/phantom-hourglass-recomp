@@ -15,7 +15,7 @@
 #include <cstdio>
 #include <mutex>
 
-namespace st::second {
+namespace ntr::second {
 namespace {
 
 std::mutex mutex;
@@ -173,27 +173,28 @@ void release() {
     changed.notify_all();
 }
 
-}  // namespace st::second
+}  // namespace ntr::second
 
-// ---- com.strecomp.st.StInput (DualDisplay.java) ----
-extern "C" JNIEXPORT void JNICALL Java_com_strecomp_st_StInput_nativeSetSecondWindow(JNIEnv* env, jclass, jobject surface,
+// ---- the game's input class (NTR_INPUT_CLASS: PhInput, StInput; DualDisplay.java) ----
+#include "game_info.hpp"
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetSecondWindow)(JNIEnv* env, jclass, jobject surface,
                                                                                     jint w, jint h) {
-    st::second::set_window(surface ? ANativeWindow_fromSurface(env, surface) : nullptr, int(w), int(h));
+    ntr::second::set_window(surface ? ANativeWindow_fromSurface(env, surface) : nullptr, int(w), int(h));
 }
 
-extern "C" JNIEXPORT void JNICALL Java_com_strecomp_st_StInput_nativeSetSecondShows(JNIEnv*, jclass, jint screen) {
-    st::second::set_shows(int(screen));
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetSecondShows)(JNIEnv*, jclass, jint screen) {
+    ntr::second::set_shows(int(screen));
 }
 
-extern "C" JNIEXPORT void JNICALL Java_com_strecomp_st_StInput_nativeSecondLog(JNIEnv* env, jclass, jstring line) {
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSecondLog)(JNIEnv* env, jclass, jstring line) {
     if (!line) return;
     const char* text = env->GetStringUTFChars(line, nullptr);
     if (text) std::fprintf(stderr, "android: %s\n", text);  // (log.txt, for the bug report)
     if (text) env->ReleaseStringUTFChars(line, text);
 }
 
-extern "C" JNIEXPORT void JNICALL Java_com_strecomp_st_StInput_nativeSecondTouch(JNIEnv*, jclass, jfloat x, jfloat y,
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSecondTouch)(JNIEnv*, jclass, jfloat x, jfloat y,
                                                                                 jboolean down) {
-    st::second::touch(float(x), float(y), down != JNI_FALSE);
+    ntr::second::touch(float(x), float(y), down != JNI_FALSE);
 }
 #endif

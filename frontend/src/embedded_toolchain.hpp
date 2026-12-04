@@ -4,7 +4,7 @@
 #include <cstddef>
 #include <string>
 
-namespace st {
+namespace ntr {
 
 struct EmbeddedFile {
     const char* path;
@@ -17,4 +17,4 @@ extern const int kToolchainFileCount;
 // Writes every embedded file under dir (which is emptied first). Returns "" or an error message.
 std::string unpack_toolchain(const std::string& dir);
 
-}  // namespace st
+}  // namespace ntr

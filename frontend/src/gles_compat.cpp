@@ -8,7 +8,7 @@
 
 #include "frontend/glad/glad.h"
 
-namespace st {
+namespace ntr {
 namespace {
 
 // The ES functions the shims call, and the originals they wrap.
@@ -142,4 +142,4 @@ bool install_gles_compat() {
     return true;
 }
 
-}  // namespace st
+}  // namespace ntr

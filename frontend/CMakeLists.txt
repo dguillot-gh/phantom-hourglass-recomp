@@ -19,6 +19,22 @@ endif()
 # show the project's version.
 set(ST_VERSION "${PROJECT_VERSION}" CACHE STRING "Version the program shows (CI: the release tag)")
 set(ST_BUILD_LABEL "v${ST_VERSION} (${ST_GIT_COMMIT})")
+
+# The game's identity for the engine's frontend files (src/game_info.hpp.in -> generated/game_info.hpp), from
+# scripts/game.json: title, log tag, repository, and the app package (JNI names, module file names).
+string(JSON NTR_GAME_TITLE GET "${ST_GAME_METADATA}" name)
+string(JSON NTR_LOG_TAG GET "${ST_GAME_METADATA}" logTag)
+string(JSON NTR_REPORT_REPO GET "${ST_GAME_METADATA}" github)
+string(JSON ntr_package GET "${ST_GAME_METADATA}" package)
+string(REGEX REPLACE "^.*[.]" "" NTR_GAME_SHORT "${ntr_package}")      # com.phrecomp.ph -> ph
+string(REPLACE "." "_" ntr_jni "${ntr_package}")
+set(NTR_JNI_PREFIX "Java_${ntr_jni}_")
+string(SUBSTRING "${NTR_GAME_SHORT}" 0 1 ntr_first)
+string(SUBSTRING "${NTR_GAME_SHORT}" 1 -1 ntr_rest)
+string(TOUPPER "${ntr_first}" ntr_first)
+set(NTR_INPUT_CLASS "${ntr_first}${ntr_rest}Input")                      # PhInput (DualDisplay.java, the bridge)
+configure_file(src/game_info.hpp.in ${CMAKE_CURRENT_BINARY_DIR}/generated/game_info.hpp @ONLY)
+include_directories(${CMAKE_CURRENT_BINARY_DIR}/generated)
 if(EXISTS ${CMAKE_SOURCE_DIR}/.git)
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/.git)
 endif()
@@ -42,7 +58,7 @@ if(ANDROID)
     # The shell APK: no game inside. libstbuild = the recompiler + TinyCC (LGPL, kept in its own library), which build
     # files/game/libst_game.so on the phone from the player's ROM (android_build.cpp).
     set(TCC_DIR ${CMAKE_SOURCE_DIR}/third_party/tinycc)
-    add_library(stbuild SHARED src/android_build.cpp src/game_builder.cpp ${TCC_DIR}/libtcc.c)
+    add_library(stbuild SHARED src/android_build.cpp src/game_builder.cpp src/st_game.cpp ${TCC_DIR}/libtcc.c)
     set_source_files_properties(${TCC_DIR}/libtcc.c PROPERTIES COMPILE_OPTIONS "-w" COMPILE_DEFINITIONS "ONE_SOURCE=1")
     target_include_directories(stbuild PRIVATE ${TCC_DIR}/config/android ${TCC_DIR})
     target_compile_options(stbuild PRIVATE -O2)
@@ -61,8 +77,8 @@ if(ANDROID)
   endif()
 
   # SDL's Android activity loads the program as libmain.so and calls its SDL_main.
-  add_library(main SHARED src/main.cpp src/game_module.cpp src/st_hooks.cpp src/st_stick.cpp src/st_pad.cpp src/st_text.cpp
-              ${ST_HD_FONT_SRC} src/png.cpp src/android_bridge.cpp src/second_display.cpp src/gl_present.cpp src/gles_compat.cpp src/log_file.cpp src/perf_log.cpp src/cpu_info.cpp src/button_map.cpp src/st_actions.cpp)
+  add_library(main SHARED src/main.cpp src/game_module.cpp src/st_game.cpp src/st_hooks.cpp src/st_stick.cpp src/st_pad.cpp src/st_text.cpp
+              ${ST_HD_FONT_SRC} src/png.cpp src/android_bridge.cpp src/pad_input.cpp src/second_display.cpp src/gl_present.cpp src/gles_compat.cpp src/log_file.cpp src/perf_log.cpp src/cpu_info.cpp src/button_map.cpp src/st_actions.cpp)
   target_include_directories(main PRIVATE src ${CMAKE_SOURCE_DIR}/third_party/stb)
   target_compile_options(main PRIVATE -O2)
   target_link_libraries(main PRIVATE ntr_runtime ntr_common SDL3::SDL3-static android log EGL
@@ -127,9 +143,9 @@ else()
 endif()
 
 # ---- the program ----
-add_executable(SpiritTracks src/main.cpp src/game_module.cpp src/st_hooks.cpp src/st_stick.cpp src/st_pad.cpp src/st_text.cpp
+add_executable(SpiritTracks src/main.cpp src/pad_input.cpp src/game_module.cpp src/st_game.cpp src/st_hooks.cpp src/st_stick.cpp src/st_pad.cpp src/st_text.cpp
                ${ST_HD_FONT_SRC} src/png.cpp src/gl_present.cpp src/menu.cpp src/log_file.cpp src/perf_log.cpp src/button_map.cpp src/st_actions.cpp src/bug_report.cpp src/cpu_info.cpp)
-target_compile_definitions(SpiritTracks PRIVATE "ST_BUILD_LABEL=\"${ST_BUILD_LABEL}\"")
+target_compile_definitions(SpiritTracks PRIVATE "ST_BUILD_LABEL=\"${ST_BUILD_LABEL}\"" "NTR_BUILD_LABEL=\"${ST_BUILD_LABEL}\"")
 target_include_directories(SpiritTracks PRIVATE src ${CMAKE_SOURCE_DIR}/third_party/stb)
 set_target_properties(SpiritTracks PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 if(ST_ROM)
@@ -156,10 +172,10 @@ if(WIN32 OR (UNIX AND NOT APPLE))  # (Windows and desktop Linux; Android returne
   # The compiler's support files are packed into the exe (unpacked to the data folder only while building).
   set(ST_TOOLCHAIN_CPP ${CMAKE_CURRENT_BINARY_DIR}/embedded_toolchain_data.cpp)
   file(GLOB_RECURSE ST_TOOLCHAIN_INPUTS CONFIGURE_DEPENDS ${TCC_DIR}/include/* ${TCC_DIR}/win32/lib/*
-       ${CMAKE_SOURCE_DIR}/runtime/include/* ${ST_CONFIG}/*)
+       ${CMAKE_SOURCE_DIR}/runtime/include/* ${CMAKE_CURRENT_SOURCE_DIR}/config/*)
   add_custom_command(OUTPUT ${ST_TOOLCHAIN_CPP}
     COMMAND ${CMAKE_COMMAND} -DOUT=${ST_TOOLCHAIN_CPP} -DTCC=${TCC_DIR} -DONDEVICE=${CMAKE_SOURCE_DIR}/tools/ondevice
-            -DRT=${CMAKE_SOURCE_DIR}/runtime/include -DCFG=${ST_CONFIG} -P ${CMAKE_SOURCE_DIR}/tools/embed_toolchain.cmake
+            -DRT=${CMAKE_SOURCE_DIR}/runtime/include -DCFG=${CMAKE_CURRENT_SOURCE_DIR}/config -P ${CMAKE_SOURCE_DIR}/tools/embed_toolchain.cmake
     DEPENDS ${CMAKE_SOURCE_DIR}/tools/embed_toolchain.cmake ${ST_TOOLCHAIN_INPUTS}
             ${CMAKE_SOURCE_DIR}/tools/ondevice/stdint.h ${CMAKE_SOURCE_DIR}/tools/ondevice/string.h
             ${CMAKE_SOURCE_DIR}/tools/ondevice/dllstart.c

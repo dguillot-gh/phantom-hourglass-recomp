@@ -7,7 +7,7 @@
 #include <filesystem>
 #include <string>
 
-namespace st {
+namespace ntr {
 
 struct BugReportInfo {
     std::filesystem::path data_dir;
@@ -23,4 +23,4 @@ std::filesystem::path write_bug_report(const BugReportInfo& info, std::string& e
 // Opens the data folder and GitHub's new-issue page; false with `error` when it cannot.
 bool open_bug_report(const std::filesystem::path& report, const BugReportInfo& info, std::string& error);
 
-}  // namespace st
+}  // namespace ntr
