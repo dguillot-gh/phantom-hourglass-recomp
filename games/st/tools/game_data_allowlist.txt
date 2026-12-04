@@ -1,1 +1,0 @@
-# Our own or freely licensed assets larger than the guard's size limit (never game data).
