@@ -6,7 +6,7 @@
 #include <cstring>
 #include <vector>
 
-namespace st {
+namespace ntr {
 namespace {
 
 uint32_t crc32(const uint8_t* p, size_t n, uint32_t c = 0) {
@@ -143,4 +143,4 @@ bool read_png(const std::string& path, std::vector<uint32_t>& pixels, int& width
     return true;
 }
 
-}  // namespace st
+}  // namespace ntr

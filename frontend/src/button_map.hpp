@@ -8,7 +8,7 @@
 #include <cstdint>
 #include <string>
 
-namespace st {
+namespace ntr {
 
 constexpr int kDsButtons = 12;
 // The DS's buttons in the map's order, their names and their bits (ntr::Key).
@@ -66,4 +66,4 @@ std::string key_map_string(const ButtonMap& m);
 void parse_pad_map(const std::string& s, ButtonMap& m);
 void parse_key_map(const std::string& s, ButtonMap& m);
 
-}  // namespace st
+}  // namespace ntr

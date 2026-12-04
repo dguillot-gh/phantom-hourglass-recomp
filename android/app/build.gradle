@@ -125,6 +125,6 @@ tasks.register('stBuildAssets', Copy) {
     from(new File(repo, 'third_party/tinycc/include')) { into 'tcc/include' }
     from(new File(repo, 'tools/ondevice')) { include '*.h'; into 'tcc/include' }
     from(new File(repo, 'runtime/include')) { into 'rt' }
-    from(new File(repo, 'frontend/config/bkie')) { into 'config' }
+    from(new File(repo, 'frontend/config')) { into 'config' }
 }
 if (project.hasProperty('stShell')) preBuild.dependsOn 'stBuildAssets'

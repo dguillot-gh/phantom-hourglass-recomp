@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-namespace st {
+namespace ntr {
 
 // Writes `pixels` (0xAARRGGBB, `width` x `height`, rows top to bottom) as an RGB PNG. False if the file cannot be written.
 bool write_png(const std::string& path, const uint32_t* pixels, int width, int height);
@@ -14,4 +14,4 @@ bool write_png(const std::string& path, const uint32_t* pixels, int width, int h
 // PNG, or no file.
 bool read_png(const std::string& path, std::vector<uint32_t>& pixels, int& width, int& height);
 
-}  // namespace st
+}  // namespace ntr

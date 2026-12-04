@@ -3,21 +3,22 @@
 #include <SDL3/SDL.h>
 
 #include "ntr/recomp.h"
-#include "st_hooks.hpp"
+#include "game.hpp"
+#include "game_info.hpp"
 
-namespace st {
+namespace ntr {
 
 std::filesystem::path default_module_path() {
 #ifdef __ANDROID__
-    return "libst_game.so";  // (packaged in the APK: the dynamic linker finds it by name in the app's library folder)
+    return "lib" NTR_GAME_SHORT "_game.so";  // (packaged in the APK: the dynamic linker finds it by name in the app's library folder)
 #endif
     std::filesystem::path dir = SDL_GetBasePath() ? std::filesystem::path(SDL_GetBasePath()) : std::filesystem::path(".");
 #if defined(_WIN32)
-    return dir / "st_game.dll";
+    return dir / (NTR_GAME_SHORT "_game.dll");
 #elif defined(__APPLE__)
-    return dir / "libst_game.dylib";
+    return dir / ("lib" NTR_GAME_SHORT "_game.dylib");
 #else
-    return dir / "libst_game.so";
+    return dir / ("lib" NTR_GAME_SHORT "_game.so");
 #endif
 }
 
@@ -36,7 +37,7 @@ bool load_game_module(const std::filesystem::path& path, ntr::GameCode& code, st
     // The API table must outlive the module's use of it: the module keeps a copy, but keep ours for its life too.
     static NtrHostApi api;
     ntr_fill_host_api(&api);
-    api.find_hook = &st::find_hook;
+    api.find_hook = &ntr::game::find_hook;
     const NtrGameInfo* info = load(&api);
     if (!info || info->abi != NTR_ABI_VERSION) {
         error = path.string() + " was built for another version of this program: rebuild it (python scripts/build.py build)";
@@ -52,4 +53,4 @@ bool load_game_module(const std::filesystem::path& path, ntr::GameCode& code, st
     return true;  // (never unloaded: the game's code runs until exit)
 }
 
-}  // namespace st
+}  // namespace ntr

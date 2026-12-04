@@ -12,7 +12,7 @@
 
 namespace fs = std::filesystem;
 
-namespace st::perf {
+namespace ntr::perf {
 namespace {
 
 constexpr int kFramesPerLine = 60;      // one summary a second (the DS's 59.83 frames)
@@ -182,4 +182,4 @@ void flush() {
     if (!s.lines.empty()) write_locked(s);
 }
 
-}  // namespace st::perf
+}  // namespace ntr::perf

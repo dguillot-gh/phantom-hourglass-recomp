@@ -25,14 +25,12 @@
 #endif
 #ifdef __ANDROID__
 #include <android/log.h>
-#ifndef ST_LOG_TAG
-#define ST_LOG_TAG "strecomp"
-#endif
+#include "game_info.hpp"  // (NTR_LOG_TAG)
 #endif
 
 namespace fs = std::filesystem;
 
-namespace st::log {
+namespace ntr::log {
 namespace {
 
 constexpr uintmax_t kMaxBytes = 1 << 20;  // log.txt over this becomes log.old.txt
@@ -81,7 +79,7 @@ void write_gpu() {  // (under the mutex)
 void write_line(const char* s, size_t n) {
 #ifdef __ANDROID__
     const std::string text(s, n && s[n - 1] == '\n' ? n - 1 : n);
-    __android_log_write(ANDROID_LOG_INFO, ST_LOG_TAG, text.c_str());
+    __android_log_write(ANDROID_LOG_INFO, NTR_LOG_TAG, text.c_str());
 #endif
     if (console >= 0) {
 #ifdef _WIN32
@@ -260,4 +258,4 @@ void set_gpu(const std::string& text) {
     write_gpu();
 }
 
-}  // namespace st::log
+}  // namespace ntr::log

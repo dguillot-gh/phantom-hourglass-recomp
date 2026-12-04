@@ -1,6 +1,6 @@
 # Packs the files the first-run game build needs (TinyCC headers + libs, runtime headers, game config) into a C++
 # source, so SpiritTracks.exe carries them and nothing has to sit beside it. Run with cmake -P:
-#   -DOUT=<file.cpp> -DTCC=<tinycc dir> -DONDEVICE=<tools/ondevice> -DRT=<runtime/include> -DCFG=<config dir>
+#   -DOUT=<file.cpp> -DTCC=<tinycc dir> -DONDEVICE=<tools/ondevice> -DRT=<runtime/include> -DCFG=<frontend/config: one folder per release>
 set(entries "")
 set(count 0)
 function(add_file src dst)
@@ -31,6 +31,6 @@ add_dir("${TCC}/win32/lib" "tcc/lib")
 add_file("${ONDEVICE}/dllstart.c" "tcc/lib/dllstart.c")
 add_dir("${RT}" "rt")
 add_dir("${CFG}" "config")
-file(APPEND "${OUT}.tmp" "}  // namespace\nnamespace st {\nconst EmbeddedFile kToolchainFiles[] = {\n${entries}};\nconst int kToolchainFileCount = ${count};\n}  // namespace st\n")
+file(APPEND "${OUT}.tmp" "}  // namespace\nnamespace ntr {\nconst EmbeddedFile kToolchainFiles[] = {\n${entries}};\nconst int kToolchainFileCount = ${count};\n}  // namespace ntr\n")
 file(COPY_FILE "${OUT}.tmp" "${OUT}" ONLY_IF_DIFFERENT)
 file(REMOVE "${OUT}.tmp")

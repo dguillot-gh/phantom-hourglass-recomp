@@ -1,6 +1,6 @@
 // The game build with clang on Windows (first-run setup, main.cpp): the recompiler's C (game_builder.cpp without
-// TinyCC) is compiled with clang -O2, several files at a time, and linked with lld into game/st_game.dll. clang, lld
-// and their DLLs travel inside the exe (tools/embed_clang.cmake, -DST_PC_CLANG_DIR) and are unpacked only while
+// TinyCC) is compiled with clang -O2, several files at a time, and linked with lld into game/<game>_game.dll. clang, lld
+// and their DLLs travel inside the exe (tools/embed_clang.cmake, -D<GAME>_PC_CLANG_DIR) and are unpacked only while
 // building. When this fails, the setup builds the game with TinyCC instead.
 #pragma once
 
@@ -8,7 +8,7 @@
 #include <filesystem>
 #include <string>
 
-namespace st {
+namespace ntr {
 
 struct ClangPackEntry {
     const char* name;
@@ -28,4 +28,4 @@ std::filesystem::path pc_opt_dir(const std::filesystem::path& data_dir);
 std::string pc_clang_build(const std::filesystem::path& data_dir, const std::filesystem::path& out_module,
                            std::atomic<int>& progress);
 
-}  // namespace st
+}  // namespace ntr

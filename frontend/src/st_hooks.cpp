@@ -1,5 +1,6 @@
 // Spirit Tracks's hooks (frontend/config/<code>/hooks.txt): the NitroSDK routines the runtime replaces, and DS Protect.
 #include "st_hooks.hpp"
+#include "game.hpp"
 #include "st_text.hpp"
 
 #include <atomic>
@@ -165,3 +166,6 @@ void set_wide_extra(int extra) {
 }
 
 }  // namespace st
+
+// ntr::game (game.hpp): the hooks, by name.
+void* ntr::game::find_hook(const char* name) { return st::find_hook(name); }

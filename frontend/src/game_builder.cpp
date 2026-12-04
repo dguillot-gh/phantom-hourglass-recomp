@@ -1,4 +1,6 @@
 #include "game_builder.hpp"
+#include "game.hpp"
+#include "game_info.hpp"
 
 #include <filesystem>
 #include <fstream>
@@ -10,7 +12,7 @@
 
 namespace fs = std::filesystem;
 
-namespace st {
+namespace ntr {
 namespace {
 
 std::string g_tcc_error;
@@ -48,11 +50,13 @@ std::string build_game(const std::string& rom_path, const std::string& assets, c
     // ---- 1. recompile (ntr-recomp's steps) ----
     try {
         ntr::Rom rom = ntr::Rom::open(rom_path);
-        const ntr::KnownRom* known = ntr::find_known_rom(rom.bytes());
-        if (!known || !known->supported) return "This ROM is not a supported Spirit Tracks dump.";
+        const ntr::KnownRom* known = ntr::find_known_rom(rom.bytes());  // (a patched dump without its SHA-1 listed: by CRC-32 and size)
+        if (!known || !known->supported) return "This ROM is not a supported " NTR_GAME_TITLE " dump.";
         recomp::Program program = recomp::load_program(rom);
         program.rom_sha1 = ntr::to_hex(rom.sha1());
-        const std::string config = assets + "/config";
+        // One recompiler config per release (config/<azee|azep>, config/<bkie|bkip|bkip1>): the game picks it.
+        const std::string config = assets + "/config/" + ntr::game::recompiler_config(*known);
+        if (!fs::is_directory(fs::u8path(config), ec)) return "No recompiler config for " + std::string(known->game_code) + ".";
         recomp::load_regions(program, config);
         program.config = recomp::load_config(program, config);
         recomp::Analysis analysis = recomp::analyze(program);
@@ -148,4 +152,4 @@ std::string build_game(const std::string& rom_path, const std::string& assets, c
     return "";
 }
 
-}  // namespace st
+}  // namespace ntr
