@@ -983,6 +983,19 @@ The 1.0.0 release PR (asked first, like every release):
 
 ---
 
+### Follow-ups after the unified merge (2026-12-04)
+
+Queued once PR #59 (the unified repository) is merged. Each on its own branch and PR, through CI.
+
+| # | Item | Branch | Size | Test |
+|---|---|---|---|---|
+| F1 | **PH title flicker (two-screen 3D in widescreen).** Widescreen with the OpenGL or Compute renderer: PH's title (the seagulls) drew its 3D on both screens on alternate frames and the wide picture changed framing every frame (PC and Moto G; on v0.4.7, 2.2, `main` and the unified build; ST does not). Port of ST's two-screen 3D hold into PH's `main.cpp` draw(): `last_wide_layer_` / `dual_run_` / `dual_still_` / `dual_3d_`, `gl_->hold_wide(frame)`, held layers, `wide_layer` 2 (both screens wide) for the layout and touch, minimap hidden, HUD moves only on engine A's screen, and `ph::set_dual_screen_3d` (engine B's HD text not shown). ST's `ffcc_join_screens` (projection fix for its split tall view) left off unless a recording shows PH needs it | `ph-title-flicker` | S | CI; PC `test-scripts/ddrec.py` recording of the title, widescreen on, OpenGL and Compute (no alternate-frame 3D, steady framing); phonetest2 boot recording on the Moto G; widescreen off and Software renderer unchanged |
+| F2a | **Developer-only "Jump to": test state library (PH first).** Hidden from players: only with `--dev` (PC) / `dev=1` added by hand to `settings.ini` / the Android intent extra `dev` (no visible setting). The menu's Dev category lists `teststates/*.state` in the data folder (label: the first line of a `.txt` beside it, else the file name) and loads the chosen one. `--load-state <file>` (a path or a name in `teststates/`; Android extra `load_state`) starts from a state, for scripted tests (PC kit, phonetest) | `dev-jump-menu` | S | CI; PC: no row without `--dev`, row and load with it, `--load-state` from a test script; Android `am start --es load_state ...` on the Pixel 8 |
+| F2b | **Real warp (TODO).** Call the game's own scene loader (course / map / entrance) from the frontend, per game and ROM release. Leads: zeldaret/ph `docs/courses.md` (all course indices and names, e.g. 28 `dngn_flame`, 37 `dngn_main`, 49 `boss_last1`), `include/Map/MapManager.hpp` (`GetEntrancePos`, `func_ov00_02083664`), `include/Map/Course.hpp`; zeldaret/st (active) for ST; the existing map-warp cheat codes. Marked testing only | `dev-jump-menu` (later) | M | warp to each course from the title and from a save; no crash or soft-lock |
+| F2c | **Test toggles (TODO).** All items, full hearts, invincible, story-progress flags (so a jump does not soft-lock) | after F2b | M | each toggle on a test state; off by default and never saved for players |
+| F2d | **`--warp <stage> <room> [entrance]` CLI (TODO).** So the PC test kit and phonetest can visit every area unattended | after F2b | S | a kit run that visits every dungeon, island and boss |
+| F2e | **ST and the Android menu.** The same library row in ST's menu and on Android's in-game menu (`PhMenu` / ST's), hidden the same way | after F2a | S | as F2a, both games, both platforms |
+
 ## 5. Recommended order and first step
 
 1. Phase 1 (build system), because every later step builds with it: 1.1 -> 1.6.
