@@ -528,6 +528,12 @@ struct Shared {
     // A test state to load (developer: the menu's Jump to, or --load-state), by the main thread; empty: none.
     std::mutex test_state_mutex;
     fs::path test_state_load;
+    // The menu's developer rows (dev, the test states, debug, warp) as the main thread last built them: the game
+    // thread draws the menu from its own state, which has none of them.
+#ifndef __ANDROID__
+    std::mutex dev_menu_mutex;
+    ntr::MenuState dev_menu{};
+#endif
     // Developer debug (menu.hpp): the overlay and its fixed lines (ROM, build), the speed, the pause and frame advance.
     std::atomic<bool> debug_overlay{false}, debug_hold{false}, debug_step{false};
     std::atomic<int> debug_speed{0};
@@ -1156,6 +1162,14 @@ private:
             ms.pad_play = view.pad_play;
             ms.pad_mode = view.pad_mode;
             ms.rom_patched = s_.rom_patched;
+            {
+                std::lock_guard<std::mutex> lock(s_.dev_menu_mutex);
+                const ntr::MenuState& d = s_.dev_menu;
+                ms.dev = d.dev, ms.test_states = d.test_states, ms.test_state = d.test_state;
+                ms.debug_overlay = d.debug_overlay, ms.debug_speed = d.debug_speed, ms.debug_hold = d.debug_hold;
+                ms.warp_courses = d.warp_courses, ms.warp_course = d.warp_course, ms.warp_map = d.warp_map;
+                ms.warp_entrance = d.warp_entrance, ms.warp_armed = d.warp_armed;
+            }
             if (page == 2) ms.achievements = s_.achievements.snapshot();
             const int layer = view.layout == Layout::Top ? 0 : 1;  // the screen the player looks at
             menu.draw(*gl_, ms, float(w), float(h), ui, float(ntr::pad::game_fps10.load()) / 10.0f,
@@ -2302,6 +2316,10 @@ int main(int argc, char** argv) {
             ms.warp_armed = ph::warp::armed();
         }
         if (menu.page == 2) ms.achievements = shared.achievements.snapshot();
+        if (dev) {  // (for the game thread, which draws the menu)
+            std::lock_guard<std::mutex> lock(shared.dev_menu_mutex);
+            shared.dev_menu = ms;
+        }
         return ms;
     };
     auto menu_done = [&](const ntr::MenuState& ms, ntr::MenuResult r) {
@@ -2354,6 +2372,7 @@ int main(int argc, char** argv) {
             menu.open = false;  // (back to the game: take any exit)
         }
         if (r == ntr::MenuResult::WarpCancel && dev) ph::warp::disarm();
+        if (dev) menu_state();  // (the rows as changed, for the menu drawn next)
         if (dev) {
             shared.debug_overlay = ms.debug_overlay;
             shared.debug_speed = ms.debug_speed;
