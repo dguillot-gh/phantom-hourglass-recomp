@@ -21,7 +21,8 @@
 //                        [--fixes 0-3] [--language auto|en|fr|de|it|es] [--hd-text] [--setup] [--no-launcher]
 //                        [--pad-mode auto|controller|touch] [--interpolate] [--fps-probe] [--gx-probe] [--gx-check] [--gx-dump-at-frame N]
 //                        [--dev] [--load-state FILE] [--warp COURSE [MAP [ENTRANCE]]]
-// --dev (or dev=1 in settings.ini): the developer-only test state library on the menu's Dev category ("Jump to": the
+// --dev (or dev=1 in settings.ini, which the PC launcher's "Developer mode (testing only)" row writes): the
+// developer-only test state library on the menu's Dev category ("Jump to": the
 // *.state files in the data folder's teststates/, each labelled by a .txt beside it or its file name). Never shown
 // otherwise. --load-state FILE: loads that state as the game starts (a path, or a name in teststates/), for scripted
 // tests; it needs no --dev. --warp COURSE [MAP [ENTRANCE]]: arms the developer warp (course id or internal name from
@@ -299,7 +300,8 @@ struct Settings {
     bool pad_play = true;  // Button actions: Link's sword, roll and talk on the buttons (ph_actions.hpp)
     ntr::ButtonMap buttons = ntr::default_button_map();  // the pad editor's map (button_map.hpp)
     bool perf_log = false;  // developer option: the frame timing log in log.txt too (perf_log.hpp)
-    bool dev = false;       // developer only, by hand (dev=1): the test state library on the menu (--dev for one run)
+    bool dev = false;       // developer mode (dev=1: the launcher's Developer mode row, or by hand; --dev for one run)
+    bool dev_ok = false;    // the developer mode warning was accepted once (the launcher asks only the first time)
 };
 
 Settings load_settings(const fs::path& p) {
@@ -332,6 +334,7 @@ Settings load_settings(const fs::path& p) {
         else if (k == "interpolate") s.interp = v == "1";
         else if (k == "perf_log") s.perf_log = v == "1";
         else if (k == "dev") s.dev = v == "1";
+        else if (k == "dev_ok") s.dev_ok = v == "1";
         else if (k == "subtitles") s.subtitles = v == "1";
         else if (k == "pad_play") s.pad_play = v == "1";
         else if (k == "pad_mode") s.pad_mode = std::clamp(std::atoi(v.c_str()), 0, 2);
@@ -370,7 +373,8 @@ void save_settings(const fs::path& p, const Settings& s) {
     f << "pad_mode=" << s.pad_mode << "\n";
     f << "pad_map=" << ntr::pad_map_string(s.buttons) << "\n";
     f << "key_map=" << ntr::key_map_string(s.buttons) << "\n";
-    if (s.dev) f << "dev=1\n";  // (developer only: written back only when set by hand)
+    if (s.dev) f << "dev=1\n";  // (developer mode: written only when on)
+    if (s.dev_ok) f << "dev_ok=1\n";
 }
 
 ntr::VideoSettings video_for(const Settings& s) {
@@ -1803,6 +1807,9 @@ int run_launcher(const fs::path& data_dir, fs::path& rom_path, const fs::path& m
             {"Developer (testing only)", {"60 fps", "Unpaced"}, ntr::pad::unpaced.load() ? 1 : 0, {true, true}},
             // Developer option: the frame timing log in log.txt, with each slow frame (for slowdown reports).
             {"Performance log (developer)", {"Off", "On"}, s.perf_log ? 1 : 0, {true, true}},
+            // Developer mode, for testers (may cause gameplay bugs): the menu's Dev rows (Jump to, debug overlay,
+            // game speed, debug save / load, Warp to), as --dev or dev=1 do. Off by default; asks the first time.
+            {"Developer mode (testing only)", {"Off", "On"}, s.dev ? 1 : 0, {true, true}},
         };
         switch (win.run(v)) {
             case ntr::launcher::Action::Quit: return 0;
@@ -1853,6 +1860,23 @@ int run_launcher(const fs::path& data_dir, fs::path& rom_path, const fs::path& m
                     case 7: s.hd_text = c == 1; break;
                     case 8: ntr::pad::unpaced = c == 1; break;  // (not saved: the next start is paced)
                     case 9: s.perf_log = c == 1; break;
+                    case 10:
+                        if (c == 1 && !s.dev_ok) {
+                            const SDL_MessageBoxButtonData buttons[] = {
+                                {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, "Cancel"},
+                                {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 1, "Turn on"}};
+                            const SDL_MessageBoxData box = {SDL_MESSAGEBOX_WARNING, nullptr, kTitle,
+                                "Developer mode is for testing only and may cause gameplay bugs.\n\nIt adds a Dev "
+                                "category to the in-game menu: Jump to test states, Warp to, Debug overlay, Game speed, "
+                                "debug save / load and pause (F10 / F7). Jumping or warping can put your game in a "
+                                "state it never reaches normally: keep a save from before.\n\nTurn it on?",
+                                2, buttons, nullptr};
+                            int choice = 0;
+                            if (!SDL_ShowMessageBox(&box, &choice) || choice != 1) break;  // (stays off)
+                            s.dev_ok = true;
+                        }
+                        s.dev = c == 1;
+                        break;
                     default: break;
                 }
                 save_settings(settings_path, s);
