@@ -34,6 +34,7 @@ public final class PhApplication extends NtrApplication {
                 .reportGameName("Phantom Hourglass Recomp")
                 .issuesUrl("https://github.com/dguillot-gh/phantom-hourglass-recomp/issues/new")
                 .updaterApkName("PhantomHourglass.apk")
+                .updaterTagPrefix("ph-v")
                 .updaterUserAgent("PhantomHourglassRecomp-updater")
                 .logTagOpt("PHOpt")
                 .logTagGame("PHGame")

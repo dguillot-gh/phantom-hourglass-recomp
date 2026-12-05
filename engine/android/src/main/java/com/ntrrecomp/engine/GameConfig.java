@@ -49,6 +49,7 @@ public final class GameConfig {
     public final String reportGameName;
     public final String issuesUrl;
     public final String updaterApkName;
+    public final String updaterTagPrefix;
     public final String updaterUserAgent;
     public final String logTagOpt;
     public final String logTagGame;
@@ -91,6 +92,7 @@ public final class GameConfig {
         this.reportGameName = b.reportGameName;
         this.issuesUrl = b.issuesUrl;
         this.updaterApkName = b.updaterApkName;
+        this.updaterTagPrefix = b.updaterTagPrefix != null ? b.updaterTagPrefix : "";
         this.updaterUserAgent = b.updaterUserAgent;
         this.logTagOpt = b.logTagOpt;
         this.logTagGame = b.logTagGame;
@@ -192,6 +194,7 @@ public final class GameConfig {
         private String reportGameName = "";
         private String issuesUrl = "";
         private String updaterApkName = "";
+        private String updaterTagPrefix = "";
         private String updaterUserAgent = "";
         private String logTagOpt = "NtrOpt";
         private String logTagGame = "NtrGame";
@@ -233,6 +236,7 @@ public final class GameConfig {
         public Builder reportGameName(String v) { reportGameName = v; return this; }
         public Builder issuesUrl(String v) { issuesUrl = v; return this; }
         public Builder updaterApkName(String v) { updaterApkName = v; return this; }
+        public Builder updaterTagPrefix(String v) { updaterTagPrefix = v; return this; }
         public Builder updaterUserAgent(String v) { updaterUserAgent = v; return this; }
         public Builder logTagOpt(String v) { logTagOpt = v; return this; }
         public Builder logTagGame(String v) { logTagGame = v; return this; }
