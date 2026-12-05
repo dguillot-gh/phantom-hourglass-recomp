@@ -38,6 +38,7 @@ FORBIDDEN_MAGICS = [
 # SHA-1 of known game dumps (verification facts, not data).
 KNOWN_ROM_SHA1 = {
     "4c8f52dd719918bbcd46e73a8bae8628139c1b85",  # Phantom Hourglass (USA)
+    "106ea240a9247d36dda67336439667898abbb98e",  # Phantom Hourglass (USA) (PT-BR)
     "7e0d26d143992f1eee182b24f1abb9e7f038eacf",  # Phantom Hourglass (USA), D-pad patch
     "2e61c66d449c64e4d79a4b8694712803f45878c1",  # Phantom Hourglass (USA), D-pad patch (PT-BR)
     "8915d99da2dd99bd2c05bc7a79fd2660a5e8ce5e",  # Phantom Hourglass (USA), Button controls patch
@@ -48,6 +49,7 @@ KNOWN_ROM_SHA1 = {
     "6896c1db2b3a725cb991f711a875fc2228b7620e",  # Spirit Tracks (USA), D-pad + QoL patch v0.9c
     "9e99cc803a14ce038eb908db585431f8254f09ee",  # Spirit Tracks (Europe)
     "25754d08acf6d38b1faf79d2817a798e740dacd1",  # Spirit Tracks (Europe) (PT-BR)
+    "573c95f60bc0a1e6d00076066dbf84cbd2cf52c5",  # Spirit Tracks (Europe) (D-pad patch PT-BR)
     "dcb221a89acb894503a461c2c7d4cfdad9a06b68",  # Spirit Tracks (Europe) (Rev 1), the dumps zeldaret/st lists
     "b9096f46e9163750a9e3f6c2fc0758e6094b6135",
     "b0288a880498c12508e53f4373085eb88955e14b",

@@ -78,6 +78,8 @@ public class GameActivity extends SDLActivity {
             args.add(String.valueOf(getIntent().getIntExtra("exit_after", 0)));
         }
         if (hardware && prefs.getBoolean("wide", false)) args.add("--wide");
+        // A test, off by default (adb: am start ... --ez join_screens true): two-screen 3D shown joined.
+        if (getIntent() != null && getIntent().getBooleanExtra("join_screens", false)) args.add("--join-screens");
         if (hardware && prefs.getInt("wide_mode", 1) == 2) args.add("--wide21");
         if (hardware && prefs.getInt("wide_mode", 1) == 3) args.add("--wide1610");
         final String[] textures = {"pixels", "smooth", "sharp", "xbr"};
