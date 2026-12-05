@@ -158,6 +158,8 @@ jobs:
           python3 scripts/build.py android build --shell --ci-properties
           --cmake-version 3.31.6 --sdl-source "$RUNNER_TEMP/sdl3-src"
           --device-clang "$RUNNER_TEMP/device-clang"
+      - name: Android engine unit tests
+        run: ./android/gradlew -p android --no-daemon :engine:testDebugUnitTest
       - uses: actions/upload-artifact@v6
         with:
           name: PhantomHourglass-android-shell

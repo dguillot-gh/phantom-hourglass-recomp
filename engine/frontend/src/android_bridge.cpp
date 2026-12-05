@@ -1,4 +1,4 @@
-// Android only: the on-screen pad's calls into the game (the app's <Game>Input class, game_info.hpp). (The program's output goes to
+// Android only: the on-screen pad's calls into the game (com.ntrrecomp.engine.NativeInput). (The program's output goes to
 // logcat and log.txt: log_file.cpp.)
 #ifdef __ANDROID__
 #include <android/log.h>

@@ -23,8 +23,9 @@ README covers downloads, controls, settings and building it.
 
 ```
 engine/        what both games share: the runtime, the recompiler, melonDS and the other third-party code, the
-               program's shared frontend files (renderer, menu, input, launcher), the build CLI, tools and tests
-games/ph/      Phantom Hourglass: its game.json, recompiler configs, game code (ph_*), Android app, tests, docs
+               program's shared frontend files (renderer, menu, input, launcher), the shared Android :engine
+               library module (engine/android/), the build CLI, tools and tests
+games/ph/      Phantom Hourglass: its game.json, recompiler configs, game code (ph_*), thin Android app (:app), tests, docs
 games/st/      Spirit Tracks: the same for Spirit Tracks (st_*)
 docs/          the plan that brought the two projects together (ENGINE-PLAN.md)
 ```

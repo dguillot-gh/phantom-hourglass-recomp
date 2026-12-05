@@ -97,7 +97,10 @@ def build_android(args, runner):
                             'https://github.com/libsdl-org/SDL.git', sdl])
     android = REPO / 'android'
     def prepare():
-        dest = android / 'app/src/main/java/org/libsdl/app'
+        legacy = android / 'app/src/main/java/org/libsdl'
+        if legacy.exists():
+            shutil.rmtree(legacy)
+        dest = ENGINE / 'android/src/main/java/org/libsdl/app'
         sources = sorted((sdl / 'android-project/app/src/main/java/org/libsdl/app').glob('*.java'))
         if not sources:
             raise BuildError(f'SDL Java sources missing: {sdl}')

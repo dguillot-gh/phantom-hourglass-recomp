@@ -49,6 +49,22 @@ class NoGameInCode(unittest.TestCase):
             with self.subTest(path=path.name):
                 self.assertEqual(pattern.findall(code_without_comments(path)), [])
 
+    def test_no_game_names_in_android_engine(self):
+        java_dir = core.ENGINE / 'android/src/main/java/com/ntrrecomp/engine'
+        self.assertTrue(java_dir.is_dir())
+        forbidden = re.compile(
+            r'Phantom\s*Hourglass|Spirit\s*Tracks|com\.phrecomp|com\.strecomp|'
+            r'\bazee\b|\bbkie\b|libph_game|libst_game|\bphbuild\b|\bstbuild\b|'
+            r'ph_pad|st_pad|PhInput|StInput|PhMenu|StMenu|PhAchievements',
+            re.IGNORECASE,
+        )
+        for path in sorted(java_dir.glob('*.java')):
+            text = path.read_text(encoding='utf-8')
+            text = re.sub(r'/\*.*?\*/', '', text, flags=re.DOTALL)
+            text = re.sub(r'//.*', '', text)
+            with self.subTest(path=path.name):
+                self.assertEqual(forbidden.findall(text), [])
+
     def test_entry_points(self):
         self.assertIn('ntrbuild.cli', (SCRIPTS / 'build.py').read_text(encoding='utf-8'))
         # (An old per-game name, scripts/<prefix>.py, may stay as an alias of build.py.)
