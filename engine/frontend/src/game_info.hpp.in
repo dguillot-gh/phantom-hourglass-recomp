@@ -6,9 +6,9 @@
 #define NTR_GAME_SHORT "@NTR_GAME_SHORT@"        // "ph": module and file names (ph_game.dll)
 #define NTR_LOG_TAG "@NTR_LOG_TAG@"              // Android log tag
 #define NTR_REPORT_REPO "@NTR_REPORT_REPO@"      // GitHub owner/name: bug reports
-// JNI: Java_<package>_<class>_<method>, for the app's package (game.json "package") and its classes.
-#define NTR_JNI_PREFIX @NTR_JNI_PREFIX@
-#define NTR_INPUT_CLASS @NTR_INPUT_CLASS@
+// JNI: Java_com_ntrrecomp_engine_<class>_<method>, for the shared Android engine library module.
+#define NTR_JNI_PREFIX Java_com_ntrrecomp_engine_
+#define NTR_INPUT_CLASS NativeInput
 #define NTR_JNI_CAT(a, b, c) a##b##c
 #define NTR_JNI_X(a, b, c) NTR_JNI_CAT(a, b, c)
 #define NTR_JNI(cls, method) NTR_JNI_X(NTR_JNI_PREFIX, cls, _##method)

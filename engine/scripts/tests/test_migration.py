@@ -27,8 +27,9 @@ class MigrationTests(unittest.TestCase):
         paths += list(ENGINE.parent.joinpath('.github/workflows').glob('*.yml'))
         paths += [ROOT / name for name in ('android/.gitignore', 'android/build.gradle',
                   'android/app/build.gradle', 'frontend/src/main.cpp')]
-        paths += [ENGINE / name for name in ('frontend/src/game_module.cpp', 'tools/ondevice/fetch_termux_clang.py')]
-        paths += list(ROOT.joinpath('android/app/src/main/java').glob('**/GameOptimizer.java'))
+        paths += [ENGINE / name for name in ('frontend/src/game_module.cpp', 'tools/ondevice/fetch_termux_clang.py',
+                  'android/build.gradle', 'android/app-common.gradle',
+                  'android/src/main/java/com/ntrrecomp/engine/GameOptimizer.java')]
         paths = [path for path in paths if path.is_file()]
         self.assertIn(ROOT / 'README.md', paths)
         obsolete = re.compile(r'[\w-]+\.(?:ps1|sh)\b', re.IGNORECASE)

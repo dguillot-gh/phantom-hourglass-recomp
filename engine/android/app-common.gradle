@@ -1,0 +1,127 @@
+// Shared Android application configuration for Phantom Tracks games (games/<game>/android/app/build.gradle).
+// Each game sets ext.ntrDefaultVersionName and ext.ntrTestAppLabel before applying this script.
+def repo = projectDir.parentFile.parentFile  // the game's folder (games/<game>)
+def engine = new File(repo, '../../engine').canonicalFile  // Phantom Tracks's engine: TinyCC, on-device tools, runtime headers
+def gameMetadata = new groovy.json.JsonSlurper().parse(new File(repo, "scripts/game.json"))
+def p = gameMetadata.cli.prefix
+def U = p.toUpperCase()
+def pkg = gameMetadata.package
+def slashes = { String s -> s.replace('\\', '/') }  // (CMake reads backslashes as escapes)
+
+def generated = slashes(project.findProperty("${p}GeneratedDir") ?: new File(repo, 'build/release/recomp_generated').path)
+def sdlSource = slashes(project.findProperty("${p}SdlSource") ?: new File(repo, 'build/release/_deps/sdl3-src').path)
+def cmakeVersion = project.findProperty("${p}CmakeVersion") ?: '3.31.6'
+def ninja = project.findProperty("${p}Ninja")
+def romSha1 = project.findProperty("${p}RomSha1") ?: ''
+def romVariant = project.findProperty("${p}RomVariant") ?: 'USA'
+def shell = project.hasProperty("${p}Shell")
+def keystore = project.findProperty("${p}Keystore")
+def versionCodeProp = (project.findProperty("${p}VersionCode") ?: '1') as int
+def versionNameProp = project.findProperty("${p}VersionName") ?: project.ext.ntrDefaultVersionName
+def updateRepo = project.findProperty("${p}UpdateRepo") ?: ''
+def commit = project.findProperty("${p}Commit") ?: {
+    try { ['git', '-C', repo.path, 'rev-parse', '--short=7', 'HEAD'].execute().text.trim() ?: 'local' }
+    catch (Exception ignored) { 'local' }
+}()
+
+android {
+    namespace = pkg
+    compileSdkVersion 35
+    ndkVersion = gameMetadata.build.ndkVersion
+
+    defaultConfig {
+        applicationId pkg
+        if (project.findProperty("${p}AppSuffix")) applicationIdSuffix project.findProperty("${p}AppSuffix")
+        manifestPlaceholders = [appLabel: project.findProperty("${p}AppLabel")
+                ?: (project.findProperty("${p}AppSuffix") ? project.ext.ntrTestAppLabel : '@string/app_name')]
+        minSdkVersion 26
+        targetSdkVersion 35
+        versionCode versionCodeProp
+        versionName versionNameProp
+        buildConfigField "String", "UPDATE_REPO", "\"${updateRepo}\""
+        buildConfigField "String", "COMMIT", "\"${commit}\""
+        buildConfigField "String", "ROM_SHA1", "\"${romSha1}\""
+        buildConfigField "String", "ROM_VARIANT", "\"${romVariant}\""
+        buildConfigField "boolean", "SHELL", shell ? "true" : "false"
+        externalNativeBuild {
+            cmake {
+                arguments "-DANDROID_STL=c++_static", "-DANDROID_PLATFORM=android-26",
+                        "-DFFCC_BUILD_TESTS=OFF", "-D${U}_GENERATED_DIR=${generated}",
+                        "-DFETCHCONTENT_SOURCE_DIR_SDL3=${sdlSource}", "-DFETCHCONTENT_FULLY_DISCONNECTED=ON"
+                if (ninja) arguments "-DCMAKE_MAKE_PROGRAM=${slashes(ninja)}"
+                abiFilters 'arm64-v8a'
+                if (shell) {
+                    arguments "-D${U}_SHELL=ON"
+                    targets 'main', "${p}build"
+                } else {
+                    targets 'main', "${p}_game"
+                }
+            }
+        }
+    }
+
+    if (keystore) {
+        signingConfigs {
+            releaseKey {
+                storeFile file(keystore)
+                storePassword project.findProperty("${p}KeystorePassword")
+                keyAlias project.findProperty("${p}KeyAlias")
+                keyPassword project.findProperty("${p}KeyPassword")
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            if (keystore) signingConfig signingConfigs.releaseKey
+            externalNativeBuild { cmake { arguments "-DCMAKE_BUILD_TYPE=Release" } }
+        }
+        release {
+            minifyEnabled false
+        }
+    }
+
+    if (shell) {
+        sourceSets { main { assets.srcDirs += layout.buildDirectory.dir("${p}build-assets") } }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path '../../CMakeLists.txt'
+            version cmakeVersion
+        }
+    }
+
+    if (project.findProperty("${p}DeviceClang")) {
+        def clangJni = layout.buildDirectory.dir('device-clang-jni').get().asFile
+        copy {
+            from(project.findProperty("${p}DeviceClang")) { include '*.so'; rename 'llvm', 'libllvm.so' }
+            from(project.findProperty("${p}DeviceClang")) { include 'llvm'; rename 'llvm', 'libllvm.so' }
+            into new File(clangJni, 'arm64-v8a')
+        }
+        sourceSets { main { jniLibs.srcDirs += clangJni } }
+        packaging { jniLibs { useLegacyPackaging = true } }
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    lint {
+        abortOnError = false
+    }
+}
+
+tasks.register("${p}BuildAssets", Copy) {
+    def out = layout.buildDirectory.dir("${p}build-assets/${p}build")
+    into out
+    from(new File(engine, 'third_party/tinycc/include')) { into 'tcc/include' }
+    from(new File(engine, 'tools/ondevice')) { include '*.h'; into 'tcc/include' }
+    from(new File(engine, 'runtime/include')) { into 'rt' }
+    from(new File(repo, 'frontend/config')) { into 'config' }
+}
+if (shell) preBuild.dependsOn "${p}BuildAssets"
+
+dependencies {
+    implementation project(':engine')
+}

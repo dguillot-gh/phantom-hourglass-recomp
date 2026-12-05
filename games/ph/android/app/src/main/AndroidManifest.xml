@@ -2,27 +2,15 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     android:installLocation="auto">
 
-    <uses-feature android:glEsVersion="0x00020000" />
-    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
-    <uses-feature android:name="android.hardware.gamepad" android:required="false" />
-    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
-    <uses-feature android:name="android.hardware.usb.host" android:required="false" />
-    <uses-permission android:name="android.permission.VIBRATE" />
-    <!-- App updates only (UpdateCheck.java): ask GitHub for a newer release, download it, hand it to Android's
-         installer (which asks the player). Nothing from the game is downloaded. -->
-    <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-    <!-- The optimised game build (OptimizeService): runs on with a notification while the player plays. -->
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-
     <application
+        android:name=".PhApplication"
         android:label="${appLabel}"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="true"
         android:theme="@style/AppTheme"
         android:enableOnBackInvokedCallback="false"
+        android:appCategory="game"
+        android:isGame="true"
         android:hardwareAccelerated="true">
 
         <!-- The start screen: ROM and save import, Play. -->
@@ -45,22 +33,5 @@
             android:configChanges="layoutDirection|locale|grammaticalGender|fontScale|fontWeightAdjustment|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation"
             android:preferMinimalPostProcessing="true"
             android:theme="@style/AppTheme" />
-
-        <service
-            android:name=".OptimizeService"
-            android:exported="false"
-            android:foregroundServiceType="dataSync" />
-
-        <!-- Bug reports (BugReport.java): the report file, for the app the share sheet sends it to. -->
-        <provider
-            android:name=".BugReport$Files"
-            android:authorities="${applicationId}.reports"
-            android:exported="false"
-            android:grantUriPermissions="true" />
-
-        <!-- Android's installer reports back here during an app update (UpdateCheck). -->
-        <receiver
-            android:name=".UpdateCheck$Receiver"
-            android:exported="false" />
     </application>
 </manifest>

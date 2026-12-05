@@ -175,7 +175,7 @@ void release() {
 
 }  // namespace ntr::second
 
-// ---- the game's input class (NTR_INPUT_CLASS: PhInput, StInput; DualDisplay.java) ----
+// ---- the shared engine input class (com.ntrrecomp.engine.NativeInput; DualDisplay.java) ----
 #include "game_info.hpp"
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetSecondWindow)(JNIEnv* env, jclass, jobject surface,
                                                                                     jint w, jint h) {

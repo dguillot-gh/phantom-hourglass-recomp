@@ -1,5 +1,7 @@
 package com.phrecomp.ph;
 
+import com.ntrrecomp.engine.NativeInput;
+
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.graphics.Color;
@@ -134,7 +136,7 @@ final class PhAchievementsUi {
     };
 
     static Snapshot fromNative() {
-        final String raw = PhInput.nativeAchievementsData();
+        final String raw = NativeInput.nativeAchievementsData();
         if (raw == null || raw.isEmpty()) return null;
         final Snapshot snap = new Snapshot();
         final String[] lines = raw.split("\n");
@@ -298,7 +300,7 @@ final class PhAchievementsUi {
                     .setTitle("Reset achievements?")
                     .setMessage("This clears all local unlocked achievements. Your game save is untouched.")
                     .setPositiveButton("Reset", (d2, w2) -> {
-                        if (useNative) PhInput.nativeResetAchievements();
+                        if (useNative) NativeInput.nativeResetAchievements();
                         else if (fallbackFile != null && fallbackFile.isFile()) {
                             //noinspection ResultOfMethodCallIgnored
                             fallbackFile.delete();
