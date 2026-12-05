@@ -6,6 +6,9 @@ name: Build Phantom Hourglass (Windows, Linux, Android)
 # with the release stage: both games' workflows are in one repository now.
 on:
   workflow_dispatch:
+  # TEMPORARY: lets the engine-integration branch build before this file is on main. Removed at merge.
+  push:
+    branches: [engine-integration]
 defaults:
   run:
     working-directory: games/ph
