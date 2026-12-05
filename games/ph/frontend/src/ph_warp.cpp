@@ -95,6 +95,10 @@ constexpr CourseInfo kCourses[ph::warp::kCourseCount] = {
 std::atomic<int> g_course{-1}, g_map{-1};
 std::mutex g_mutex;
 bool g_armed = false;
+// Taken: the game asks for the same exit again every few frames while Link walks through, so every lookup is
+// rewritten until the place changes (the course or map read in frame()).
+bool g_taken = false;
+int g_from_course = -1, g_from_map = -1;
 int g_dest_course = 0, g_dest_map = 0, g_dest_entrance = 0;
 
 bool in_ram(uint32_t a) { return a >= 0x02000000u && a < 0x02400000u; }
@@ -137,6 +141,11 @@ void frame(const std::function<uint32_t(uint32_t)>& peek32) {
     }
     g_course = course;
     g_map = map;
+    std::lock_guard<std::mutex> lock(g_mutex);
+    if (g_taken && course >= 0 && (course != g_from_course || map != g_from_map)) {
+        g_taken = false;
+        std::fprintf(stderr, "warp: arrived in course %d map %d\n", course, map);
+    }
 }
 
 int current_course() { return g_course.load(); }
@@ -155,6 +164,7 @@ void arm(int course, int map, int entrance) {
     if (!course_name(course)) return;
     std::lock_guard<std::mutex> lock(g_mutex);
     g_armed = true;
+    g_taken = false;
     g_dest_course = course;
     g_dest_map = std::clamp(map, 0, 255);
     g_dest_entrance = std::clamp(entrance, 0, 255);
@@ -165,6 +175,7 @@ void arm(int course, int map, int entrance) {
 void disarm() {
     std::lock_guard<std::mutex> lock(g_mutex);
     g_armed = false;
+    g_taken = false;
 }
 
 bool armed() {
@@ -183,11 +194,20 @@ std::string armed_text() {
 
 bool take(NtrCpu* c, uint32_t out) {
     std::lock_guard<std::mutex> lock(g_mutex);
+    if (g_taken) {  // (the same walk through: asked again)
+        ntr_wr32(c, out + 0x00u, uint32_t(g_dest_course));
+        ntr_wr8(c, out + 0x12u, uint8_t(g_dest_map));
+        ntr_wr8(c, out + 0x13u, uint8_t(g_dest_entrance));
+        return true;
+    }
     if (!g_armed) return false;
     // Not on the title / opening / ending (courses 52-55 demo_*, or none): the title looks up an exit of its own.
     const int from = g_course.load();
     if (from < 0 || (from >= 52 && from <= 55)) return false;
     g_armed = false;
+    g_taken = true;
+    g_from_course = from;
+    g_from_map = g_map.load();
     std::fprintf(stderr, "warp: exit from course %d -> course %d map %d entrance %d (was course %d map %d entrance %d)\n",
                  g_course.load(), g_dest_course, g_dest_map, g_dest_entrance, int32_t(ntr_rd32(c, out + 0x00u)),
                  ntr_rd8(c, out + 0x12u), ntr_rd8(c, out + 0x13u));
