@@ -20,11 +20,13 @@
 //                        [--scale 2|4|6|8] [--continue] [--wide] [--wide21] [--wide1610] [--textures pixels|smooth|sharp|xbr]
 //                        [--fixes 0-3] [--language auto|en|fr|de|it|es] [--hd-text] [--setup] [--no-launcher]
 //                        [--pad-mode auto|controller|touch] [--interpolate] [--fps-probe] [--gx-probe] [--gx-check] [--gx-dump-at-frame N]
-//                        [--dev] [--load-state FILE]
+//                        [--dev] [--load-state FILE] [--warp COURSE [MAP [ENTRANCE]]]
 // --dev (or dev=1 in settings.ini): the developer-only test state library on the menu's Dev category ("Jump to": the
 // *.state files in the data folder's teststates/, each labelled by a .txt beside it or its file name). Never shown
 // otherwise. --load-state FILE: loads that state as the game starts (a path, or a name in teststates/), for scripted
-// tests; it needs no --dev.
+// tests; it needs no --dev. --warp COURSE [MAP [ENTRANCE]]: arms the developer warp (course id or internal name from
+// zeldaret/ph docs/courses.md, e.g. 28 or dngn_flame): the first exit Link takes leads there (ph_warp.hpp); no --dev
+// needed. The Dev category's "Warp to" rows do the same (with --dev).
 // --pad-mode: the Controls setting for this run (a scripted test starts from the defaults, Auto, which uses Button
 // actions' pointer only while a controller is connected; controller: the script's D-pad and A drive the pointer).
 // --interpolate: the 3D at 60 fps, blended between the game's 30 Hz scenes (runtime/src/gx_stream.cpp). The probes
@@ -78,6 +80,7 @@
 #endif
 #include "ph_hooks.hpp"
 #include "ph_temple.hpp"
+#include "ph_warp.hpp"
 #include "ph_text.hpp"
 #include "png.hpp"
 #include "gl_present.hpp"
@@ -701,6 +704,7 @@ public:
         last_blow_ = blow;
         ntr::set_mic_blow(blow);
         ntr::set_mic_sample(blow_sample);
+        ph::warp::frame([this](uint32_t a) { return rt_->peek32(a); });  // (where Link is: the debug overlay)
         if (const uint32_t picker = ph::temple::frame([this](uint32_t a) { return rt_->peek32(a); }, live ? held | pressed : 0u))
             held &= ~picker, pressed &= ~picker;  // (the temple hall's floor picker takes L and R)
         rt_->set_buttons(held, pressed);
@@ -1079,7 +1083,8 @@ private:
                           ntr::pad::game_fps10.load() % 10, debug_total_ms_, debug_game_ms_, speeds[std::clamp(s_.debug_speed.load(), 0, 3)],
                           s_.debug_hold.load() ? "  PAUSED" : "");
             lines.push_back(line);
-            lines.push_back("stage/room: unknown");  // (ENGINE-PLAN F2b: the game's course / map, once found)
+            lines.push_back(ph::warp::where_text());  // (the game's course and map)
+            if (std::string armed = ph::warp::armed_text(); !armed.empty()) lines.push_back(std::move(armed));
             lines.push_back(s_.debug_about);
             const float size = 10 * ui;
             size_t longest = 1;
@@ -1854,6 +1859,8 @@ int main(int argc, char** argv) {
     int pad_mode_arg = -1;  // --pad-mode
     bool dev_arg = false;
     fs::path load_state_arg;
+    std::string warp_arg;          // --warp COURSE
+    int warp_map_arg = 0, warp_entrance_arg = 0;
     bool fullscreen_arg = false, unpaced = false, read_only_save = false, continue_arg = false, wide_arg = false, wide21_arg = false, wide1610_arg = false;
     bool fps_probe_arg = false, hd_text_arg = false, setup_arg = false, no_launcher_arg = false;
     int migrate_arg = 0;
@@ -1877,6 +1884,14 @@ int main(int argc, char** argv) {
         else if (a == "--unpaced") unpaced = true;
         else if (a == "--dev") dev_arg = true;
         else if (a == "--load-state" && has) load_state_arg = argv[++i];
+        else if (a == "--warp" && has) {
+            warp_arg = argv[++i];
+            const auto number = [&](int& out) {  // (the optional map, then entrance: plain numbers)
+                if (i + 1 < argc && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '9') out = std::atoi(argv[++i]);
+            };
+            number(warp_map_arg);
+            number(warp_entrance_arg);
+        }
         else if (a == "--read-only-save") read_only_save = true;
         else if (a == "--continue") continue_arg = true;
         else if (a == "--start-slot" && has) migration.slot = std::atoi(argv[++i]);  // (Android Migrate: ROM, --module given)
@@ -2120,6 +2135,13 @@ int main(int argc, char** argv) {
         if (!fs::exists(f, ec)) return error_box("--load-state: no such state: " + load_state_arg.string()), 2;
         shared.test_state_load = f;  // (taken by the game thread once it runs)
     }
+    [[maybe_unused]] int warp_pick = 0, warp_map_pick = 0, warp_entrance_pick = 0;  // (the Dev category's Warp to rows)
+    if (!warp_arg.empty()) {
+        const int course = ph::warp::parse_course(warp_arg);
+        if (course < 0) return error_box("--warp: no such course: " + warp_arg + " (0-70 or a name such as isle_main)"), 2;
+        ph::warp::arm(course, warp_map_arg, warp_entrance_arg);
+        warp_pick = course, warp_map_pick = warp_map_arg, warp_entrance_pick = warp_entrance_arg;
+    }
     shared.achievements.load(data_dir / "saves" / "achievements.txt", read_only_save || testing);
     ph::live_achievements.store(&shared.achievements);
     Host host(shared, window, audio, std::move(script), exit_after, unpaced);
@@ -2275,6 +2297,9 @@ int main(int argc, char** argv) {
             ms.debug_overlay = shared.debug_overlay.load();
             ms.debug_speed = shared.debug_speed.load();
             ms.debug_hold = shared.debug_hold.load();
+            for (int c = 0; c < ph::warp::kCourseCount; c++) ms.warp_courses.push_back(ph::warp::course_label(c));
+            ms.warp_course = warp_pick, ms.warp_map = warp_map_pick, ms.warp_entrance = warp_entrance_pick;
+            ms.warp_armed = ph::warp::armed();
         }
         if (menu.page == 2) ms.achievements = shared.achievements.snapshot();
         return ms;
@@ -2323,6 +2348,12 @@ int main(int argc, char** argv) {
             menu.open = false;
         }
         test_state_pick = ms.test_state;
+        if (dev) warp_pick = ms.warp_course, warp_map_pick = ms.warp_map, warp_entrance_pick = ms.warp_entrance;
+        if (r == ntr::MenuResult::WarpArm && dev) {
+            ph::warp::arm(warp_pick, warp_map_pick, warp_entrance_pick);
+            menu.open = false;  // (back to the game: take any exit)
+        }
+        if (r == ntr::MenuResult::WarpCancel && dev) ph::warp::disarm();
         if (dev) {
             shared.debug_overlay = ms.debug_overlay;
             shared.debug_speed = ms.debug_speed;

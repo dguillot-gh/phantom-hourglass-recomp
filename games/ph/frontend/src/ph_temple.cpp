@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "ntr/recomp.h"
+#include "ph_warp.hpp"
 
 namespace {
 
@@ -62,6 +63,7 @@ extern "C" int ph_find_exit(NtrCpu* c) {
     if (!found) return 1;
     for (uint32_t k = 0; k < 0x18u; k += 4) ntr_wr32(c, out + k, ntr_rd32(c, found + k));
     c->r[0] = 1;
+    if (ph::warp::take(c, out)) return 1;  // (developer: an armed warp takes this exit)
 
     const int32_t from = g_course.load();
     const int32_t dest = int32_t(ntr_rd32(c, out + 0x00u));

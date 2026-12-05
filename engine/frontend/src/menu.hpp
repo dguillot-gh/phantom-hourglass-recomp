@@ -62,9 +62,14 @@ struct MenuState {
     bool debug_overlay = false;
     int debug_speed = 0;
     bool debug_hold = false;
+    // Developer only (same flag; PH): the warp. The course list (labels, by course id), the destination chosen (course,
+    // map, entrance) and whether it is armed (the next exit Link takes leads there: MenuResult::WarpArm / WarpCancel).
+    std::vector<std::string> warp_courses;
+    int warp_course = 0, warp_map = 0, warp_entrance = 0;
+    bool warp_armed = false;
 };
 
-enum class MenuResult { None, Changed, Quit, SaveState, LoadState, Continue, ResetAchievements, ReportBug, LoadTestState, DebugSave, DebugLoad, OpenLog };
+enum class MenuResult { None, Changed, Quit, SaveState, LoadState, Continue, ResetAchievements, ReportBug, LoadTestState, DebugSave, DebugLoad, OpenLog, WarpArm, WarpCancel };
 
 class Menu {
 public:
