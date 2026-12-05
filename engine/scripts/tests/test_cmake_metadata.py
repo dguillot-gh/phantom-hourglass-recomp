@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from ntrbuild.core import REPO, BuildError, build_dir
+from ntrbuild.core import ENGINE, REPO, BuildError, build_dir
 from ntrbuild.roms import load_game
 
 # The game this checkout builds: every name in these tests comes from its scripts/game.json.
@@ -46,10 +46,10 @@ class MetadataTests(unittest.TestCase):
         metadata = self.root / 'game.json'
         metadata.write_text(json.dumps(self.data), encoding='utf-8')
         script = self.root / 'validate.cmake'
-        script.write_text(f'set({U}_GAME_METADATA_FILE [==['  + metadata.as_posix() + ']==])\n'
-                          'include([==[' + (REPO / 'cmake/GameMetadata.cmake').as_posix() + ']==])\n'
-                          f'{P}_validate_rom([==[' + (self.rom.as_posix() if rom else '') + ']==] code digest)\n'
-                          'message(STATUS "RESULT:${code}:${digest}:${' + U + '_SDL_VERSION}")\n')
+        script.write_text('set(NTR_GAME_METADATA_FILE [==['  + metadata.as_posix() + ']==])\n'
+                          'include([==[' + (ENGINE / 'cmake/GameMetadata.cmake').as_posix() + ']==])\n'
+                          'ntr_validate_rom([==[' + (self.rom.as_posix() if rom else '') + ']==] code digest)\n'
+                          'message(STATUS "RESULT:${code}:${digest}:${NTR_SDL_VERSION}")\n')
         return subprocess.run(['cmake', '-P', str(script)], capture_output=True, text=True, check=False)
 
     def test_cmake_uses_json_rom_and_sdl(self):
@@ -62,9 +62,9 @@ class MetadataTests(unittest.TestCase):
         metadata = self.root / 'game.json'
         metadata.write_text(json.dumps(self.data), encoding='utf-8')
         script = self.root / 'config.cmake'
-        script.write_text(f'set({U}_GAME_METADATA_FILE [==[' + metadata.as_posix() + ']==])\n'
-                          'include([==[' + (REPO / 'cmake/GameMetadata.cmake').as_posix() + ']==])\n'
-                          f'{P}_rom_config("{digest}" "{code}" config)\n'
+        script.write_text('set(NTR_GAME_METADATA_FILE [==[' + metadata.as_posix() + ']==])\n'
+                          'include([==[' + (ENGINE / 'cmake/GameMetadata.cmake').as_posix() + ']==])\n'
+                          f'ntr_rom_config("{digest}" "{code}" config)\n'
                           'message(STATUS "CONFIG:${config}")\n')
         return subprocess.run(['cmake', '-P', str(script)], capture_output=True, text=True, check=False)
 
@@ -126,7 +126,8 @@ class MetadataTests(unittest.TestCase):
         directory = self.root / 'nonstandard build location'
         (source / 'CMakeLists.txt').write_text(
             'cmake_minimum_required(VERSION 3.28)\nproject(MetadataFixture NONE)\n'
-            'include([==[' + (REPO / 'cmake/BuildMetadata.cmake').as_posix() + ']==])\n')
+            'set(NTR_GAME_DIR [==[' + REPO.as_posix() + ']==])\n'
+            'include([==[' + (ENGINE / 'cmake/BuildMetadata.cmake').as_posix() + ']==])\n')
         result = subprocess.run(['cmake', '-S', str(source), '-B', str(directory),
                                  f'-D{U}_CLI_PRESET=custom-user-preset'], capture_output=True, text=True, check=False)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -139,7 +140,8 @@ class MetadataTests(unittest.TestCase):
         directory = self.root / 'custom output with spaces'
         (source / 'CMakeLists.txt').write_text(
             'cmake_minimum_required(VERSION 3.28)\nproject(PresetFixture NONE)\n'
-            'include([==[' + (REPO / 'cmake/BuildMetadata.cmake').as_posix() + ']==])\n')
+            'set(NTR_GAME_DIR [==[' + REPO.as_posix() + ']==])\n'
+            'include([==[' + (ENGINE / 'cmake/BuildMetadata.cmake').as_posix() + ']==])\n')
         (source / 'CMakePresets.json').write_text(json.dumps({'version': 6, 'configurePresets': [
             {'name': 'shared', 'hidden': True, 'generator': 'Ninja',
              'binaryDir': '${sourceDir}/unused-default',

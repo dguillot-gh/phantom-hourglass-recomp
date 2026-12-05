@@ -50,9 +50,9 @@ class Variants(unittest.TestCase):
         temp = tempfile.TemporaryDirectory(prefix='ntrbuild variants ')
         self.addCleanup(temp.cleanup)
         self.workspace = Path(temp.name).resolve()
-        game = load_game(SCRIPTS / 'game.json')
+        game = load_game(core.REPO / 'scripts/game.json')
         (self.workspace / 'repo/scripts').mkdir(parents=True)
-        shutil.copy(SCRIPTS / 'game.json', self.workspace / 'repo/scripts/game.json')
+        shutil.copy(core.REPO / 'scripts/game.json', self.workspace / 'repo/scripts/game.json')
         for module in (core, roms):
             for target, value in (('WORKSPACE', self.workspace), ('REPO', self.workspace / 'repo')):
                 p = patch.object(module, target, value)
@@ -91,7 +91,7 @@ class Variants(unittest.TestCase):
             return find_rom(variant=variant, data=self.data, directories=[self.roms], env={}, **kwargs)
 
     def test_this_repositorys_variants_validate(self):
-        data = load_game(SCRIPTS / 'game.json')
+        data = load_game(core.REPO / 'scripts/game.json')
         self.assertTrue(data['variants'])
         self.assertEqual(select_variant(data, None, {}), data['variants'][0])
 
@@ -217,10 +217,10 @@ class Variants(unittest.TestCase):
         with patch.dict('os.environ', {}, clear=False):
             os.environ.pop(f'{p}_VARIANT', None)
             self.assertEqual(core.apk_name(args), f"{self.data['cli']['stem']}-latest.apk")
-            self.assertEqual(core.game_dir(args), self.workspace / load_game(SCRIPTS / 'game.json')['variants'][0]['gameFolder'])
-        args.variant = load_game(SCRIPTS / 'game.json')['variants'][-1]['id'] or None
+            self.assertEqual(core.game_dir(args), self.workspace / load_game(core.REPO / 'scripts/game.json')['variants'][0]['gameFolder'])
+        args.variant = load_game(core.REPO / 'scripts/game.json')['variants'][-1]['id'] or None
         if args.variant:
-            self.assertEqual(core.apk_name(args), load_game(SCRIPTS / 'game.json')['variants'][-1]['apk'])
+            self.assertEqual(core.apk_name(args), load_game(core.REPO / 'scripts/game.json')['variants'][-1]['apk'])
 
     def test_invalid_variants_rejected(self):
         bad = [

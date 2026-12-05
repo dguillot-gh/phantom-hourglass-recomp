@@ -1,6 +1,6 @@
 # The build CLI names no game: everything game-specific comes from scripts/game.json (items 1.4 and 1.5 of the engine
 # plan). Checked two ways: no game's names in the CLI's code, and the same CLI driven by the OTHER game's game.json
-# (tests/fixtures holds both games' files; the one of this repository must match scripts/game.json).
+# (Phantom Tracks: both games' scripts/game.json are in games/; the one being built is core.REPO's).
 import contextlib
 import hashlib
 import io
@@ -21,8 +21,8 @@ from ntrbuild.core import BuildError
 from ntrbuild.roms import find_rom, load_game
 
 SCRIPTS = Path(__file__).resolve().parents[1]
-FIXTURES = sorted((SCRIPTS / 'tests/fixtures').glob('*-game.json'))
-THIS = load_game(SCRIPTS / 'game.json')
+FIXTURES = sorted(core.ROOT.glob('games/*/scripts/game.json'))
+THIS = load_game(core.REPO / 'scripts/game.json')
 OTHER_JSON = next(f for f in FIXTURES if load_game(f)['cli']['prefix'] != THIS['cli']['prefix'])
 
 
@@ -32,11 +32,9 @@ def code_without_comments(path):
 
 class NoGameInCode(unittest.TestCase):
     def test_fixtures(self):
-        # Both games, one of them this repository's own (kept identical to scripts/game.json).
+        # Both games, one of them the game being built.
         self.assertEqual(len(FIXTURES), 2)
-        own = SCRIPTS / f"tests/fixtures/{THIS['cli']['prefix']}-game.json"
-        self.assertEqual(json.loads(own.read_text(encoding='utf-8')),
-                         json.loads((SCRIPTS / 'game.json').read_text(encoding='utf-8')))
+        self.assertIn(core.REPO / 'scripts/game.json', [path.resolve() for path in FIXTURES])
 
     def test_no_game_names_in_the_cli(self):
         names = []
@@ -54,7 +52,7 @@ class NoGameInCode(unittest.TestCase):
     def test_entry_points(self):
         self.assertIn('ntrbuild.cli', (SCRIPTS / 'build.py').read_text(encoding='utf-8'))
         # (An old per-game name, scripts/<prefix>.py, may stay as an alias of build.py.)
-        alias = SCRIPTS / f"{THIS['cli']['prefix']}.py"
+        alias = core.REPO / 'scripts' / f"{THIS['cli']['prefix']}.py"
         if alias.is_file():
             self.assertIn("'build.py'", alias.read_text(encoding='utf-8'))
 

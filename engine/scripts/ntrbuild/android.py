@@ -7,6 +7,7 @@ import uuid
 from pathlib import Path, PurePosixPath
 
 from .core import (
+    ENGINE,
     REPO,
     WORKSPACE,
     BuildError,
@@ -150,7 +151,7 @@ def build_android(args, runner):
     shaders = sorted((ndk / 'shader-tools').glob('**/glslc*')) if ndk.is_dir() else []
     if patched.is_dir() and shaders:
         import sys
-        result = runner.run([sys.executable, REPO / 'tools/check_gles_shaders.py', cmake, shaders[0], patched], check=False)
+        result = runner.run([sys.executable, ENGINE / 'tools/check_gles_shaders.py', cmake, shaders[0], patched], check=False)
         if result.returncode:
             runner.note('WARNING: GLES shader validation failed; software rendering remains available.')
     gradle(runner, base + ['help'] + properties, android)

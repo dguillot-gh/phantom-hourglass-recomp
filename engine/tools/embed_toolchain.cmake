@@ -1,5 +1,5 @@
 # Packs the files the first-run game build needs (TinyCC headers + libs, runtime headers, game config) into a C++
-# source, so PhantomHourglass.exe carries them and nothing has to sit beside it. Run with cmake -P:
+# source, so the program (PhantomHourglass.exe, SpiritTracks.exe) carries them and nothing has to sit beside it. Run with cmake -P:
 #   -DOUT=<file.cpp> -DTCC=<tinycc dir> -DONDEVICE=<tools/ondevice> -DRT=<runtime/include> -DCFG=<frontend/config: one folder per release>
 set(entries "")
 set(count 0)

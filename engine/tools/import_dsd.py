@@ -9,7 +9,8 @@ Developer-only step: run dsd on your own ROM outside the repository, e.g.
   python tools/import_dsd.py work/config/arm9 game/config/cfie/functions.txt
 
 Only addresses, sizes, instruction-set modes and names are written. No code or data leaves the work dir.
-Phantom Hourglass: the zeldaret/ph decomp ships this dsd config (config/usa/arm9), so no local dsd run is needed.
+Phantom Hourglass and Spirit Tracks: the zeldaret/ph and zeldaret/st decomps ship this dsd config (config/usa/arm9),
+so no local dsd run is needed (--title "Phantom Hourglass" / "Spirit Tracks", --code AZEE / BKIE).
 Existing hand-assigned names in the output file are preserved when dsd only has an auto-generated name.
 """
 from __future__ import annotations
@@ -23,7 +24,7 @@ SYM_RE = re.compile(r"^(?P<name>\S+) kind:function\((?P<props>[^)]*(?:\([^)]*\)[
 AUTO_NAME_RE = re.compile(r"^func_(?:ov\d+_)?[0-9a-f]{8}$")
 
 HEADER = """\
-# Function list for The Legend of Zelda: Phantom Hourglass ({code}), or the game named by --code.
+# Function list for The Legend of Zelda: {title} ({code}), or the game named by --code.
 # Facts only: start address, size, instruction set (a = ARM, t = Thumb) and an optional name.
 # Imported with tools/import_dsd.py from a local ds-decomp analysis; names may be edited by hand.
 # Flags after the name column: !dsprot = DS Protect encrypted function (always replaced by a hook).
@@ -91,6 +92,7 @@ def main() -> int:
     ap.add_argument("dsd_arm9_config", type=Path, help="dsd config dir for arm9 (contains symbols.txt)")
     ap.add_argument("output", type=Path)
     ap.add_argument("--code", default="CFIE")
+    ap.add_argument("--title", default="Phantom Hourglass", help="the game's name in the header")
     args = ap.parse_args()
 
     root: Path = args.dsd_arm9_config
@@ -101,7 +103,7 @@ def main() -> int:
 
     existing = load_existing_names(args.output)
     known = load_names_file(args.output.parent / "names.txt")
-    lines = [HEADER.format(code=args.code)]
+    lines = [HEADER.format(code=args.code, title=args.title)]
     total = 0
     named = 0
     for module, sym_path in modules:

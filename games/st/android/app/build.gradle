@@ -3,7 +3,8 @@ plugins {
 }
 
 // The game's C comes from a PC build (scripts/build.py build --generate-only: host build directory/recomp_generated); SDL's source from the same build.
-def repo = projectDir.parentFile.parentFile
+def repo = projectDir.parentFile.parentFile  // the game's folder (games/<game>)
+def engine = new File(repo, '../../engine').canonicalFile  // Phantom Tracks's engine: TinyCC, on-device tools, runtime headers
 def gameMetadata = new groovy.json.JsonSlurper().parse(new File(repo, "scripts/game.json"))
 def slashes = { String p -> p.replace('\\', '/') }  // (CMake reads backslashes as escapes)
 def generated = slashes(project.findProperty('stGeneratedDir') ?: new File(repo, 'build/release/recomp_generated').path)
@@ -122,9 +123,9 @@ android {
 tasks.register('stBuildAssets', Copy) {
     def out = layout.buildDirectory.dir('stbuild-assets/stbuild')
     into out
-    from(new File(repo, 'third_party/tinycc/include')) { into 'tcc/include' }
-    from(new File(repo, 'tools/ondevice')) { include '*.h'; into 'tcc/include' }
-    from(new File(repo, 'runtime/include')) { into 'rt' }
+    from(new File(engine, 'third_party/tinycc/include')) { into 'tcc/include' }
+    from(new File(engine, 'tools/ondevice')) { include '*.h'; into 'tcc/include' }
+    from(new File(engine, 'runtime/include')) { into 'rt' }
     from(new File(repo, 'frontend/config')) { into 'config' }
 }
 if (project.hasProperty('stShell')) preBuild.dependsOn 'stBuildAssets'

@@ -15,7 +15,7 @@ from unittest.mock import patch
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from ntrbuild.cli import parser
-from ntrbuild.core import REPO, BuildError, Runner
+from ntrbuild.core import ENGINE, REPO, BuildError, Runner
 from ntrbuild.desktop import package, read_artifacts, validate_built_module
 from ntrbuild.roms import Rom, load_game
 
@@ -44,7 +44,8 @@ class InstallTests(unittest.TestCase):
             f'add_executable({STEM} main.c)\nset({U}_CONFIG_CODE "")\nset({U}_ROM_CODE "")\n'
             f'if({U}_ROM)\n  add_library({P}_game MODULE module.c)\n'
             f'  set({U}_CONFIG_CODE {USA.lower()})\n  set({U}_ROM_CODE {USA.lower()})\nendif()\n'
-            + 'include("' + (REPO / 'cmake/InstallGame.cmake').as_posix() + '")\n')
+            + 'set(NTR_GAME_DIR "' + REPO.as_posix() + '")\n'
+            + 'include("' + (ENGINE / 'cmake/InstallGame.cmake').as_posix() + '")\n')
         self.rom_path = self.root / 'synthetic.nds'
         self.rom_path.write_bytes(b'synthetic test data; not a game')
         self.digest = hashlib.sha1(self.rom_path.read_bytes()).hexdigest()

@@ -23,13 +23,13 @@ def sh(cmd):
     return subprocess.run([adb, "-s", serial, "shell", cmd], capture_output=True, text=True, env=env, check=False).stdout
 
 
-data = "/data/local/tmp/ph-hot.data"
+data = "/data/local/tmp/ntr-hot.data"
 print(sh(f"simpleperf record --app {pkg} -e cpu-clock -f 2000 --duration {secs} -o {data} 2>&1 | tail -2"))
 rep = sh(f"simpleperf report -i {data} --sort dso,symbol --percent-limit 0 2>/dev/null")
 rows, game_total = [], 0.0
 for line in rep.splitlines():
     m = re.match(r"\s*([\d.]+)%\s+\S*\s+(\S+)\s+(fn_\w+)", line)
-    if m and "libph_game" in m.group(2):
+    if m and re.search(r"lib\w+_game", m.group(2)):  # (libph_game.so, libst_game.so)
         rows.append((float(m.group(1)), m.group(3)))
         game_total += float(m.group(1))
 total_line = [l for l in rep.splitlines() if l.startswith(("Event count", "Samples"))]

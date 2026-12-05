@@ -8,7 +8,7 @@ import urllib.request
 from pathlib import Path
 
 from .android import sdk_path
-from .core import REPO, BuildError
+from .core import ENGINE, REPO, BuildError
 from .roms import load_game
 
 
@@ -39,7 +39,7 @@ def build_device_llvm(args, runner):
                 tar.extractall(work, members=members, filter='data')
             archive.unlink()
         runner.action(f'Download official LLVM {version} and safely extract sources', download)
-    common = ['-G', 'Ninja', '-C', REPO / 'cmake/cache/DeviceLLVMCommon.cmake']
+    common = ['-G', 'Ninja', '-C', ENGINE / 'cmake/cache/DeviceLLVMCommon.cmake']
     native = work / 'native'
     cross = work / 'android'
     suffix = '.exe' if os.name == 'nt' else ''
@@ -47,7 +47,7 @@ def build_device_llvm(args, runner):
         runner.run(['cmake', '-S', source / 'llvm', '-B', native, *common, '-DLLVM_ENABLE_PROJECTS=clang'])
         runner.run(['cmake','--build',native,'--parallel',args.jobs,'--target','llvm-tblgen','llvm-min-tblgen','clang-tblgen'])
     runner.run(['cmake','-S',source / 'llvm','-B',cross,'-G','Ninja',
-        '-C',REPO / 'cmake/cache/DeviceLLVMAndroid.cmake',
+        '-C',ENGINE / 'cmake/cache/DeviceLLVMAndroid.cmake',
         f'-DCMAKE_TOOLCHAIN_FILE={ndk}/build/cmake/android.toolchain.cmake',
         f'-DLLVM_NATIVE_TOOL_DIR={native}/bin',
         f'-DLLVM_TABLEGEN={native}/bin/llvm-tblgen{suffix}',

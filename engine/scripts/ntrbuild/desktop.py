@@ -5,7 +5,9 @@ import shutil
 from pathlib import Path
 
 from .core import (
+    ENGINE,
     REPO,
+    ROOT,
     BuildError,
     build_dir,
     cmake_version,
@@ -28,8 +30,8 @@ def build(args, runner):
     preset = args.preset or host_preset()
     msvc_environment(runner)
     cmake, _ = cmake_version(runner)
-    if not runner.env.get('MELONDS_DIR') and not (REPO / 'third_party/melonDS/src/NDS.cpp').is_file():
-        runner.run(['git', '-C', REPO, 'submodule', 'update', '--init', '--depth', '1', '--', 'third_party/melonDS'])
+    if not runner.env.get('MELONDS_DIR') and not (ENGINE / 'third_party/melonDS/src/NDS.cpp').is_file():
+        runner.run(['git', '-C', ROOT, 'submodule', 'update', '--init', '--depth', '1', '--', 'engine/third_party/melonDS'])
     if args.tests and not args.preset:
         preset += '-tests'
     command = [cmake, '--preset', preset, f'-D{prefix().upper()}_ROM={rom.path if rom else ""}',

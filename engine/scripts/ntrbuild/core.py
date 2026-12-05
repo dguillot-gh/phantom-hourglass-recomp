@@ -12,8 +12,24 @@ import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[2]
-WORKSPACE = REPO.parent
+# Phantom Tracks: the engine (engine/: this CLI, tools, third_party, cmake) and the game being built (games/<game>/:
+# scripts/game.json, CMakePresets.json, android/, build/). The game's own scripts/build.py sets NTR_GAME_DIR.
+ENGINE = Path(__file__).resolve().parents[2]
+ROOT = ENGINE.parent  # the repository
+
+
+def _game_dir():
+    if os.environ.get('NTR_GAME_DIR'):
+        return Path(os.environ['NTR_GAME_DIR']).resolve()
+    here = Path.cwd().resolve()
+    for path in (here, *here.parents):
+        if (path / 'scripts/game.json').is_file() and path.parent == ROOT / 'games':
+            return path
+    raise SystemExit('Which game? Run games/<game>/scripts/build.py, or set NTR_GAME_DIR to a games/<game> folder.')
+
+
+REPO = _game_dir()  # the game's folder
+WORKSPACE = ROOT.parent  # the folder around the repository: ROMs, logs, game folders, APKs
 
 
 class BuildError(Exception):
@@ -201,6 +217,6 @@ def copy_once(source, destination):
 
 def safe_destination(path):
     path = Path(path).resolve()
-    if REPO.is_relative_to(path) or path.is_relative_to(REPO / 'build'):
+    if REPO.is_relative_to(path) or ROOT.is_relative_to(path) or path.is_relative_to(REPO / 'build'):
         raise BuildError(f'Refusing to install over source/build/workspace: {path}')
     return path
