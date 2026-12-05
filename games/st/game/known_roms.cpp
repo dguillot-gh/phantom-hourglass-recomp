@@ -24,6 +24,8 @@ static const KnownRom kKnownRoms[] = {
      "The Legend of Zelda - Spirit Tracks (Europe) (En,Fr,De,Es,It)", true, 0},
     {"25754d08acf6d38b1faf79d2817a798e740dacd1", "", 0, "BKIP", "Europe (PT-BR)",
      "The Legend of Zelda - Spirit Tracks (Europe) (PT-BR)", true, 0},
+    {"573c95f60bc0a1e6d00076066dbf84cbd2cf52c5", "0d771b9d", 100745312, "BKIP", "Europe (D-pad patch PT-BR)",
+     "The Legend of Zelda - Spirit Tracks (Europe) (D-pad patch PT-BR)", true, 0},
     {"dcb221a89acb894503a461c2c7d4cfdad9a06b68", "", 0, "BKIP", "Europe (Rev 1)",
      "The Legend of Zelda - Spirit Tracks (Europe) (En,Fr,De,Es,It) (Rev 1)", true, 1},
     {"b9096f46e9163750a9e3f6c2fc0758e6094b6135", "", 0, "BKIP", "Europe (Rev 1)",

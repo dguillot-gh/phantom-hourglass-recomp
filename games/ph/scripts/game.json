@@ -14,6 +14,7 @@
   ],
   "roms": {
     "4c8f52dd719918bbcd46e73a8bae8628139c1b85": "USA (clean)",
+    "106ea240a9247d36dda67336439667898abbb98e": "USA (PT-BR)",
     "7e0d26d143992f1eee182b24f1abb9e7f038eacf": "USA (D-pad patch)",
     "2e61c66d449c64e4d79a4b8694712803f45878c1": "USA (D-pad patch PT-BR)",
     "8915d99da2dd99bd2c05bc7a79fd2660a5e8ce5e": "USA (Button controls patch)",
@@ -53,6 +54,11 @@
   },
   "romMetadata": {
     "4c8f52dd719918bbcd46e73a8bae8628139c1b85": {
+      "gameCode": "AZEE",
+      "region": "usa",
+      "priority": 4
+    },
+    "106ea240a9247d36dda67336439667898abbb98e": {
       "gameCode": "AZEE",
       "region": "usa",
       "priority": 4
