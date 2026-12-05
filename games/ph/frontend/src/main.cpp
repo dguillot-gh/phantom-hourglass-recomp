@@ -20,6 +20,11 @@
 //                        [--scale 2|4|6|8] [--continue] [--wide] [--wide21] [--wide1610] [--textures pixels|smooth|sharp|xbr]
 //                        [--fixes 0-3] [--language auto|en|fr|de|it|es] [--hd-text] [--setup] [--no-launcher]
 //                        [--pad-mode auto|controller|touch] [--interpolate] [--fps-probe] [--gx-probe] [--gx-check] [--gx-dump-at-frame N]
+//                        [--dev] [--load-state FILE]
+// --dev (or dev=1 in settings.ini): the developer-only test state library on the menu's Dev category ("Jump to": the
+// *.state files in the data folder's teststates/, each labelled by a .txt beside it or its file name). Never shown
+// otherwise. --load-state FILE: loads that state as the game starts (a path, or a name in teststates/), for scripted
+// tests; it needs no --dev.
 // --pad-mode: the Controls setting for this run (a scripted test starts from the defaults, Auto, which uses Button
 // actions' pointer only while a controller is connected; controller: the script's D-pad and A drive the pointer).
 // --interpolate: the 3D at 60 fps, blended between the game's 30 Hz scenes (runtime/src/gx_stream.cpp). The probes
@@ -124,6 +129,7 @@ constexpr int kWide1610Extra = 26;  // 256 + 2 x 26 = 308 pixels across 192, 16:
 // Phantom Hourglass's Menu button on the touch screen (DS pixels, the HUD's bottom band, at the left): a gamepad's
 // Start taps it, since the game opens its menu only by touch (issue #24).
 constexpr int kMenuButtonX = 20, kMenuButtonY = 182;
+constexpr int kTestSlot = 98;  // (load_slot_ while a developer test state loads: not a file slot)
 constexpr int kResumeSlot = 99;  // the state written at quit, for Continue (resume.*)
 // Migrate (PC launcher): a save state made with another ROM of this game, opened with that ROM (migrate\).
 struct Migration {
@@ -235,6 +241,34 @@ uint8_t resolve_language(int lang, bool europe) {
     return uint8_t(kLangEn);
 }
 
+// ---- the developer test state library: teststates/*.state in the data folder -------------------------------------
+// Each state's label: the first line of a .txt of the same name beside it, else the file name. Sorted by file name.
+struct TestState {
+    fs::path file;
+    std::string label;
+};
+
+std::vector<TestState> list_test_states(const fs::path& data_dir) {
+    std::vector<TestState> out;
+    std::error_code ec;
+    for (const auto& e : fs::directory_iterator(data_dir / "teststates", ec)) {
+        if (!e.is_regular_file(ec) || e.path().extension() != ".state") continue;
+        TestState t{e.path(), e.path().stem().string()};
+        fs::path txt = e.path();
+        txt.replace_extension(".txt");
+        if (std::ifstream f(txt); f) {
+            std::string line;
+            if (std::getline(f, line) && !line.empty()) {
+                if (line.back() == '\r') line.pop_back();
+                if (!line.empty()) t.label = line;
+            }
+        }
+        out.push_back(std::move(t));
+    }
+    std::sort(out.begin(), out.end(), [](const TestState& a, const TestState& b) { return a.file < b.file; });
+    return out;
+}
+
 // ---- settings.ini: a few key=value lines --------------------------------------------------------------------------
 struct Settings {
     Layout layout = Layout::Bottom;
@@ -260,6 +294,7 @@ struct Settings {
     bool pad_play = true;  // Button actions: Link's sword, roll and talk on the buttons (ph_actions.hpp)
     ntr::ButtonMap buttons = ntr::default_button_map();  // the pad editor's map (button_map.hpp)
     bool perf_log = false;  // developer option: the frame timing log in log.txt too (perf_log.hpp)
+    bool dev = false;       // developer only, by hand (dev=1): the test state library on the menu (--dev for one run)
 };
 
 Settings load_settings(const fs::path& p) {
@@ -291,6 +326,7 @@ Settings load_settings(const fs::path& p) {
         else if (k == "hd_text") s.hd_text = v == "1";
         else if (k == "interpolate") s.interp = v == "1";
         else if (k == "perf_log") s.perf_log = v == "1";
+        else if (k == "dev") s.dev = v == "1";
         else if (k == "subtitles") s.subtitles = v == "1";
         else if (k == "pad_play") s.pad_play = v == "1";
         else if (k == "pad_mode") s.pad_mode = std::clamp(std::atoi(v.c_str()), 0, 2);
@@ -329,6 +365,7 @@ void save_settings(const fs::path& p, const Settings& s) {
     f << "pad_mode=" << s.pad_mode << "\n";
     f << "pad_map=" << ntr::pad_map_string(s.buttons) << "\n";
     f << "key_map=" << ntr::key_map_string(s.buttons) << "\n";
+    if (s.dev) f << "dev=1\n";  // (developer only: written back only when set by hand)
 }
 
 ntr::VideoSettings video_for(const Settings& s) {
@@ -483,6 +520,9 @@ struct Shared {
     // of text shown over the game for a moment ("Saved to slot 3"); a count of changes to the slots' files.
     std::atomic<int> state_save{0}, state_load{0};
     fs::path state_dir;
+    // A test state to load (developer: the menu's Jump to, or --load-state), by the main thread; empty: none.
+    std::mutex test_state_mutex;
+    fs::path test_state_load;
     std::mutex note_mutex;
     std::string note;
     uint64_t note_until = 0;
@@ -643,6 +683,14 @@ public:
         }
         if (const int slot = s_.state_save.exchange(0)) start_save(slot);
         if (const int slot = s_.state_load.exchange(0)) start_load(slot);
+        {
+            fs::path test;
+            {
+                std::lock_guard<std::mutex> lock(s_.test_state_mutex);
+                if (!load_slot_) test.swap(s_.test_state_load);
+            }
+            if (!test.empty()) start_load_test(test);
+        }
         if (blow != last_blow_ && ph::padhooks::debug()) std::fprintf(stderr, "pad: blow %s\n", blow ? "on" : "off");
         last_blow_ = blow;
         ntr::set_mic_blow(blow);
@@ -760,6 +808,7 @@ public:
             why += ". Migrate in the launcher (Settings, Game files) brings its progress over";
 #endif
         if (slot == kResumeSlot) return s_.say(ok ? "Continued from where you left off" : "Could not continue: " + why);
+        if (slot == kTestSlot) return s_.say(ok ? "Test state " + test_name_ : "Test state " + test_name_ + " not loaded: " + why);
         s_.say(ok ? "Loaded slot " + std::to_string(slot) : "Slot " + std::to_string(slot) + " not loaded: " + why);
     }
 
@@ -791,6 +840,16 @@ private:
                                               : "Slot " + std::to_string(slot) + " is empty");
         load_slot_ = slot;
         std::fprintf(stderr, "state: loading slot %d (%zu KB)\n", slot, data.size() / 1024);
+        rt_->request_load_state(std::move(data));
+    }
+
+    // A developer test state (teststates/, or --load-state): any file, not a slot.
+    void start_load_test(const fs::path& file) {
+        std::vector<uint8_t> data = read_file(file);
+        if (data.empty()) return s_.say("Test state not loaded: cannot read " + file.filename().string());
+        load_slot_ = kTestSlot;
+        test_name_ = file.stem().string();
+        std::fprintf(stderr, "state: loading test state %s (%zu KB)\n", file.string().c_str(), data.size() / 1024);
         rt_->request_load_state(std::move(data));
     }
 
@@ -1110,6 +1169,7 @@ private:
     std::vector<ScriptStep> script_;
     uint64_t exit_after_;
     uint64_t bench_start_ns_ = 0;
+    std::string test_name_;  // the developer test state loading (kTestSlot)
     bool unpaced_;
     ntr::Runtime* rt_ = nullptr;
     ntr::Frame last_{};  // (a copy: the runtime's goes when on_frame returns)
@@ -1744,6 +1804,8 @@ int main(int argc, char** argv) {
     fs::path rom_path, save_path, data_dir, script_path, module_path = ntr::default_module_path();
     uint64_t exit_after = 0;
     int pad_mode_arg = -1;  // --pad-mode
+    bool dev_arg = false;
+    fs::path load_state_arg;
     bool fullscreen_arg = false, unpaced = false, read_only_save = false, continue_arg = false, wide_arg = false, wide21_arg = false, wide1610_arg = false;
     bool fps_probe_arg = false, hd_text_arg = false, setup_arg = false, no_launcher_arg = false;
     int migrate_arg = 0;
@@ -1765,6 +1827,8 @@ int main(int argc, char** argv) {
         else if (a == "--scale" && has) scale_arg = std::atoi(argv[++i]);
         else if (a == "--fullscreen") fullscreen_arg = true;
         else if (a == "--unpaced") unpaced = true;
+        else if (a == "--dev") dev_arg = true;
+        else if (a == "--load-state" && has) load_state_arg = argv[++i];
         else if (a == "--read-only-save") read_only_save = true;
         else if (a == "--continue") continue_arg = true;
         else if (a == "--start-slot" && has) migration.slot = std::atoi(argv[++i]);  // (Android Migrate: ROM, --module given)
@@ -1990,6 +2054,18 @@ int main(int argc, char** argv) {
     shared.rom_patched = rom_patched;
     shared.shot_dir = data_dir / "screenshots";
     shared.state_dir = data_dir / "states";
+    // Developer: the test state library on the menu (--dev, or dev=1 by hand), and a state to start from.
+    const bool dev = dev_arg || settings.dev;
+    std::vector<TestState> test_states = dev ? list_test_states(data_dir) : std::vector<TestState>{};
+    [[maybe_unused]] int test_state_pick = 0;  // (the PC menu; Android: --load-state only for now)
+    if (!load_state_arg.empty()) {
+        std::error_code ec;
+        fs::path f = load_state_arg;
+        if (!fs::exists(f, ec)) f = data_dir / "teststates" / load_state_arg;
+        if (!fs::exists(f, ec) && f.extension() != ".state") f += ".state";
+        if (!fs::exists(f, ec)) return error_box("--load-state: no such state: " + load_state_arg.string()), 2;
+        shared.test_state_load = f;  // (taken by the game thread once it runs)
+    }
     shared.achievements.load(data_dir / "saves" / "achievements.txt", read_only_save || testing);
     ph::live_achievements.store(&shared.achievements);
     Host host(shared, window, audio, std::move(script), exit_after, unpaced);
@@ -2137,6 +2213,12 @@ int main(int argc, char** argv) {
         ms.pad_play = settings.pad_play;
         ms.pad_mode = settings.pad_mode;
         ms.rom_patched = rom_patched;
+        ms.dev = dev;
+        if (dev) {
+            if (menu.category == 4) test_states = list_test_states(data_dir);  // (files added while it runs show up)
+            for (const TestState& t : test_states) ms.test_states.push_back(t.label);
+            ms.test_state = test_state_pick;
+        }
         if (menu.page == 2) ms.achievements = shared.achievements.snapshot();
         return ms;
     };
@@ -2181,6 +2263,13 @@ int main(int argc, char** argv) {
         }
         if (r == ntr::MenuResult::Continue) {
             shared.state_load = kResumeSlot;
+            menu.open = false;
+        }
+        test_state_pick = ms.test_state;
+        if (r == ntr::MenuResult::LoadTestState && !test_states.empty()) {  // (developer: back to the game to see it)
+            const size_t at = size_t(std::clamp(ms.test_state, 0, int(test_states.size()) - 1));
+            std::lock_guard<std::mutex> lock(shared.test_state_mutex);
+            shared.test_state_load = test_states[at].file;
             menu.open = false;
         }
         if (r == ntr::MenuResult::ResetAchievements) {

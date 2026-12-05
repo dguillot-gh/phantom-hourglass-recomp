@@ -66,6 +66,13 @@ public class GameActivity extends SDLActivity {
         // Benchmark (adb: am start ... --ez unpaced true --ei exit_after 1320): as fast as it goes, then quit; the
         // log says how long the frames took ("bench:").
         if (getIntent() != null && getIntent().getBooleanExtra("unpaced", false)) args.add("--unpaced");
+        // Developer only, hidden (no setting in the app): adb am start ... --ez dev true (the test state library,
+        // where the menu has it) and --es load_state <name in teststates/ or a path> (start from that state).
+        if (getIntent() != null && (getIntent().getBooleanExtra("dev", false) || prefs.getBoolean("dev", false))) args.add("--dev");
+        if (getIntent() != null && getIntent().getStringExtra("load_state") != null) {
+            args.add("--load-state");
+            args.add(getIntent().getStringExtra("load_state"));
+        }
         if (getIntent() != null && getIntent().getIntExtra("exit_after", 0) > 0) {
             args.add("--exit-after-frames");
             args.add(String.valueOf(getIntent().getIntExtra("exit_after", 0)));

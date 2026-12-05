@@ -52,9 +52,14 @@ struct MenuState {
     bool pad_play = true;      // Button actions: the game's actions on the buttons (<game>_actions.hpp)
     bool rom_patched = false;  // a game built from a D-pad patched ROM: its own code does that (Button actions off)
     AchievementsSnapshot achievements{};  // the Trophies page (empty: the game has none yet, "Coming soon")
+    // Developer only (--dev or dev=1 in settings.ini; never shown to players): the test state library, the states in
+    // the data folder's teststates/ (labels), and the one chosen; "Jump to" loads it (MenuResult::LoadTestState).
+    bool dev = false;
+    std::vector<std::string> test_states;
+    int test_state = 0;
 };
 
-enum class MenuResult { None, Changed, Quit, SaveState, LoadState, Continue, ResetAchievements, ReportBug };
+enum class MenuResult { None, Changed, Quit, SaveState, LoadState, Continue, ResetAchievements, ReportBug, LoadTestState };
 
 class Menu {
 public:
