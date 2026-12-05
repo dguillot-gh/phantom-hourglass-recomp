@@ -9,7 +9,11 @@ jobs:
       fail-fast: false
       matrix:
         python: ['3.12', '3.14']
+        game: [ph, st]
     runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: games/${{ matrix.game }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v5

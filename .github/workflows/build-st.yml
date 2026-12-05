@@ -1,19 +1,21 @@
 # Builds SpiritTracks.exe the way a player downloads it: the program only (recompiler + TinyCC + its build files
 # inside), no ROM and no game. On first run it asks for the player's own ROM and builds the game itself.
-name: Build (Windows, Linux, Android)
-# Runs only when asked: the "Run workflow" button (Actions tab), or pushing a tag named build-* (git tag build-N; git push <remote> build-N).
+name: Build Spirit Tracks (Windows, Linux, Android)
+# Phantom Tracks: this game's builds, from games/st/ (the engine from engine/). Runs only when asked: the
+# "Run workflow" button (Actions tab). The tag triggers (build-*, v*, fastcc-*) come back, one prefix per game,
+# with the release stage: both games' workflows are in one repository now.
 on:
   workflow_dispatch:
-  push:
-    # v*: also publish a GitHub Release with the exe and the APK as plain files. fastcc-*: a test build that sits beside
-    # the release (APK com.strecomp.st.fastcc "ST Fast (test)", exe data folder SpiritTracksFast).
-    tags: ['build-*', 'v*', 'fastcc-*']
+defaults:
+  run:
+    working-directory: games/st
 jobs:
   windows:
     runs-on: windows-latest
     defaults:
       run:
         shell: bash
+        working-directory: games/st
     steps:
       - uses: actions/checkout@v5
         with:
@@ -34,8 +36,8 @@ jobs:
           cp "$(ls "$L"/bin/clang-[0-9]*.exe | head -1)" "$P/clang.exe"
           cp "$L"/bin/ld.lld.exe "$L"/bin/libLLVM-*.dll "$L"/bin/libclang-cpp.dll "$L"/bin/libc++.dll "$L"/bin/libunwind.dll "$P/"
           # memcpy and friends from msvcrt.dll, like the TinyCC build
-          "$L"/bin/llvm-dlltool -m i386:x86-64 -d third_party/tinycc/win32/lib/msvcrt.def -l "$P/libmsvcrt.a"
-          cp tools/ondevice/dllstart.c tools/ondevice/chkstk_ms.S "$P/"
+          "$L"/bin/llvm-dlltool -m i386:x86-64 -d ../../engine/third_party/tinycc/win32/lib/msvcrt.def -l "$P/libmsvcrt.a"
+          cp ../../engine/tools/ondevice/dllstart.c ../../engine/tools/ondevice/chkstk_ms.S "$P/"
           ls -la "$P"
           echo "ST_PC_CLANG_DIR=$(cygpath -m "$P")" >> "$GITHUB_ENV"
       - name: Configure
@@ -72,7 +74,7 @@ jobs:
       - uses: actions/upload-artifact@v6
         with:
           name: SpiritTracks-windows
-          path: out/SpiritTracks
+          path: games/st/out/SpiritTracks
   android:
     # The shell APK: the program only (recompiler + TinyCC inside); the player imports their ROM and it builds on the phone.
     runs-on: ubuntu-latest
@@ -146,7 +148,7 @@ jobs:
       - name: SDL source
         run: git clone --depth 1 -b release-3.4.22 https://github.com/libsdl-org/SDL.git "$RUNNER_TEMP/sdl3-src"
       - name: Phone clang + lld for the optimised game build (GameOptimizer.java)
-        run: python3 tools/ondevice/fetch_termux_clang.py "$RUNNER_TEMP/device-clang"
+        run: python3 ../../engine/tools/ondevice/fetch_termux_clang.py "$RUNNER_TEMP/device-clang"
       - name: Build shell APK
         env:
           ST_KEYSTORE_PASSWORD: ${{ secrets.ST_KEYSTORE_PASSWORD }}
@@ -160,7 +162,7 @@ jobs:
       - uses: actions/upload-artifact@v6
         with:
           name: SpiritTracks-android-shell
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: games/st/android/app/build/outputs/apk/debug/app-debug.apk
   linux:
     # The Linux AppImage: the program only (recompiler + TinyCC inside), like the exe; the game is built from the
     # player's ROM on the first start. Built on Ubuntu 22.04 so it runs on distros with glibc 2.35 or newer.
@@ -226,7 +228,7 @@ jobs:
       - uses: actions/upload-artifact@v6
         with:
           name: SpiritTracks-linux
-          path: out
+          path: games/st/out
   release:
     # Only for v* tags: one Release per version, the files attached as they are (no zip), no game data in either.
     if: startsWith(github.ref, 'refs/tags/v')
@@ -234,6 +236,9 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    defaults:
+      run:
+        working-directory: .
     steps:
       - uses: actions/download-artifact@v7
         with:
