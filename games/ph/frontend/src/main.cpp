@@ -860,12 +860,30 @@ private:
         if (frames_ > video_asked_ + 2)
             s_.compute_failed = view.gpu && view.compute && rt_->video().renderer == ntr::Renderer::OpenGL;
 
+        // Two-screen 3D (as Spirit Tracks): the title screen (the seagulls) draws its 3D on both screens, the top one
+        // frame and the bottom the next, engine A moving between them (POWCNT1); each screen meanwhile shows engine B's
+        // copy of its last picture, 256 pixels wide. In widescreen with a GPU renderer each screen went from the wide
+        // picture to a 4:3 one every frame, the layout with it: 3D on alternate screens and the framing jumping.
+        // While engine A changes screens every frame, each screen shows engine A's own (wide) picture from the frame it
+        // was last there, kept by the presenter, and both screens are wide (wide_layer 2).
+        // (Spirit Tracks also sets ffcc_join_screens, a projection fix for the gap its tall split view leaves between
+        // the screens; left off here until a recording shows Phantom Hourglass needs it.)
+        const int extra = view.wide ? frame.wide_extra : 0;  // (0 until the renderer has made the change)
+        const bool moved = last_wide_layer_ >= 0 && frame.wide_layer != last_wide_layer_;
+        last_wide_layer_ = frame.wide_layer;
+        dual_run_ = moved ? std::min(dual_run_ + 1, 1000) : 0;
+        dual_still_ = moved ? 0 : std::min(dual_still_ + 1, 1000);
+        dual_3d_ = extra > 0 && frame.gl_texture && (dual_run_ >= 4 || (dual_3d_ && dual_still_ < 3));
+        ph::set_dual_screen_3d(dual_3d_);
+        if (extra > 0 && frame.gl_texture && (moved || dual_3d_)) gl_->hold_wide(frame);
+        const auto layer_wide = [&](int layer) { return extra > 0 && (dual_3d_ || layer == frame.wide_layer); };
+        const auto layer_held = [&](int layer) { return dual_3d_ && layer != frame.wide_layer; };
+
         int w = 0, h = 0;
         SDL_GetWindowSizeInPixels(window_, &w, &h);
         const float ui = std::max(1.0f, SDL_GetWindowDisplayScale(window_));
-        const int extra = view.wide ? frame.wide_extra : 0;  // (0 until the renderer has made the change)
         s_.wide_extra = extra;
-        s_.wide_layer = frame.wide_layer;
+        s_.wide_layer = dual_3d_ ? 2 : frame.wide_layer;
         std::array<ntr::HudMove, 32> frame_hud{};
         int frame_hud_count = 0;
         {
@@ -885,37 +903,39 @@ private:
         const bool two_displays = ntr::second::begin(second_w, second_h);
         if (two_displays) {
             const ntr::DualViews d = ntr::compute_views_dual(float(w), float(h), float(second_w), float(second_h),
-                                                           ntr::second::layer(), view.stretch, extra, frame.wide_layer);
+                                                           ntr::second::layer(), view.stretch, extra,
+                                                           dual_3d_ ? 2 : frame.wide_layer);
             v = d.views;
             const int sl = d.second_layer;
             gl_->begin(second_w, second_h);
-            gl_->screen(frame, sl, d.second, view.smooth, extra > 0);
-            const bool wide_here = extra > 0 && frame.wide_layer == sl;
-            gl_->draw_hd_text(sl, d.second, wide_here ? extra : 0, wide_here ? frame_hud.data() : nullptr,
-                              wide_here ? frame_hud_count : 0);
+            gl_->screen(frame, sl, d.second, view.smooth, extra > 0, layer_held(sl));
+            const bool hud_here = extra > 0 && frame.wide_layer == sl;
+            gl_->draw_hd_text(sl, d.second, layer_wide(sl) ? extra : 0, hud_here ? frame_hud.data() : nullptr,
+                              hud_here ? frame_hud_count : 0);
             ntr::second::end();
         } else {
             const Layout shown = view.layout == Layout::Top && s_.pointer_shown.load() ? Layout::Bottom : view.layout;
-            v = ntr::compute_views(float(w), float(h), shown, view.stretch, extra, frame.wide_layer);
+            v = ntr::compute_views(float(w), float(h), shown, view.stretch, extra, dual_3d_ ? 2 : frame.wide_layer);
         }
         gl_->begin(w, h);
         if (v.top_shown) {
-            gl_->screen(frame, 0, v.top, view.smooth, extra > 0);
+            gl_->screen(frame, 0, v.top, view.smooth, extra > 0, layer_held(0));
             const bool wide_top = extra > 0 && frame.wide_layer == 0;
-            gl_->draw_hd_text(0, v.top, wide_top ? extra : 0, wide_top ? frame_hud.data() : nullptr,
+            gl_->draw_hd_text(0, v.top, layer_wide(0) ? extra : 0, wide_top ? frame_hud.data() : nullptr,
                               wide_top ? frame_hud_count : 0);
         }
         if (v.bottom_shown) {
-            gl_->screen(frame, 1, v.bottom, view.smooth, extra > 0);
+            gl_->screen(frame, 1, v.bottom, view.smooth, extra > 0, layer_held(1));
             const bool wide_bot = extra > 0 && frame.wide_layer == 1;
-            gl_->draw_hd_text(1, v.bottom, wide_bot ? extra : 0, wide_bot ? frame_hud.data() : nullptr,
+            const int bot_extra = layer_wide(1) ? extra : 0;
+            gl_->draw_hd_text(1, v.bottom, bot_extra, wide_bot ? frame_hud.data() : nullptr,
                               wide_bot ? frame_hud_count : 0);
             if (!v.top_shown && view.subtitles) {
-                gl_->draw_top_subtitles_on_bottom(v.bottom, wide_bot ? extra : 0, ui);
+                gl_->draw_top_subtitles_on_bottom(v.bottom, bot_extra, ui);
             }
             if (s_.pointer_shown.load()) {  // Button actions' pointer: a ring with a dot, dark edged
-                const float sx = v.bottom.w / (256.0f + 2.0f * float(wide_bot ? extra : 0)), sy = v.bottom.h / 192.0f;
-                const float cx = v.bottom.x + (pointer_.x() + float(wide_bot ? extra : 0)) * sx;
+                const float sx = v.bottom.w / (256.0f + 2.0f * float(bot_extra)), sy = v.bottom.h / 192.0f;
+                const float cx = v.bottom.x + (pointer_.x() + float(bot_extra)) * sx;
                 const float cy = v.bottom.y + pointer_.y() * sy;
                 const float u = std::max(1.0f, sy);  // one DS pixel
                 auto ring = [&](float r, float t, uint32_t argb) {
@@ -933,10 +953,11 @@ private:
         // The minimap: the screen not shown, small, where the phone's pad put it (ntr::pad::map_*), like a game's
         // corner map. The same picture as that screen would show, kept to its own shape inside the rectangle.
         // (Hidden while the game shows no HUD for half a second: cutscenes. DsPad hides its frame too.)
-        ntr::pad::map_hidden.store(frame.hud_absent >= 30 || two_displays);  // (two displays: each shows its screen)
-        if (v.top_shown != v.bottom_shown && !two_displays && ntr::pad::map_w.load() > 0 && ntr::pad::map_h.load() > 0 && frame.hud_absent < 30) {
+        // (Two-screen 3D: both screens are shown, joined.)
+        ntr::pad::map_hidden.store(frame.hud_absent >= 30 || dual_3d_ || two_displays);  // (two displays: each shows its screen)
+        if (v.top_shown != v.bottom_shown && !two_displays && ntr::pad::map_w.load() > 0 && ntr::pad::map_h.load() > 0 && frame.hud_absent < 30 && !dual_3d_) {
             const int layer = v.top_shown ? 1 : 0;
-            const int layer_extra = layer == frame.wide_layer ? extra : 0;
+            const int layer_extra = layer_wide(layer) ? extra : 0;
             const float aspect = (256.0f + 2.0f * float(layer_extra)) / 192.0f;
             const float bx = float(ntr::pad::map_x.load()), by = float(ntr::pad::map_y.load());
             const float bw = float(ntr::pad::map_w.load()), bh = float(ntr::pad::map_h.load());
@@ -947,7 +968,7 @@ private:
             {
                 const ntr::Rect& main_r = v.top_shown ? v.top : v.bottom;
                 const int main_layer = v.top_shown ? 0 : 1;
-                const int main_extra = main_layer == frame.wide_layer ? extra : 0;
+                const int main_extra = layer_wide(main_layer) ? extra : 0;
                 const float mx = main_r.w / (256.0f + 2.0f * float(main_extra)), my = main_r.h / 192.0f;
                 std::vector<ph::TextBox> boxes;
                 ph::text_boxes(main_layer, boxes);
@@ -961,11 +982,12 @@ private:
                 r.y += dy;
                 ntr::pad::map_dy.store(int(std::lround(dy)));
             }
-            gl_->screen(frame, layer, r, view.smooth, extra > 0);
+            gl_->screen(frame, layer, r, view.smooth, extra > 0, layer_held(layer));
+            const bool hud = layer_extra && layer == frame.wide_layer;
             // (Not the top screen's text when it is already shown as subtitles: drawn twice, at two sizes, the HD
             // font's atlas would be rebuilt every frame.)
             if (!(view.subtitles && layer == 0))
-                gl_->draw_hd_text(layer, r, layer_extra, layer_extra ? frame_hud.data() : nullptr, layer_extra ? frame_hud_count : 0);
+                gl_->draw_hd_text(layer, r, layer_extra, hud ? frame_hud.data() : nullptr, hud ? frame_hud_count : 0);
         }
         // Frames per second: the game's frames shown, counted over a second.
         if (count_game_frame) fps_frames_++;
@@ -1101,6 +1123,10 @@ private:
     bool perf_context_cutscene_ = false;
     std::chrono::steady_clock::time_point perf_end_{};  // when the last frame's wait ended
 
+    int last_wide_layer_ = -1;    // two-screen 3D: the screen engine A was on last frame,
+    int dual_run_ = 0;            // frames in a row it changed screens,
+    int dual_still_ = 0;          // frames since it last did,
+    bool dual_3d_ = false;        // and whether the game is drawing its 3D on both screens
     ntr::PerfHint perf_hint_;
     std::chrono::steady_clock::time_point work_start_{};  // when this frame's work began (the end of the last wait)
 
@@ -2512,12 +2538,12 @@ int main(int argc, char** argv) {
             int tx = 0, ty = 0;
             std::array<ntr::HudMove, 32> hud{};
             int hud_count = 0;
-            if (wide_layer == 1 && wide_extra) {
+            if (wide_layer == 1 && wide_extra) {  // (the HUD moves are engine A's: not in two-screen 3D, 2)
                 std::lock_guard<std::mutex> lock(shared.hud_mutex);
                 hud = shared.hud;
                 hud_count = shared.hud_count;
             }
-            ntr::to_ds(touch_rect, wide_layer == 1 ? wide_extra : 0, mx, my, tx, ty, hud.data(), hud_count);
+            ntr::to_ds(touch_rect, wide_layer != 0 ? wide_extra : 0, mx, my, tx, ty, hud.data(), hud_count);
             shared.touch_x = tx;
             shared.touch_y = ty;
         }

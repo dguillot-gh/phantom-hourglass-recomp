@@ -50,6 +50,7 @@ struct PendingEntry {
 
 std::atomic<bool> g_enabled{false};
 std::atomic<bool> g_ptbr_remap{false};
+std::atomic<bool> g_dual_3d{false};      // two-screen 3D: engine B's text is not shown (set_dual_screen_3d)
 
 uint16_t remap_codepoint(uint16_t ccode) {
     if (!g_ptbr_remap.load(std::memory_order_relaxed)) return ccode;
@@ -212,6 +213,8 @@ void set_hd_text_enabled(bool enabled) {
 bool hd_text_enabled() {
     return g_enabled.load(std::memory_order_relaxed);
 }
+
+void set_dual_screen_3d(bool on) { g_dual_3d.store(on, std::memory_order_relaxed); }
 
 void set_ptbr_glyph_remap(bool enabled) {
     g_ptbr_remap.store(enabled, std::memory_order_relaxed);
@@ -412,10 +415,16 @@ extern "C" void ph_text_oam_flush(NtrCpu* c) {
 
     std::lock_guard<std::mutex> lock(ph::g_mutex);
     auto& pending = ph::g_pending[engine];
-    auto& visible = ph::g_visible[layer];
+    // Two-screen 3D (set_dual_screen_3d): a screen keeps the text engine A drew on it last frame, as the picture shown
+    // there is engine A's from last frame; engine B's (a copy of that frame) goes nowhere.
+    static std::vector<ntr::HdGlyph> unshown_glyphs;
+    static std::vector<ph::TextBox> unshown_boxes;
+    const bool unshown = engine == 1 && ph::g_dual_3d.load(std::memory_order_relaxed);
+    auto& visible = unshown ? unshown_glyphs : ph::g_visible[layer];
+    auto& boxes = unshown ? unshown_boxes : ph::g_box_visible[layer];
     visible.clear();
-    ph::g_box_visible[layer].clear();
-    if (obj_on && !(bright_mode != 0 && bright_factor >= 16)) ph::g_box_visible[layer] = ph::g_box_pending[engine];
+    boxes.clear();
+    if (obj_on && !(bright_mode != 0 && bright_factor >= 16)) boxes = ph::g_box_pending[engine];
     ph::g_box_pending[engine].clear();
 
     if (obj_on && !pending.empty() && !(bright_mode != 0 && bright_factor >= 16)) {
