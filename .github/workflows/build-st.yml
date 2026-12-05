@@ -6,9 +6,6 @@ name: Build Spirit Tracks (Windows, Linux, Android)
 # with the release stage: both games' workflows are in one repository now.
 on:
   workflow_dispatch:
-  # TEMPORARY: lets the engine-integration branch build before this file is on main. Removed at merge.
-  push:
-    branches: [engine-integration]
 defaults:
   run:
     working-directory: games/st
@@ -113,8 +110,6 @@ jobs:
             exit 1
           else
             echo "::warning::No ST_KEYSTORE_B64 secret: this APK is signed with a throwaway debug key and will not update over other builds."
-            # TEMPORARY (removed at merge): branch-push builds with the throwaway key install beside the release app.
-            [[ "$GITHUB_EVENT_NAME" == push ]] && args="$args -PstAppSuffix=.unified"
           fi
           echo "ST_GRADLE_ARGS=$args" >> "$GITHUB_ENV"
           echo "versionCode $code, versionName $name"
