@@ -89,6 +89,10 @@ APK outputs are in `../apks/`; use `--apk` to install a specific file. Installat
 device unless `--serial`/`ANDROID_SERIAL` is set. Existing phone saves are never replaced. `--no-game` installs only the APK.
 `PH_KEYSTORE`, `PH_KEYSTORE_PASSWORD`, `PH_KEY_ALIAS`, `PH_KEY_PASSWORD` configure stable signing.
 `PH_TOOLS_CACHE` sets shared SDK/JDK/Gradle cache storage. `--gradle-property NAME=VALUE` passes non-secret settings.
+For on-device testing, fetch phone clang once (`python3 ../../engine/tools/ondevice/fetch_termux_clang.py <dir>`) and pass
+`--device-clang <dir>` so the shell APK builds with `clang -O2` instead of falling back to TinyCC.
+Run the shared Android engine JVM unit tests with `./android/gradlew -p android --no-daemon :engine:testDebugUnitTest`
+(or `gradlew.bat` on Windows).
 
 ## CI and on-device LLVM
 
