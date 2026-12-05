@@ -333,12 +333,107 @@ final class PhMenu {
                 PhInput.unpacedOn = on;
                 PhInput.nativeSetUnpaced(on);
             });
+            if (prefs.getBoolean(LauncherLook.PREF_DEV, false)) devRows(list);
         }
 
         final TextView about = text("The game's own code runs natively (recompiled for this phone); melonDS provides "
                 + "the DS hardware. Touch the picture: it is the stylus.", 12, HINT);
         about.setPadding(0, px(20), 0, 0);
         list.addView(about);
+    }
+
+    // ---- developer mode (the launcher's Developer options): the PC menu's Dev rows ----------------------------------
+    private void devRows(LinearLayout list) {
+        section(list, "Dev (developer mode)");
+        list.addView(label("Developer mode is on", "Testing only: jumping, warping and the debug state can put the game "
+                + "in a state it never reaches normally. Turn it off in the launcher's Settings, Developer options."));
+        row(list, "Jump to a test state…", () -> {
+            final String[] states = PhInput.nativeDevTestStates();
+            if (states.length == 0) {
+                dialog().setMessage("No test states: put .state files in the app's files/teststates/ (a .txt of the "
+                        + "same name beside one gives its label).").setPositiveButton("OK", null).show();
+                return;
+            }
+            dialog().setTitle("Jump to").setItems(states, (d, w) -> {
+                PhInput.nativeDevLoadTestState(w);
+                close();
+            }).setNegativeButton("Cancel", null).show();
+        });
+        final String armed = PhInput.nativeDevWarpText();
+        if (armed.isEmpty()) {
+            row(list, "Warp to…", this::warpDialog);
+        } else {
+            list.addView(label("Warp", armed));
+            row(list, "Cancel the warp", () -> {
+                PhInput.nativeDevWarpCancel();
+                refresh();
+            });
+        }
+        toggle(list, "Debug overlay", "Live info top left: course and map, FPS, frame times, the renderer.",
+                PhInput.devOverlay, on -> {
+                    PhInput.devOverlay = on;
+                    PhInput.nativeDevSetOverlay(on);
+                });
+        list.addView(label("Game speed", null));
+        chips(list, new String[] {"1×", "2×", "4×", "Unpaced"}, PhInput.devSpeed, i -> {
+            PhInput.devSpeed = i;
+            PhInput.nativeDevSetSpeed(i);
+            refresh();
+        }, null);
+        toggle(list, "Pause the game", "Holds the game (as F10 on PC); Step one frame advances it.", PhInput.devHold,
+                on -> {
+                    PhInput.devHold = on;
+                    PhInput.nativeDevSetHold(on);
+                });
+        row(list, "Step one frame (paused)", PhInput::nativeDevStep);
+        row(list, "Debug save", () -> PhInput.nativeDevDebugState(false));
+        row(list, "Debug load", () -> {
+            PhInput.nativeDevDebugState(true);
+            close();
+        });
+    }
+
+    private android.app.AlertDialog.Builder dialog() {
+        return new android.app.AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert);
+    }
+
+    /** Warp to: a course, then its map and entrance (0-255, as on PC); armed, the next exit Link takes leads there. */
+    private void warpDialog() {
+        final String[] courses = PhInput.nativeDevWarpCourses();
+        dialog().setTitle("Warp to").setSingleChoiceItems(courses, Math.min(PhInput.devCourse, courses.length - 1),
+                (d, course) -> {
+                    d.dismiss();
+                    PhInput.devCourse = course;
+                    final LinearLayout box = new LinearLayout(activity);
+                    box.setGravity(Gravity.CENTER);
+                    final android.widget.NumberPicker map = picker(PhInput.devMap), entrance = picker(PhInput.devEntrance);
+                    box.addView(labelled("Map", map));
+                    box.addView(labelled("Entrance", entrance));
+                    dialog().setTitle(courses[course]).setView(box).setPositiveButton("Arm", (x, w) -> {
+                        PhInput.devMap = map.getValue();
+                        PhInput.devEntrance = entrance.getValue();
+                        PhInput.nativeDevWarpArm(course, PhInput.devMap, PhInput.devEntrance);
+                        close();  // (back to the game: take any exit)
+                    }).setNegativeButton("Cancel", null).show();
+                }).setNegativeButton("Cancel", null).show();
+    }
+
+    private android.widget.NumberPicker picker(int value) {
+        final android.widget.NumberPicker p = new android.widget.NumberPicker(activity);
+        p.setMinValue(0);
+        p.setMaxValue(255);
+        p.setValue(Math.max(0, Math.min(255, value)));
+        return p;
+    }
+
+    private LinearLayout labelled(String name, View v) {
+        final LinearLayout col = new LinearLayout(activity);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setGravity(Gravity.CENTER_HORIZONTAL);
+        col.setPadding(px(16), px(8), px(16), 0);
+        col.addView(text(name, 14, Color.WHITE));
+        col.addView(v);
+        return col;
     }
 
     // ---- save states ------------------------------------------------------------------------------------------------

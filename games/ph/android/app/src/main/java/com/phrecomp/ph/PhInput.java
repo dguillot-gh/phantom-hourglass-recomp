@@ -68,6 +68,24 @@ public final class PhInput {
     public static native void nativeSetUnpaced(boolean on);
     static boolean unpacedOn;
 
+    /** Developer mode (the launcher's Developer options; testing only): the menu's Dev rows, as on PC with --dev.
+     *  Test states (files/teststates/*.state, labels from a .txt beside each), the warp (the next exit Link takes
+     *  leads to course / map / entrance), the debug overlay, game speed (0 1x, 1 2x, 2 4x, 3 unpaced), pause and one
+     *  frame step, and the debug state (files/states/debug.state). Not saved: the mirrors below start off each run. */
+    public static native String[] nativeDevTestStates();
+    public static native void nativeDevLoadTestState(int index);
+    public static native String[] nativeDevWarpCourses();
+    public static native void nativeDevWarpArm(int course, int map, int entrance);
+    public static native void nativeDevWarpCancel();
+    public static native String nativeDevWarpText();
+    public static native void nativeDevSetOverlay(boolean on);
+    public static native void nativeDevSetSpeed(int speed);
+    public static native void nativeDevSetHold(boolean on);
+    public static native void nativeDevStep();
+    public static native void nativeDevDebugState(boolean load);
+    static boolean devOverlay, devHold;
+    static int devSpeed, devCourse, devMap, devEntrance;
+
     /** Save states: save to slot 1-12 (at the next moment the game allows, within a frame or two), or load one. The
      *  files are files/states/slot-NN.state, .png (both screens) and .txt (when). */
     public static native void nativeSaveState(int slot);

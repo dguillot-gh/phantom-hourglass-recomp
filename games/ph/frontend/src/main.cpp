@@ -88,6 +88,11 @@
 #include "button_map.hpp"
 #include "ph_actions.hpp"
 #include "ph_pad_hooks.hpp"
+#ifdef __ANDROID__
+#include <jni.h>
+
+#include "game_info.hpp"
+#endif
 #ifndef __ANDROID__
 #include "bug_report.hpp"
 #include "menu.hpp"
@@ -1890,6 +1895,81 @@ int run_launcher(const fs::path& data_dir, fs::path& rom_path, const fs::path& m
 
 }  // namespace
 
+#ifdef __ANDROID__
+// ---- Android: the in-game menu's Dev rows (PhMenu.java, shown with the launcher's Developer mode) -----------------
+// The PC menu's developer rows done from Java: test states, warp, the debug overlay, game speed, pause, debug state.
+// They act on the running game's Shared (set while main runs).
+namespace {
+std::atomic<Shared*> g_dev_shared{nullptr};
+std::mutex g_dev_mutex;
+fs::path g_dev_data_dir;
+std::vector<TestState> g_dev_test_states;  // as last listed (nativeDevTestStates), for nativeDevLoadTestState
+
+jobjectArray dev_strings(JNIEnv* env, const std::vector<std::string>& v) {
+    jobjectArray out = env->NewObjectArray(jsize(v.size()), env->FindClass("java/lang/String"), nullptr);
+    for (size_t i = 0; i < v.size(); i++) {
+        jstring s = env->NewStringUTF(v[i].c_str());
+        env->SetObjectArrayElement(out, jsize(i), s);
+        env->DeleteLocalRef(s);
+    }
+    return out;
+}
+}  // namespace
+
+extern "C" JNIEXPORT jobjectArray JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeDevTestStates)(JNIEnv* env, jclass) {
+    std::lock_guard<std::mutex> lock(g_dev_mutex);
+    g_dev_test_states = g_dev_data_dir.empty() ? std::vector<TestState>{} : list_test_states(g_dev_data_dir);
+    std::vector<std::string> labels;
+    for (const TestState& t : g_dev_test_states) labels.push_back(t.label);
+    return dev_strings(env, labels);
+}
+
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeDevLoadTestState)(JNIEnv*, jclass, jint index) {
+    Shared* s = g_dev_shared.load();
+    std::lock_guard<std::mutex> lock(g_dev_mutex);
+    if (!s || index < 0 || size_t(index) >= g_dev_test_states.size()) return;
+    std::lock_guard<std::mutex> lock2(s->test_state_mutex);
+    s->test_state_load = g_dev_test_states[size_t(index)].file;
+}
+
+extern "C" JNIEXPORT jobjectArray JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeDevWarpCourses)(JNIEnv* env, jclass) {
+    std::vector<std::string> labels;
+    for (int c = 0; c < ph::warp::kCourseCount; c++) labels.push_back(ph::warp::course_label(c));
+    return dev_strings(env, labels);
+}
+
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeDevWarpArm)(JNIEnv*, jclass, jint course, jint map,
+                                                                              jint entrance) {
+    ph::warp::arm(int(course), int(map), int(entrance));
+}
+
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeDevWarpCancel)(JNIEnv*, jclass) { ph::warp::disarm(); }
+
+extern "C" JNIEXPORT jstring JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeDevWarpText)(JNIEnv* env, jclass) {
+    return env->NewStringUTF(ph::warp::armed_text().c_str());  // ("" when none armed)
+}
+
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeDevSetOverlay)(JNIEnv*, jclass, jboolean on) {
+    if (Shared* s = g_dev_shared.load()) s->debug_overlay = on != JNI_FALSE;
+}
+
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeDevSetSpeed)(JNIEnv*, jclass, jint speed) {
+    if (Shared* s = g_dev_shared.load()) s->debug_speed = std::clamp(int(speed), 0, 3);  // 1x, 2x, 4x, unpaced
+}
+
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeDevSetHold)(JNIEnv*, jclass, jboolean on) {
+    if (Shared* s = g_dev_shared.load()) s->debug_hold = on != JNI_FALSE;
+}
+
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeDevStep)(JNIEnv*, jclass) {
+    if (Shared* s = g_dev_shared.load()) s->debug_step = true;
+}
+
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeDevDebugState)(JNIEnv*, jclass, jboolean load) {
+    if (Shared* s = g_dev_shared.load()) (load != JNI_FALSE ? s->state_load : s->state_save) = kDebugSlot;
+}
+#endif
+
 int main(int argc, char** argv) {
     // ---- arguments ----
     fs::path rom_path, save_path, data_dir, script_path, module_path = ntr::default_module_path();
@@ -2150,6 +2230,16 @@ int main(int argc, char** argv) {
     const bool rom_patched = std::strstr(known->region, "patch") != nullptr && !std::getenv("PH_PAD_HOOKS_ON_PATCHED");
     if (std::error_code ec; fs::exists(data_dir / "pad-debug.txt", ec)) ph::padhooks::set_debug(true);  // (testing)
     Shared shared;
+#ifdef __ANDROID__
+    {  // (the menu's Dev rows: PhMenu.java's calls, above; cleared before `shared` goes)
+        std::lock_guard<std::mutex> lock(g_dev_mutex);
+        g_dev_data_dir = data_dir;
+    }
+    g_dev_shared = &shared;
+    struct DevGone {
+        ~DevGone() { g_dev_shared = nullptr; }
+    } dev_gone;
+#endif
     shared.view = settings;
     shared.europe = is_europe;
     shared.rom_patched = rom_patched;

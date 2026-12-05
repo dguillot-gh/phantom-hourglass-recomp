@@ -251,12 +251,42 @@ final class LauncherLook {
     /** The start screen's Settings: a few display settings plus the background picture. */
     /** Developer options (testing only): the Performance log, the frame timing in log.txt with each slow frame, for
      *  slowdown reports (frontend/src/perf_log.hpp; the game reads it at start: GameActivity's --perf-log). */
+    /** Developer mode (testing only, off by default): the in-game menu's Dev rows (PhMenu.devRows), as --dev / dev=1
+     *  on PC. The first time it is turned on a warning asks to confirm (PREF_DEV_OK remembers it). */
+    static final String PREF_DEV = "dev", PREF_DEV_OK = "dev_ok";
+
     void developer(SharedPreferences p, Runnable back) {
-        final String[] items = {"Performance log (frame timing in the log, for slowdown reports)"};
-        final boolean[] on = {p.getBoolean("perf_log", false)};
-        dialog().setTitle("Developer (testing only)")
-                .setMultiChoiceItems(items, on, (x, which, checked) -> p.edit().putBoolean("perf_log", checked).apply())
+        final String[] items = {"Performance log (frame timing in the log, for slowdown reports)",
+                "Developer mode (testing only: may cause gameplay bugs)"};
+        final boolean[] on = {p.getBoolean("perf_log", false), p.getBoolean(PREF_DEV, false)};
+        final AlertDialog[] shown = new AlertDialog[1];
+        shown[0] = dialog().setTitle("Developer (testing only)")
+                .setMultiChoiceItems(items, on, (x, which, checked) -> {
+                    if (which == 0) {
+                        p.edit().putBoolean("perf_log", checked).apply();
+                    } else if (!checked || p.getBoolean(PREF_DEV_OK, false)) {
+                        p.edit().putBoolean(PREF_DEV, checked).apply();
+                    } else {
+                        shown[0].setOnCancelListener(null);
+                        shown[0].dismiss();
+                        confirmDeveloperMode(p, () -> developer(p, back));
+                    }
+                })
                 .setPositiveButton("Done", (x, w) -> back.run())
+                .setOnCancelListener(x -> back.run()).show();
+    }
+
+    private void confirmDeveloperMode(SharedPreferences p, Runnable back) {
+        dialog().setTitle("Developer mode")
+                .setMessage("Developer mode is for testing only and may cause gameplay bugs.\n\nIt adds a Dev section "
+                        + "to the in-game menu (≡, Game tab): Jump to test states, Warp to, Debug overlay, Game speed, "
+                        + "Pause and debug save / load. Jumping or warping can put your game in a state it never "
+                        + "reaches normally: keep a save from before.\n\nTurn it on?")
+                .setPositiveButton("Turn on", (x, w) -> {
+                    p.edit().putBoolean(PREF_DEV, true).putBoolean(PREF_DEV_OK, true).apply();
+                    back.run();
+                })
+                .setNegativeButton("Cancel", (x, w) -> back.run())
                 .setOnCancelListener(x -> back.run()).show();
     }
 
