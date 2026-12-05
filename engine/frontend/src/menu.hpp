@@ -57,9 +57,14 @@ struct MenuState {
     bool dev = false;
     std::vector<std::string> test_states;
     int test_state = 0;
+    // Developer only (same flag): the debug rows. The overlay (live info: renderer, FPS, frame times, ROM, build, and
+    // an outline on the wide screen), the game's speed (0 1x, 1 2x, 2 4x, 3 unlimited) and a pause for frame advance.
+    bool debug_overlay = false;
+    int debug_speed = 0;
+    bool debug_hold = false;
 };
 
-enum class MenuResult { None, Changed, Quit, SaveState, LoadState, Continue, ResetAchievements, ReportBug, LoadTestState };
+enum class MenuResult { None, Changed, Quit, SaveState, LoadState, Continue, ResetAchievements, ReportBug, LoadTestState, DebugSave, DebugLoad, OpenLog };
 
 class Menu {
 public:

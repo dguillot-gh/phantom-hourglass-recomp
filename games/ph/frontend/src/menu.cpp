@@ -28,7 +28,7 @@ std::vector<const AchievementView*> filtered_achievements(const AchievementsSnap
 // The Settings page shows one category at a time (kCategory, the line of chips at its top); the buttons at the end
 // (Continue, Report a bug, Quit) are on every one.
 enum RowId { kCategory, kScreen, kRenderer, kResolution, kTextures, kFixes, kFrameRate, kPicture, kHdText, kSubtitles, kSize, kWide, kFps, kFullscreen, kStick, kLanguage,
-             kPadPlay, kPadMode, kPadLayout, kBindFace, kBindMove, kBindReset, kDev, kJump, kContinue, kReport, kQuit, kRowCount };
+             kPadPlay, kPadMode, kPadLayout, kBindFace, kBindMove, kBindReset, kDev, kJump, kDebugView, kDebugSpeed, kDebugActions, kContinue, kReport, kQuit, kRowCount };
 constexpr int kScales[] = {2, 4, 6, 8};
 constexpr int kWideModes[] = {0, 3, 1, 2};  // the Widescreen row: 4:3 (off), 16:10, 16:9, 21:9
 constexpr int kUsaLanguages[] = {-1, 1, 2, 5};        // Auto, English, French, Spanish (AZEE)
@@ -46,13 +46,13 @@ int row_category(int row) {
         case kRenderer: case kResolution: case kTextures: case kFixes: case kFrameRate: case kWide: return 1;
         case kStick: case kLanguage: return 2;
         case kPadPlay: case kPadMode: case kPadLayout: case kBindFace: case kBindMove: case kBindReset: return kButtonsCategory;
-        case kDev: case kJump: return kDevCategory;
+        case kDev: case kJump: case kDebugView: case kDebugSpeed: case kDebugActions: return kDevCategory;
         default: return -1;
     }
 }
 // (The test state library, kJump, only with the developer flag: players never see it.)
 bool row_shown(int row, int category, bool dev) {
-    if (row == kJump && !dev) return false;
+    if ((row == kJump || row == kDebugView || row == kDebugSpeed || row == kDebugActions) && !dev) return false;
     const int c = row_category(row);
     return c < 0 || c == category;
 }
@@ -160,6 +160,11 @@ Menu::Geometry Menu::geometry(const MenuState& s, float win_w, float win_h, floa
                                    : std::string("No states in teststates/");
         r[kJump] = {"Jump to (test states)", {"<", name, ">", "Load"}, -1, {n > 1, n > 0, n > 1, n > 0}, {}, {}};
     }
+    // Developer only: debug. The overlay (live info), the speed, a pause (F10 pause / run, F7 one frame: the menu
+    // closes, as it is drawn by the paused game thread), and a debug state slot, a bug report and the log.
+    r[kDebugView] = {"Debug overlay", {"Off", "On", "Pause"}, s.debug_hold ? 2 : s.debug_overlay ? 1 : 0, {true, true, true}, {}, {}};
+    r[kDebugSpeed] = {"Game speed", {"1x", "2x", "4x", "Max"}, s.debug_speed, {true, true, true, true}, {}, {}};
+    r[kDebugActions] = {"", {"Debug save", "Debug load", "Bug report", "Open log"}, -1, {true, true, true, true}, {}, {}};
     r[kContinue] = {"", {s.resume_time.empty() ? std::string("Continue: nothing yet") : "Continue from " + s.resume_time},
                     -1, {!s.resume_time.empty()}, {}, {}};
     r[kReport] = {"", {"Report a bug"}, -1, {true}, {}, {}};
@@ -291,6 +296,14 @@ MenuResult Menu::choose(int row, int choice, MenuState& s) {
             }
             return MenuResult::LoadTestState;  // (the name or Load)
         }
+        case kDebugView:
+            s.debug_overlay = choice >= 1;
+            s.debug_hold = choice == 2;
+            break;
+        case kDebugSpeed: s.debug_speed = choice; break;
+        case kDebugActions:
+            return choice == 0 ? MenuResult::DebugSave : choice == 1 ? MenuResult::DebugLoad
+                 : choice == 2 ? MenuResult::ReportBug : MenuResult::OpenLog;
         case kContinue: return s.resume_time.empty() ? MenuResult::None : MenuResult::Continue;
         case kReport: return MenuResult::ReportBug;
         case kQuit: return MenuResult::Quit;
@@ -667,7 +680,7 @@ void Menu::draw_panel(ntr::GlPresenter& gl, const MenuState& s, float win_w, flo
         waiting = std::string("Press the new button or key for ") + ntr::kDsButtonNames[capture] + " (Esc: cancel)";
     const char* hint = capture >= 0 ? waiting.c_str()
                      : s.unpaced ? "Unpaced (testing only): no frame limit, no sound; gameplay bugs may happen."
-                     : category == kDevCategory && s.dev ? "Jump to: loads a state from teststates/ (testing only)."
+                     : category == kDevCategory && s.dev ? "Testing only. F10 pause / run, F7 one frame while paused."
                      : category == kDevCategory ? "Developer options are for testing only: gameplay bugs may happen."
                      : category == kButtonsCategory && s.rom_patched ? "Your patched ROM has its own button controls."
                      : category == kButtonsCategory && s.pad_play ? "A act, B sword, Y+B spin, A+way roll, Select+D-pad menus."

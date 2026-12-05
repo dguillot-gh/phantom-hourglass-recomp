@@ -129,6 +129,7 @@ constexpr int kWide1610Extra = 26;  // 256 + 2 x 26 = 308 pixels across 192, 16:
 // Phantom Hourglass's Menu button on the touch screen (DS pixels, the HUD's bottom band, at the left): a gamepad's
 // Start taps it, since the game opens its menu only by touch (issue #24).
 constexpr int kMenuButtonX = 20, kMenuButtonY = 182;
+constexpr int kDebugSlot = 97;  // the developer debug state (debug.state: the menu's Debug save / load)
 constexpr int kTestSlot = 98;  // (load_slot_ while a developer test state loads: not a file slot)
 constexpr int kResumeSlot = 99;  // the state written at quit, for Continue (resume.*)
 // Migrate (PC launcher): a save state made with another ROM of this game, opened with that ROM (migrate\).
@@ -142,6 +143,7 @@ constexpr uint64_t kResumeStaleFrames = 1800;  // a cartridge save after this mu
 fs::path slot_file(const fs::path& dir, int slot, const char* ext) {
     char name[32];
     if (slot == kResumeSlot) std::snprintf(name, sizeof name, "resume.%s", ext);
+    else if (slot == kDebugSlot) std::snprintf(name, sizeof name, "debug.%s", ext);
     else std::snprintf(name, sizeof name, "slot-%02d.%s", slot, ext);
     return dir / name;
 }
@@ -523,6 +525,10 @@ struct Shared {
     // A test state to load (developer: the menu's Jump to, or --load-state), by the main thread; empty: none.
     std::mutex test_state_mutex;
     fs::path test_state_load;
+    // Developer debug (menu.hpp): the overlay and its fixed lines (ROM, build), the speed, the pause and frame advance.
+    std::atomic<bool> debug_overlay{false}, debug_hold{false}, debug_step{false};
+    std::atomic<int> debug_speed{0};
+    std::string debug_about;  // (set before the game thread starts)
     std::mutex note_mutex;
     std::string note;
     uint64_t note_until = 0;
@@ -743,7 +749,7 @@ public:
     }
 
     void on_audio(const int16_t* samples, size_t frames) override {
-        if (!audio_ || unpaced_ || ntr::pad::unpaced.load() || s_.fast_forward.load()) return;
+        if (!audio_ || unpaced_ || ntr::pad::unpaced.load() || s_.fast_forward.load() || s_.debug_speed.load() != 0) return;
         // Keep at most ~100 ms queued: if the output falls behind (a hitch), drop rather than lag.
         const int queued = SDL_GetAudioStreamQueued(audio_);
         ntr::perf::audio(double(queued) * 1000.0 / (48000.0 * 4), queued > 48000 * 4 / 10);
@@ -808,6 +814,7 @@ public:
             why += ". Migrate in the launcher (Settings, Game files) brings its progress over";
 #endif
         if (slot == kResumeSlot) return s_.say(ok ? "Continued from where you left off" : "Could not continue: " + why);
+        if (slot == kDebugSlot) return s_.say(ok ? "Debug state loaded" : "Debug state not loaded: " + why);
         if (slot == kTestSlot) return s_.say(ok ? "Test state " + test_name_ : "Test state " + test_name_ + " not loaded: " + why);
         s_.say(ok ? "Loaded slot " + std::to_string(slot) : "Slot " + std::to_string(slot) + " not loaded: " + why);
     }
@@ -1058,6 +1065,39 @@ private:
             gl_->fill({x - 8 * ui, y - 8 * ui, tw + 16 * ui, size + 16 * ui}, 0xC0000000);
             gl_->text(x, y, size, pick, 0xFFFFFFFF);
         }
+        if (s_.debug_overlay.load()) {  // Developer: live info, top left of the window, and the wide screen outlined
+            const char* const renderers[] = {"Software", "GPU", "Compute"};
+            const char* const wides[] = {"", "16:9", "21:9", "16:10"};
+            const char* const speeds[] = {"1x", "2x", "4x", "max"};
+            char line[160];
+            std::vector<std::string> lines;
+            std::snprintf(line, sizeof line, "%s %dx  wide %s  layer %s", renderers[!view.gpu ? 0 : view.compute ? 2 : 1],
+                          view.gpu ? view.scale : 1, extra > 0 ? wides[std::clamp(view.wide_mode, 1, 3)] : "off",
+                          !extra ? "-" : frame.wide_layer == 0 ? "top" : "bottom");
+            lines.push_back(line);
+            std::snprintf(line, sizeof line, "%d.%d fps  frame %.1f ms  game %.1f ms  speed %s%s", ntr::pad::game_fps10.load() / 10,
+                          ntr::pad::game_fps10.load() % 10, debug_total_ms_, debug_game_ms_, speeds[std::clamp(s_.debug_speed.load(), 0, 3)],
+                          s_.debug_hold.load() ? "  PAUSED" : "");
+            lines.push_back(line);
+            lines.push_back("stage/room: unknown");  // (ENGINE-PLAN F2b: the game's course / map, once found)
+            lines.push_back(s_.debug_about);
+            const float size = 10 * ui;
+            size_t longest = 1;
+            for (const std::string& l : lines) longest = std::max(longest, l.size());
+            gl_->fill({4 * ui, 4 * ui, size * float(longest) + 8 * ui, (size + 4 * ui) * float(lines.size()) + 6 * ui}, 0xB0000000);
+            for (size_t i = 0; i < lines.size(); i++)
+                gl_->text(8 * ui, 8 * ui + float(i) * (size + 4 * ui), size, lines[i], 0xFFFFFF80);
+            const auto outline = [&](const ntr::Rect& r, uint32_t argb) {
+                const float t = 2 * ui;
+                gl_->fill({r.x, r.y, r.w, t}, argb);
+                gl_->fill({r.x, r.y + r.h - t, r.w, t}, argb);
+                gl_->fill({r.x, r.y, t, r.h}, argb);
+                gl_->fill({r.x + r.w - t, r.y, t, r.h}, argb);
+            };
+            // (Outline: the wide screen. With ph-title-flicker merged, both while it holds two-screen 3D, orange when held.)
+            if (v.top_shown && extra > 0 && frame.wide_layer == 0) outline(v.top, 0xC000C0FFu);
+            if (v.bottom_shown && extra > 0 && frame.wide_layer == 1) outline(v.bottom, 0xC000C0FFu);
+        }
         if (const std::string note = s_.current_note(); !note.empty()) {  // "Saved to slot 3"
             const float size = 12 * ui, tw = size * float(note.size());
             const float x = std::max(4 * ui, (float(w) - tw) / 2);
@@ -1132,13 +1172,14 @@ private:
         perf_hint_.start(int64_t(kFrameSeconds * 1e9));
         if (work_start_.time_since_epoch().count() != 0 && !s_.paused.load() && !s_.fast_forward.load())
             perf_hint_.report(std::chrono::duration_cast<std::chrono::nanoseconds>(now - work_start_).count());
-        if (unpaced_ || ntr::pad::unpaced.load() || s_.fast_forward.load()) {
+        if (unpaced_ || ntr::pad::unpaced.load() || s_.fast_forward.load() || s_.debug_speed.load() == 3) {
             next_ = now;
             work_start_ = clock::now();
             perf_end_ = {};
             return;
         }
-        const auto period = std::chrono::duration_cast<clock::duration>(std::chrono::duration<double>(kFrameSeconds));
+        const int speed = s_.debug_speed.load() == 2 ? 4 : s_.debug_speed.load() == 1 ? 2 : 1;  // (developer: 2x, 4x)
+        const auto period = std::chrono::duration_cast<clock::duration>(std::chrono::duration<double>(kFrameSeconds / speed));
         if (next_.time_since_epoch().count() == 0 || now - next_ > std::chrono::milliseconds(100)) next_ = now;
         next_ += period;
         const bool late = next_ <= now;
@@ -1150,11 +1191,18 @@ private:
             perf_.total = std::chrono::duration<double, std::milli>(work_start_ - perf_end_).count();
             perf_.late = late;
             ntr::perf::frame(perf_);
+            debug_total_ms_ = perf_.total, debug_game_ms_ = perf_.game;
         }
         perf_end_ = work_start_;
+        // Developer pause (F10) and frame advance (F7): the game thread waits here, between frames.
+        if (s_.debug_hold.load()) {
+            while (s_.debug_hold.load() && !s_.debug_step.exchange(false) && !s_.quit.load()) SDL_Delay(5);
+            next_ = {}, perf_end_ = {};  // (the time paused is not a slow frame)
+        }
     }
 
     ntr::perf::Frame perf_;  // this frame's times so far (the frame timing log)
+    double debug_total_ms_ = 0, debug_game_ms_ = 0;  // the last paced frame's times (the debug overlay)
     bool perf_cutscene_ = false;
     std::string perf_renderer_;  // (the context last given to the log)
     bool perf_context_cutscene_ = false;
@@ -2057,7 +2105,13 @@ int main(int argc, char** argv) {
     // Developer: the test state library on the menu (--dev, or dev=1 by hand), and a state to start from.
     const bool dev = dev_arg || settings.dev;
     std::vector<TestState> test_states = dev ? list_test_states(data_dir) : std::vector<TestState>{};
-    [[maybe_unused]] int test_state_pick = 0;  // (the PC menu; Android: --load-state only for now)
+    [[maybe_unused]] int test_state_pick = 0;
+    shared.debug_about = std::string(known->game_code) + " " + known->description + "  build " +
+#ifdef PH_BUILD_LABEL
+                         PH_BUILD_LABEL;
+#else
+                         "dev";
+#endif  // (the PC menu; Android: --load-state only for now)
     if (!load_state_arg.empty()) {
         std::error_code ec;
         fs::path f = load_state_arg;
@@ -2218,6 +2272,9 @@ int main(int argc, char** argv) {
             if (menu.category == 4) test_states = list_test_states(data_dir);  // (files added while it runs show up)
             for (const TestState& t : test_states) ms.test_states.push_back(t.label);
             ms.test_state = test_state_pick;
+            ms.debug_overlay = shared.debug_overlay.load();
+            ms.debug_speed = shared.debug_speed.load();
+            ms.debug_hold = shared.debug_hold.load();
         }
         if (menu.page == 2) ms.achievements = shared.achievements.snapshot();
         return ms;
@@ -2266,6 +2323,23 @@ int main(int argc, char** argv) {
             menu.open = false;
         }
         test_state_pick = ms.test_state;
+        if (dev) {
+            shared.debug_overlay = ms.debug_overlay;
+            shared.debug_speed = ms.debug_speed;
+            if (ms.debug_hold && !shared.debug_hold.load()) menu.open = false;  // (the paused game thread draws the menu)
+            shared.debug_hold = ms.debug_hold;
+        }
+        if (r == ntr::MenuResult::DebugSave && dev) shared.state_save = kDebugSlot;
+        if (r == ntr::MenuResult::DebugLoad && dev) {
+            shared.state_load = kDebugSlot;
+            menu.open = false;
+        }
+        if (r == ntr::MenuResult::OpenLog && dev) {
+            std::error_code ec;
+            const auto u8 = fs::absolute(data_dir / "log.txt", ec).generic_u8string();
+            const std::string url = "file:///" + std::string(u8.begin(), u8.end());
+            if (!SDL_OpenURL(url.c_str())) shared.say("Cannot open " + url);
+        }
         if (r == ntr::MenuResult::LoadTestState && !test_states.empty()) {  // (developer: back to the game to see it)
             const size_t at = size_t(std::clamp(ms.test_state, 0, int(test_states.size()) - 1));
             std::lock_guard<std::mutex> lock(shared.test_state_mutex);
@@ -2471,6 +2545,11 @@ int main(int argc, char** argv) {
                         shared.state_load = settings.slot;
                     } else if (k == SDL_SCANCODE_F9) {  // continue from where the game was quit
                         shared.state_load = kResumeSlot;
+                    } else if (k == SDL_SCANCODE_F10 && dev) {  // developer: pause / run
+                        shared.debug_hold = !shared.debug_hold.load();
+                        shared.say(shared.debug_hold.load() ? "Paused (F7: one frame, F10: run)" : "Running");
+                    } else if (k == SDL_SCANCODE_F7 && dev && shared.debug_hold.load()) {  // developer: one frame
+                        shared.debug_step = true;
                     }
                     publish(false);
                     break;
