@@ -184,6 +184,9 @@ std::string armed_text() {
 bool take(NtrCpu* c, uint32_t out) {
     std::lock_guard<std::mutex> lock(g_mutex);
     if (!g_armed) return false;
+    // Not on the title / opening / ending (courses 52-55 demo_*, or none): the title looks up an exit of its own.
+    const int from = g_course.load();
+    if (from < 0 || (from >= 52 && from <= 55)) return false;
     g_armed = false;
     std::fprintf(stderr, "warp: exit from course %d -> course %d map %d entrance %d (was course %d map %d entrance %d)\n",
                  g_course.load(), g_dest_course, g_dest_map, g_dest_entrance, int32_t(ntr_rd32(c, out + 0x00u)),
