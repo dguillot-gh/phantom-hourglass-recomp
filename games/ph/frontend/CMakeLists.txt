@@ -78,7 +78,7 @@ if(ANDROID)
   endif()
 
   # SDL's Android activity loads the program as libmain.so and calls its SDL_main.
-  add_library(main SHARED src/main.cpp ${NTR_ENGINE_SRC}/game_module.cpp src/ph_game.cpp src/ph_hooks.cpp src/ph_stick.cpp src/ph_temple.cpp src/ph_text.cpp
+  add_library(main SHARED src/main.cpp ${NTR_ENGINE_SRC}/game_module.cpp src/ph_game.cpp src/ph_hooks.cpp src/ph_stick.cpp src/ph_temple.cpp src/ph_warp.cpp src/ph_text.cpp
               ${PH_HD_FONT_SRC} ${NTR_ENGINE_SRC}/png.cpp ${NTR_ENGINE_SRC}/android_bridge.cpp ${NTR_ENGINE_SRC}/pad_input.cpp ${NTR_ENGINE_SRC}/second_display.cpp ${NTR_ENGINE_SRC}/gl_present.cpp ${NTR_ENGINE_SRC}/gles_compat.cpp
               src/achievements.cpp ${NTR_ENGINE_SRC}/log_file.cpp ${NTR_ENGINE_SRC}/perf_log.cpp ${NTR_ENGINE_SRC}/cpu_info.cpp ${NTR_ENGINE_SRC}/button_map.cpp src/ph_actions.cpp src/ph_pad_hooks.cpp)
   target_include_directories(main PRIVATE src ${NTR_ENGINE_SRC} ${NTR_ENGINE_DIR}/third_party/stb)
@@ -147,7 +147,7 @@ else()
 endif()
 
 # ---- the program ----
-add_executable(PhantomHourglass src/main.cpp ${NTR_ENGINE_SRC}/pad_input.cpp ${NTR_ENGINE_SRC}/game_module.cpp src/ph_game.cpp src/ph_hooks.cpp src/ph_stick.cpp src/ph_temple.cpp src/ph_text.cpp
+add_executable(PhantomHourglass src/main.cpp ${NTR_ENGINE_SRC}/pad_input.cpp ${NTR_ENGINE_SRC}/game_module.cpp src/ph_game.cpp src/ph_hooks.cpp src/ph_stick.cpp src/ph_temple.cpp src/ph_warp.cpp src/ph_text.cpp
                ${PH_HD_FONT_SRC} ${NTR_ENGINE_SRC}/png.cpp ${NTR_ENGINE_SRC}/gl_present.cpp src/menu.cpp src/achievements.cpp
                ${NTR_ENGINE_SRC}/log_file.cpp ${NTR_ENGINE_SRC}/perf_log.cpp ${NTR_ENGINE_SRC}/bug_report.cpp ${NTR_ENGINE_SRC}/cpu_info.cpp ${NTR_ENGINE_SRC}/button_map.cpp src/ph_actions.cpp src/ph_pad_hooks.cpp)
 target_compile_definitions(PhantomHourglass PRIVATE "PH_BUILD_LABEL=\"${PH_BUILD_LABEL}\"" "NTR_BUILD_LABEL=\"${PH_BUILD_LABEL}\"")

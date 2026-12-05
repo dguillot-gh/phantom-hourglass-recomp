@@ -52,9 +52,24 @@ struct MenuState {
     bool pad_play = true;      // Button actions: the game's actions on the buttons (<game>_actions.hpp)
     bool rom_patched = false;  // a game built from a D-pad patched ROM: its own code does that (Button actions off)
     AchievementsSnapshot achievements{};  // the Trophies page (empty: the game has none yet, "Coming soon")
+    // Developer only (--dev or dev=1 in settings.ini; never shown to players): the test state library, the states in
+    // the data folder's teststates/ (labels), and the one chosen; "Jump to" loads it (MenuResult::LoadTestState).
+    bool dev = false;
+    std::vector<std::string> test_states;
+    int test_state = 0;
+    // Developer only (same flag): the debug rows. The overlay (live info: renderer, FPS, frame times, ROM, build, and
+    // an outline on the wide screen), the game's speed (0 1x, 1 2x, 2 4x, 3 unlimited) and a pause for frame advance.
+    bool debug_overlay = false;
+    int debug_speed = 0;
+    bool debug_hold = false;
+    // Developer only (same flag; PH): the warp. The course list (labels, by course id), the destination chosen (course,
+    // map, entrance) and whether it is armed (the next exit Link takes leads there: MenuResult::WarpArm / WarpCancel).
+    std::vector<std::string> warp_courses;
+    int warp_course = 0, warp_map = 0, warp_entrance = 0;
+    bool warp_armed = false;
 };
 
-enum class MenuResult { None, Changed, Quit, SaveState, LoadState, Continue, ResetAchievements, ReportBug };
+enum class MenuResult { None, Changed, Quit, SaveState, LoadState, Continue, ResetAchievements, ReportBug, LoadTestState, DebugSave, DebugLoad, OpenLog, WarpArm, WarpCancel };
 
 class Menu {
 public:
