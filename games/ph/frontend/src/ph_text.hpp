@@ -31,6 +31,10 @@ const stbtt_fontinfo* hd_font_info();
 // Clear tracked canvases and visible draw lists (call after loading a save state).
 void hd_text_reset();
 
+// Two-screen 3D (main.cpp): engine A draws on both screens on alternate frames and each screen shows its last picture
+// from engine A; engine B's text (a copy of that frame) is then not shown, each screen keeps engine A's.
+void set_dual_screen_3d(bool on);
+
 // The text boxes shown on `layer` this frame (DS pixels: x0, y0, x1, y1), HD text on or off: the minimap keeps
 // out of them (main.cpp).
 struct TextBox {
