@@ -1,0 +1,70 @@
+# Recompiler hooks for BKIE (Spirit Tracks, USA).
+# Format: <module> <address> replace|before|instead|at <c_function>
+#   replace: the recompiled body is replaced by a call to the C function.
+#   before:  the C function is called on entry, then the recompiled body runs.
+#   instead: the C function (returning int) is called on entry; the recompiled body runs if it returns 0.
+#   at:      the C function (returning int) is called before the instruction at <address> (anywhere in a
+#            function); the instruction is skipped if it returns nonzero (the hook did its work instead).
+# An optional "=<word>" after the function: the hook applies only where that instruction word is (else left out).
+# These NitroSDK functions were first matched to Phantom Hourglass's by size, order and literals (ST-PORT.md), when the
+# decomp still called them OS_func_0062..0064 and func_01ffbd70; zeldaret/st has since named the OS_*Context ones too.
+
+# NitroSDK thread context switches: guest threads run on host fibers (runtime/src/nitro.cpp).
+main 020270f8 replace ntr_nitro_save_context   # OS_SaveContext (OS_func_0063)
+main 02027144 replace ntr_nitro_load_context   # OS_LoadContext (OS_func_0064)
+main 0202708c replace ntr_nitro_init_context   # OS_InitContext (OS_func_0062)
+
+# Widescreen: the projection's aspect ratio, in NitroSDK's G3i_PerspectiveW_ (r2 = aspect, 0x1555 = 4:3). Unnamed in
+# the decomp; matched to Phantom Hourglass's (0x02005bfc): the same arguments, the hardware divider, the same scaling.
+main 02022bcc before st_perspective_aspect      # MTX_PerspectiveW (G3i_PerspectiveW_)
+# ...but the camera builds that matrix only when its field of view changes, and loads it every frame: the aspect is
+# also set on the way into the geometry engine (st_hooks.cpp).
+main 020249ec instead st_load_mtx44             # G3_LoadMtx44 (the wide projection: the geometry engine's only)
+# ...and the camera's view planes, which decide which actors are drawn, take in the wide picture (st_hooks.cpp).
+ov000 020764a0 before st_camera_planes           # func_ov000_020764c0: the camera's view planes
+
+# IRQ dispatch: enters OS_IrqHandler_ThreadSwitch explicitly (frontend/src/st_hooks.cpp).
+itcm 01ffbd70 replace st_os_irq_handler        # OS_IrqHandler
+
+# The analog stick (frontend/src/st_stick.hpp): the D-pad patch's movement routine, present in a build made from a
+# patched ROM (the clean ROM's build has no function here: the recompiler only warns).
+main 02044b28 instead st_stick_move            # (D-pad patch v0.9c) movement from the held D-pad
+
+# Optional HD vector text (frontend/src/st_text.cpp, from Phantom Hourglass's): the OBJ text canvases, their glyphs and
+# where their boxes are drawn. The SDK routines are named by zeldaret/st; func_02009b18 matches Phantom Hourglass's
+# NNS_G2dApplyOamManagerToProxy; the text object is UnkSystem2_UnkSubSystem11_Derived1 (overlay 0).
+main 02008b58 before  st_text_obj_init         # NNS_G2dCharCanvasInitForOBJ1D
+ov000 02062124 before st_text_obj_deinit       # UnkSystem2_UnkSubSystem11_Derived1: release (func_ov000_02062144)
+main 02008590 before  st_text_clear            # ClearContinuous (an OBJ canvas's whole clear)
+ov000 02061e98 before st_text_obj_clear        # UnkSystem2_UnkSubSystem11_Base::vfunc_0C: fills the canvas (next page)
+main 020087f8 before  st_text_clear_area       # ClearArea1D
+main 02008a0c instead st_text_draw_char        # NNS_G2dCharCanvasDrawChar
+ov000 0206214c before st_text_obj_draw         # UnkSystem2_UnkSubSystem11_Derived1: draw (func_ov000_0206216c)
+ov000 02062208 before st_text_obj_draw         # ...its clipped draw (func_ov000_02062228; reached through a pointer)
+main 02009b18 before  st_text_oam_flush        # func_02009b18 (NNS_G2dApplyOamManagerToProxy)
+
+# DS Protect (overlay 1, encrypted in the ROM): report a genuine cartridge (frontend/src/st_hooks.cpp).
+ov001 020c0e14 replace st_dsprot_detect        # DSProt_DetectFlashcart
+ov001 020c0e8c replace st_dsprot_detect_not    # DSProt_DetectNotFlashcart
+ov001 020c0f04 replace st_dsprot_detect        # DSProt_DetectEmulator
+ov001 020c0f7c replace st_dsprot_detect_not    # DSProt_DetectNotEmulator
+ov001 020c0ff4 replace st_dsprot_detect        # DSProt_DetectDummy
+ov001 020c106c replace st_dsprot_detect_not    # DSProt_DetectNotDummy
+
+# Button actions' pointer (frontend/src/st_actions.hpp): whether the player controls Link, told to the touch movement
+# each field update (r2). On every ROM, patched or not (it only reads).
+ov017 020be42c before st_pad_field             # func_ov017_020be44c: the touch movement
+
+# The D-pad controls without the D-pad patch (frontend/src/st_pad.cpp): at each place the patch changes, a hook does
+# what its routine does. Each names the clean code it expects there (=word), so a build from the patched ROM leaves it
+# out and keeps the patch's own code.
+ov000 02096ad4 instead st_pad_move          =e3a01000  # func_ov000_02096af4 (Link stops)
+ov000 02088834 instead st_pad_action        =e590106c  # a slash under way
+ov000 02070128 instead st_pad_a_hold        =e5d00005  # stylus held, for an object
+ov017 020be4e4 at      st_pad_a_tap         =e1a08000  # func_ov017_020be44c: A taps
+ov017 020bd324 at      st_pad_roll          =e1c7c4bc  # func_ov017_020bd300: A + direction rolls
+ov102 0218321c instead st_pad_by            =e92d4ff8  # func_ov102_0218323c: then B + Y
+
+# d0k3's QoL patch's train overdrive (frontend/src/st_pad.cpp, st_train_speed): the Default speed preset from the
+# buttons (L or R: a boost). Neither patch changes this function, so it has no expected word.
+ov026 02102904 instead st_train_speed                # func_ov026_02102924: a TrainSpeedPreset by index

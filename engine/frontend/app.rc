@@ -1,0 +1,4 @@
+// The program's icon: the game's own (games/<game>/frontend/res/app.ico, drawn by games/<game>/tools/gen_icon.py),
+// found through the RC include path the game's frontend/CMakeLists.txt sets.
+LANGUAGE 0, 0
+1 ICON "res/app.ico"

@@ -3,7 +3,10 @@
 #  The user supplies their own legally dumped ROM at runtime/build time.
 # =====================================================================
 
-# ROMs and disc/cart images
+# ROMs and disc/cart images, and ROM patches (others' work: the user keeps their own copy in the workspace)
+*.bps
+*.ips
+*.xdelta
 *.nds
 *.srl
 *.dsi
@@ -21,6 +24,13 @@
 /game_data/
 /generated/
 /out/
+/games/*/rom/
+/games/*/extracted/
+/games/*/baserom/
+/games/*/assets/
+/games/*/game_data/
+/games/*/generated/
+/games/*/out/
 **/recomp_generated/
 *.rsb
 *.mods
@@ -46,6 +56,12 @@ user/
 /result
 /result-*
 /cmake-build-*/
+# (each game builds in its own folder: games/<game>/build/)
+/games/*/build/
+/games/*/build-*/
+/games/*/result
+/games/*/result-*
+/games/*/cmake-build-*/
 *.obj
 *.o
 *.pdb
@@ -68,9 +84,11 @@ Thumbs.db
 
 # Local test scenarios: saves and screenshots of the game (docs/TESTING.md)
 /scenarios/
+/games/*/scenarios/
 dist/
 build_pkg.log
 smoke_linux.log
 
 # Local CMake presets
 /CMakeUserPresets.json
+/games/*/CMakeUserPresets.json

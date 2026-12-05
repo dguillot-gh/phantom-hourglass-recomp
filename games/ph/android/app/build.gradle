@@ -1,0 +1,127 @@
+plugins {
+    id 'com.android.application'
+}
+
+// The game's C comes from a PC build (scripts/build.py build --generate-only: host build directory/recomp_generated); SDL's source from the same build.
+def repo = projectDir.parentFile.parentFile  // the game's folder (games/<game>)
+def engine = new File(repo, '../../engine').canonicalFile  // Phantom Tracks's engine: TinyCC, on-device tools, runtime headers
+def gameMetadata = new groovy.json.JsonSlurper().parse(new File(repo, "scripts/game.json"))
+def slashes = { String p -> p.replace('\\', '/') }  // (CMake reads backslashes as escapes)
+def generated = slashes(project.findProperty('phGeneratedDir') ?: new File(repo, 'build/release/recomp_generated').path)
+def sdlSource = slashes(project.findProperty('phSdlSource') ?: new File(repo, 'build/release/_deps/sdl3-src').path)
+// The CMake that local.properties' cmake.dir points at (scripts/build.py android build passes its version): the project needs 3.28+.
+def cmakeVersion = project.findProperty('phCmakeVersion') ?: '3.31.6'
+def ninja = project.findProperty('phNinja')
+// -PphShell: a shell APK, without the recompiled game: the launcher builds it on the phone from the player's ROM
+// (GameBuilder.java + libphbuild: the recompiler + TinyCC) into the app's files (game/libph_game.so).
+def shell = project.hasProperty('phShell')
+// Release builds (CI): one fixed key, so each new APK installs over the last one and keeps the player's saves.
+// -PphKeystore=<file> -PphKeystorePassword -PphKeyAlias -PphKeyPassword; without them, the usual debug key.
+def keystore = project.findProperty('phKeystore')
+// -PphVersionCode (must grow with every release: CI passes minutes since 2026), -PphVersionName (the tag),
+// -PphUpdateRepo (owner/name: the launcher checks that repo's GitHub Releases for a newer APK; empty: no check).
+def versionCodeProp = (project.findProperty('phVersionCode') ?: '1') as int
+def versionNameProp = project.findProperty('phVersionName') ?: '0.1.0'
+def updateRepo = project.findProperty('phUpdateRepo') ?: ''
+// The commit, shown on the start screen beside the version (CI passes -PphCommit; locally, git).
+def commit = project.findProperty('phCommit') ?: {
+    try { ['git', '-C', repo.path, 'rev-parse', '--short=7', 'HEAD'].execute().text.trim() ?: 'local' }
+    catch (Exception ignored) { 'local' }
+}()
+
+android {
+    namespace = "com.phrecomp.ph"
+    compileSdkVersion 35
+    ndkVersion = gameMetadata.build.ndkVersion
+    defaultConfig {
+        applicationId "com.phrecomp.ph"
+        // -PphAppSuffix=.fastcc: a test build that installs beside the release app (own data, own name).
+        if (project.findProperty('phAppSuffix')) applicationIdSuffix project.findProperty('phAppSuffix')
+        manifestPlaceholders = [appLabel: project.findProperty('phAppLabel')
+                ?: (project.findProperty('phAppSuffix') ? 'PH Fast (test)' : '@string/app_name')]
+        minSdkVersion 26
+        targetSdkVersion 35
+        versionCode versionCodeProp
+        versionName versionNameProp
+        buildConfigField "String", "UPDATE_REPO", "\"${updateRepo}\""
+        buildConfigField "String", "COMMIT", "\"${commit}\""
+        // A shell APK (-PphShell) has no game inside: the launcher builds the game module (libph_game.so).
+        buildConfigField "boolean", "SHELL", shell ? "true" : "false"
+        externalNativeBuild {
+            cmake {
+                arguments "-DANDROID_STL=c++_static", "-DANDROID_PLATFORM=android-26",
+                        "-DFFCC_BUILD_TESTS=OFF", "-DPH_GENERATED_DIR=${generated}",
+                        "-DFETCHCONTENT_SOURCE_DIR_SDL3=${sdlSource}", "-DFETCHCONTENT_FULLY_DISCONNECTED=ON"
+                if (ninja) arguments "-DCMAKE_MAKE_PROGRAM=${slashes(ninja)}"
+                abiFilters 'arm64-v8a'
+                if (shell) {
+                    arguments "-DPH_SHELL=ON"
+                    targets 'main', 'phbuild'
+                } else {
+                    targets 'main', 'ph_game'
+                }
+            }
+        }
+    }
+    if (keystore) {
+        signingConfigs {
+            phRelease {
+                storeFile file(keystore)
+                storePassword project.findProperty('phKeystorePassword')
+                keyAlias project.findProperty('phKeyAlias')
+                keyPassword project.findProperty('phKeyPassword')
+            }
+        }
+    }
+    buildTypes {
+        debug {
+            if (keystore) signingConfig signingConfigs.phRelease
+            // The game and the engine are always optimised (CMake), so the debug APK plays at full speed.
+            externalNativeBuild { cmake { arguments "-DCMAKE_BUILD_TYPE=Release" } }
+        }
+        release {
+            minifyEnabled false
+        }
+    }
+    // The shell APK's builder assets (GameBuilder.java unpacks them): TinyCC's headers, the runtime header the game's C
+    // includes, and the recompiler configs of both releases (functions/hooks/regions: no game data).
+    if (shell) {
+        sourceSets { main { assets.srcDirs += layout.buildDirectory.dir('phbuild-assets') } }
+    }
+    externalNativeBuild {
+        cmake {
+            path '../../CMakeLists.txt'
+            version cmakeVersion
+        }
+    }
+    // -PphDeviceClang=<dir>: the phone clang + lld for the optimised game build (GameOptimizer.java), from
+    // tools/ondevice/fetch_termux_clang.py (lib*.so files) or scripts/build.py device-llvm (libllvm.so). They must sit
+    // unpacked in the native library folder to run, hence the legacy (extracted) packaging.
+    if (project.findProperty('phDeviceClang')) {
+        def clangJni = layout.buildDirectory.dir('device-clang-jni').get().asFile
+        copy {
+            from(project.findProperty('phDeviceClang')) { include '*.so'; rename 'llvm', 'libllvm.so' }
+            from(project.findProperty('phDeviceClang')) { include 'llvm'; rename 'llvm', 'libllvm.so' }
+            into new File(clangJni, 'arm64-v8a')
+        }
+        sourceSets { main { jniLibs.srcDirs += clangJni } }
+        packaging { jniLibs { useLegacyPackaging = true } }
+    }
+    buildFeatures {
+        buildConfig true  // (BuildConfig.SHELL, UPDATE_REPO, COMMIT)
+    }
+    lint {
+        abortOnError = false
+    }
+}
+
+// The shell APK's builder assets, under build/phbuild-assets/phbuild/{tcc,rt,config/azee,config/azep}.
+tasks.register('phBuildAssets', Copy) {
+    def out = layout.buildDirectory.dir('phbuild-assets/phbuild')
+    into out
+    from(new File(engine, 'third_party/tinycc/include')) { into 'tcc/include' }
+    from(new File(engine, 'tools/ondevice')) { include '*.h'; into 'tcc/include' }
+    from(new File(engine, 'runtime/include')) { into 'rt' }
+    from(new File(repo, 'frontend/config')) { into 'config' }
+}
+if (shell) preBuild.dependsOn 'phBuildAssets'

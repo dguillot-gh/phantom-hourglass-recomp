@@ -1,0 +1,7 @@
+# Built or copied by scripts/build.py android build
+local.properties
+.gradle/
+build/
+app/build/
+app/.cxx/
+app/src/main/java/org/libsdl/

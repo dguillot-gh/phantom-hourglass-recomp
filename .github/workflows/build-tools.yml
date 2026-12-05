@@ -1,9 +1,10 @@
 name: Build tooling tests
+# Phantom Tracks: the build CLI and CMake checks (ROM-free), for each game (games/<game>, the engine from engine/).
 on:
   push:
-    paths: ['scripts/**', 'cmake/**', 'CMakeLists.txt', 'CMakePresets.json', 'frontend/CMakeLists.txt', 'tests/**', '.github/workflows/build-tools.yml']
+    paths: ['engine/scripts/**', 'engine/cmake/**', 'engine/engine.cmake', 'engine/tests/**', 'games/*/CMakeLists.txt', 'games/*/CMakePresets.json', 'games/*/scripts/**', 'games/*/frontend/CMakeLists.txt', 'games/*/tests/**', '.github/workflows/build-tools.yml']
   pull_request:
-    paths: ['scripts/**', 'cmake/**', 'CMakeLists.txt', 'CMakePresets.json', 'frontend/CMakeLists.txt', 'tests/**', '.github/workflows/build-tools.yml']
+    paths: ['engine/scripts/**', 'engine/cmake/**', 'engine/engine.cmake', 'engine/tests/**', 'games/*/CMakeLists.txt', 'games/*/CMakePresets.json', 'games/*/scripts/**', 'games/*/frontend/CMakeLists.txt', 'games/*/tests/**', '.github/workflows/build-tools.yml']
   workflow_dispatch:
 jobs:
   tooling:
@@ -15,7 +16,11 @@ jobs:
         # back here.
         os: [ubuntu-latest, windows-latest]
         python: ['3.12', '3.14']
+        game: [ph, st]
     runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: games/${{ matrix.game }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v5
