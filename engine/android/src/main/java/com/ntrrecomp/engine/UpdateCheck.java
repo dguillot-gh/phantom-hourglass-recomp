@@ -83,6 +83,7 @@ final class UpdateCheck {
 
     static boolean tagMatches(String tag, String tagPrefix) {
         if (tag == null || tag.isEmpty()) return false;
+        if ("suite-v".equals(tagPrefix)) return tag.startsWith("suite-v");
         if (tag.startsWith("v")) return true;
         return tagPrefix != null && !tagPrefix.isEmpty() && tag.startsWith(tagPrefix);
     }
