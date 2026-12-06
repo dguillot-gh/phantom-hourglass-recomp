@@ -94,6 +94,11 @@ final class LauncherLook {
         return m.heightPixels > m.widthPixels;
     }
 
+    private boolean compact() {
+        android.util.DisplayMetrics m = a.getResources().getDisplayMetrics();
+        return !portrait() || (m.heightPixels / m.density) < 560f;
+    }
+
     /** Clears the screen and draws the background; returns the menu column to fill. */
     LinearLayout begin(String title, String subtitle, Drawable fallbackArt) {
         root.removeAllViews();
@@ -107,6 +112,7 @@ final class LauncherLook {
         }
         // Sideways: shade from the left, menu column on the left. Upright: shade from the bottom, menu at the bottom.
         final boolean upright = portrait();
+        final boolean tight = compact();
         View scrim = new View(a);
         scrim.setBackground(new GradientDrawable(upright ? GradientDrawable.Orientation.BOTTOM_TOP
                 : GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xF0000000, 0xB0000000, 0x30000000}));
@@ -115,13 +121,14 @@ final class LauncherLook {
         LinearLayout column = new LinearLayout(a);
         column.setOrientation(LinearLayout.VERTICAL);
         column.setGravity(upright ? Gravity.BOTTOM : Gravity.CENTER_VERTICAL);
-        if (upright) column.setPadding(dp(24), dp(24), dp(24), dp(40));
-        else column.setPadding(dp(56), dp(24), dp(24), dp(24));
+        if (upright) column.setPadding(dp(20), dp(16), dp(20), dp(24));
+        else column.setPadding(dp(32), dp(10), dp(16), dp(10));
         ScrollView scroll = new ScrollView(a);
         scroll.setFillViewport(true);
         scroll.setVerticalScrollBarEnabled(false);
         scroll.addView(column);
-        int width = upright ? -1 : Math.min(dp(MENU_WIDTH_DP), a.getResources().getDisplayMetrics().widthPixels);
+        android.util.DisplayMetrics dm = a.getResources().getDisplayMetrics();
+        int width = upright ? -1 : Math.min(dp(520), Math.round(dm.widthPixels * 0.64f));
         root.addView(scroll, new FrameLayout.LayoutParams(width, -1, Gravity.START));
 
         // The version, bottom right on every start screen ("v0.2.0 (4527a78)").
@@ -130,9 +137,11 @@ final class LauncherLook {
         vlp.setMargins(0, 0, dp(16), dp(10));
         root.addView(version, vlp);
 
-        column.addView(text(title, 28, Color.WHITE, true));
-        TextView sub = text(subtitle, 14, 0xFFB8C7E0, false);
-        sub.setPadding(0, dp(2), 0, dp(16));
+        TextView head = text(title, tight ? 20f : 26f, Color.WHITE, true);
+        head.setLineSpacing(0f, 0.92f);
+        column.addView(head);
+        TextView sub = text(subtitle, tight ? 12f : 14f, 0xFFB8C7E0, false);
+        sub.setPadding(0, dp(2), 0, dp(tight ? 6 : 12));
         column.addView(sub);
         return column;
     }
@@ -155,17 +164,22 @@ final class LauncherLook {
 
     /** A full-width rounded button with a bold label and an optional detail line. */
     View button(LinearLayout parent, String label, String detail, Runnable click) {
+        final boolean tight = compact();
         LinearLayout b = new LinearLayout(a);
         b.setOrientation(LinearLayout.VERTICAL);
-        b.setPadding(dp(20), dp(10), dp(20), dp(10));
-        b.addView(text(label, 19, Color.WHITE, true));
-        if (detail != null) b.addView(text(detail, 13, 0xFFC8D2E6, false));
+        b.setPadding(dp(tight ? 14 : 18), dp(tight ? 6 : 9), dp(tight ? 14 : 18), dp(tight ? 6 : 9));
+        b.addView(text(label, tight ? 16f : 18f, Color.WHITE, true));
+        if (detail != null) {
+            TextView d = text(detail, tight ? 11.5f : 12.5f, 0xFFC8D2E6, false);
+            d.setMaxLines(2);
+            b.addView(d);
+        }
         b.setBackground(states());
         b.setFocusable(true);
         b.setClickable(true);
         b.setOnClickListener(v -> click.run());
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.bottomMargin = dp(8);
+        lp.bottomMargin = dp(tight ? 5 : 7);
         parent.addView(b, lp);
         return b;
     }
@@ -179,16 +193,40 @@ final class LauncherLook {
     }
 
     View small(LinearLayout row, String label, Runnable click) {
-        TextView t = text(label, 15, Color.WHITE, true);
+        final boolean tight = compact();
+        TextView t = text(label, tight ? 13f : 14f, Color.WHITE, true);
+        t.setSingleLine(true);
+        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         t.setGravity(Gravity.CENTER);
-        t.setPadding(dp(6), dp(10), dp(6), dp(10));
+        t.setPadding(dp(6), dp(tight ? 7 : 9), dp(6), dp(tight ? 7 : 9));
         t.setBackground(states());
         t.setFocusable(true);
         t.setClickable(true);
         t.setOnClickListener(v -> click.run());
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        lp.bottomMargin = dp(8);
-        if (row.getChildCount() > 0) lp.leftMargin = dp(8);
+        lp.bottomMargin = dp(tight ? 5 : 7);
+        if (row.getChildCount() > 0) lp.leftMargin = dp(6);
+        row.addView(t, lp);
+        return t;
+    }
+
+    View tab(LinearLayout row, String label, boolean selected, Runnable click) {
+        TextView t = text(label, 13f, Color.WHITE, true);
+        t.setSingleLine(true);
+        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(dp(8), dp(6), dp(8), dp(6));
+        StateListDrawable bg = new StateListDrawable();
+        bg.addState(new int[]{android.R.attr.state_pressed}, rounded(0xCC3D6FD6, 0xFFFFFFFF));
+        bg.addState(new int[]{android.R.attr.state_focused}, rounded(0xB0284C9C, 0xFFFFFFFF));
+        bg.addState(new int[]{}, rounded(selected ? 0xCC284C9C : 0x70101828, selected ? 0xFFFFFFFF : 0x50FFFFFF));
+        t.setBackground(bg);
+        t.setFocusable(true);
+        t.setClickable(true);
+        t.setOnClickListener(v -> click.run());
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lp.bottomMargin = dp(6);
+        if (row.getChildCount() > 0) lp.leftMargin = dp(6);
         row.addView(t, lp);
         return t;
     }

@@ -176,19 +176,18 @@ public class NtrLauncherActivity extends Activity {
                 final boolean hasRom = new File(gf, g.romRelPath).isFile();
                 final boolean hasMod = !g.shell || new File(gf, "game/" + g.moduleLibName).isFile();
                 final String badge = hasRom && hasMod ? " \u00b7 Ready" : hasRom ? " \u00b7 Build" : "";
-                final View tab = look.small(switcher, (g == cfg ? "\u25b8 " : "") + g.shortTitle + badge, () -> selectGame(g));
-                tab.setAlpha(g == cfg ? 1.0f : 0.72f);
+                look.tab(switcher, g.shortTitle + badge, g == cfg, () -> selectGame(g));
             }
         }
         if (!rom().isFile()) {
-            column.addView(look.text("First-time setup", 20, Color.WHITE, true));
-            final TextView info = look.text(cfg.romHelpText(), 15, 0xFFDDDDDD, false);
-            info.setPadding(0, look.dp(8), 0, look.dp(20));
+            column.addView(look.text("First-time setup", 16f, Color.WHITE, true));
+            final TextView info = look.text(cfg.romHelpText(), 12.5f, 0xFFDDDDDD, false);
+            info.setPadding(0, look.dp(4), 0, look.dp(10));
             column.addView(info);
             look.button(column, "Choose game ROM (.nds)\u2026", null, () -> pick(PICK_ROM)).requestFocus();
             if (registry.isSuite() && !SuiteImporter.isImported(gameFiles())) {
                 look.button(column, "Move from standalone app",
-                        "Copy saves, save states, and settings from your existing " + cfg.shortTitle + " app",
+                        "Copy saves & settings from existing " + cfg.shortTitle + " app",
                         this::moveFromStandalone);
             }
             return;
