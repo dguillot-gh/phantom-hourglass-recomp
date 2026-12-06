@@ -103,8 +103,8 @@ status or caution note; nothing here is promised.
 ## 6. Performance (from the phone profile, 2026-11-25)
 
 Measured on a Moto G Stylus 2025 (60 Hz) and a Pixel 8 (120 Hz), both games, clang and TinyCC game modules, four
-renderers: [the report](https://github.com/dguillot-gh/phantom-hourglass-recomp/blob/main/docs/PROFILE-2026-11-25.md)
-(in the Phantom Hourglass repository). The game build with clang (v0.2.0) already cut the game's own code from 20-31%
+renderers: [the report](https://github.com/dguillot-gh/phantom-tracks/blob/main/games/ph/docs/PROFILE-2026-11-25.md)
+(under `games/ph/docs/`). The game build with clang (v0.2.0) already cut the game's own code from 20-31%
 of the CPU to 5-11%; what is left, most visible gain first:
 
 - **Ask Android for 60 fps, not 120.** The game's surface votes for 120 fps (`dumpsys SurfaceFlinger --timestats`:

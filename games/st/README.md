@@ -1,10 +1,10 @@
 # Spirit Tracks Recomp
 
-[![Build](https://github.com/dguillot-gh/spirit-tracks-recomp/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/dguillot-gh/spirit-tracks-recomp/actions/workflows/build.yml)
-[![Latest release](https://img.shields.io/github/v/release/dguillot-gh/spirit-tracks-recomp?include_prereleases&label=release)](https://github.com/dguillot-gh/spirit-tracks-recomp/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/dguillot-gh/spirit-tracks-recomp/total)](https://github.com/dguillot-gh/spirit-tracks-recomp/releases)
-[![Open issues](https://img.shields.io/github/issues/dguillot-gh/spirit-tracks-recomp)](https://github.com/dguillot-gh/spirit-tracks-recomp/issues)
-[![License](https://img.shields.io/github/license/dguillot-gh/spirit-tracks-recomp)](LICENSE)
+[![Build](https://github.com/dguillot-gh/phantom-tracks/actions/workflows/build-st.yml/badge.svg?branch=main)](https://github.com/dguillot-gh/phantom-tracks/actions/workflows/build-st.yml)
+[![Latest release](https://img.shields.io/github/v/release/dguillot-gh/phantom-tracks?include_prereleases&label=release)](https://github.com/dguillot-gh/phantom-tracks/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/dguillot-gh/phantom-tracks/total)](https://github.com/dguillot-gh/phantom-tracks/releases)
+[![Open issues](https://img.shields.io/github/issues/dguillot-gh/phantom-tracks)](https://github.com/dguillot-gh/phantom-tracks/issues)
+[![License](https://img.shields.io/github/license/dguillot-gh/phantom-tracks)](../../LICENSE)
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/P3nqgTarW)
 [![Roadmap](https://img.shields.io/badge/roadmap-project%20board-2ea44f?logo=github)](https://github.com/users/dguillot-gh/projects/3)
 
@@ -221,7 +221,7 @@ waiting. Step by step (Windows; on Linux, the same commands with `python3`):
    folder):
    ```powershell
    cd C:\Games\st-workspace
-   git clone --recurse-submodules https://github.com/dguillot-gh/spirit-tracks-recomp.git st-recomp
+   git clone --recurse-submodules https://github.com/dguillot-gh/phantom-tracks.git st-recomp
    ```
    Don't use GitHub's green "Download ZIP" button: the ZIP leaves out melonDS, and the build then fails.
    The folder should now look like this:
