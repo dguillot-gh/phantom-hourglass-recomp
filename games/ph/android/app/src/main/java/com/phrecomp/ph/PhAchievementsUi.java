@@ -24,7 +24,7 @@ import java.util.Locale;
 import java.util.Set;
 
 /** Shared native Android UI for browsing and resetting local Phantom Hourglass achievements (set #14323). */
-final class PhAchievementsUi {
+public final class PhAchievementsUi {
     private static final int GOLD = 0xFFF5C542;
     private static final int GOLD_BG = 0xFF2D2514;
     private static final int PANEL = 0xFF181820;
@@ -189,14 +189,14 @@ final class PhAchievementsUi {
         return snap;
     }
 
-    static String summaryText(File fallbackFile, boolean useNative) {
+    public static String summaryText(File fallbackFile, boolean useNative) {
         final Snapshot s = useNative ? fromNative() : fromFile(fallbackFile);
         final Snapshot snap = s != null ? s : fromFile(fallbackFile);
         return String.format(Locale.US, "%d / %d  ·  %d / %d pts",
                 snap.unlockedCount, snap.totalCount, snap.unlockedPoints, snap.totalPoints);
     }
 
-    static void showDialog(Activity activity, File fallbackFile, boolean useNative, Runnable onChanged) {
+    public static void showDialog(Activity activity, File fallbackFile, boolean useNative, Runnable onChanged) {
         final float dp = activity.getResources().getDisplayMetrics().density;
         final int[] filter = {0};
         final Snapshot[] snapRef = {useNative ? fromNative() : fromFile(fallbackFile)};

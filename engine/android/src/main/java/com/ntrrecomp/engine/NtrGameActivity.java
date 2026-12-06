@@ -33,7 +33,10 @@ public class NtrGameActivity extends SDLActivity {
     private DualDisplay dual;  // one DS screen on a second display (dual-screen handhelds)
 
     private GameConfig config() {
-        if (cfg == null) cfg = GameConfig.of(this);
+        if (cfg == null) {
+            final String gid = getIntent() != null ? getIntent().getStringExtra(EXTRA_GAME_ID) : null;
+            cfg = GameRegistry.of(this).byId(gid);
+        }
         return cfg;
     }
 
@@ -42,14 +45,14 @@ public class NtrGameActivity extends SDLActivity {
 
     @Override
     protected String[] getLibraries() {
-        // SDL3 is linked into libmain.so (no separate libSDL3.so); the game itself is loaded by main.
-        return new String[] {"main"};
+        // SDL3 is linked into libmain.so / libph_main.so / libst_main.so; the game module is loaded by main.
+        return new String[] {config().mainLibName};
     }
 
     @Override
     protected String[] getArguments() {
         final GameConfig c = config();
-        final File files = getFilesDir();
+        final File files = GameRegistry.filesDir(this, c);
         final SharedPreferences prefs = getSharedPreferences(c.prefsName, MODE_PRIVATE);
         // Android offers Software, OpenGL or Compute ("gpu" = hardware, "compute" = Compute when hardware). Earlier
         // builds kept "compute" equal to "gpu" at every launch, so existing installs keep the renderer they had.
@@ -68,6 +71,12 @@ public class NtrGameActivity extends SDLActivity {
             args.set(0, getIntent().getStringExtra(EXTRA_MIGRATE_ROM));
             args.addAll(java.util.Arrays.asList("--module", Migrate.module(files, c).getAbsolutePath(),
                     "--start-slot", String.valueOf(migrateSlot)));
+        } else {
+            final File mod = new File(files, "game/" + c.moduleLibName);
+            if (mod.isFile()) {
+                args.add("--module");
+                args.add(mod.getAbsolutePath());
+            }
         }
         if (getIntent() != null && getIntent().getBooleanExtra("fps_probe", false)) args.add("--fps-probe");
         // Benchmark (adb: am start ... --ez unpaced true --ei exit_after 1320): as fast as it goes, then quit; the
@@ -103,6 +112,8 @@ public class NtrGameActivity extends SDLActivity {
         return args.toArray(new String[0]);
     }
 
+    /** Intent extra: which registered game to launch in suite builds. */
+    static final String EXTRA_GAME_ID = "game_id";
     /** Intent extra: start from the resume state (the start screen's Continue). */
     static final String EXTRA_CONTINUE = "continue";
     /** Intent extras: Migrate (the slot made with another ROM, and that ROM). */
@@ -167,7 +178,7 @@ public class NtrGameActivity extends SDLActivity {
         }
         super.onCreate(state);
         if (mLayout == null) return;  // SDL could not start (it is finishing)
-        if (!new File(getFilesDir(), c.romRelPath).isFile()) {  // reached without a ROM: back to the launcher
+        if (!new File(GameRegistry.filesDir(this, c), c.romRelPath).isFile()) {  // reached without a ROM: back to the launcher
             finish();
             return;
         }

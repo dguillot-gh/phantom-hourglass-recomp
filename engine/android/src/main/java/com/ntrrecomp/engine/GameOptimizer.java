@@ -34,7 +34,9 @@ final class GameOptimizer {
     /** -O level: -O2 (clang's -O1 and -O2 run the game about the same, -O2 takes ~20% longer to build). */
     static final String LEVEL = "-O2";
 
-    static File dir(Context c) { return new File(c.getFilesDir(), "opt"); }
+    static File dir(Context c) { return dir(c, GameConfig.of(c)); }
+
+    static File dir(Context c, GameConfig cfg) { return new File(GameRegistry.filesDir(c, cfg), "opt"); }
 
     private static File lib(Context c, String name) { return new File(c.getApplicationInfo().nativeLibraryDir, name); }
 
@@ -43,7 +45,11 @@ final class GameOptimizer {
     }
 
     /** True when the quick build left C for this (the optimised build has not run, or was cut short). */
-    static boolean pending(Context c) { return available(c) && new File(dir(c), "gen").isDirectory(); }
+    static boolean pending(Context c) { return pending(c, GameConfig.of(c)); }
+
+    static boolean pending(Context c, GameConfig cfg) {
+        return available(c) && new File(dir(c, cfg), "gen").isDirectory();
+    }
 
     /** 0-100 while run() works; -1 when idle. */
     static volatile int progress = -1;
@@ -73,11 +79,14 @@ final class GameOptimizer {
         return n;
     }
 
-    /** Builds the optimised module and puts it in place of `module`. Returns null when done, else why not. */
     static String run(Context c, File module) {
-        final GameConfig cfg = GameConfig.of(c);
+        return run(c, GameConfig.of(c), module);
+    }
+
+    /** Builds the optimised module and puts it in place of `module`. Returns null when done, else why not. */
+    static String run(Context c, GameConfig cfg, File module) {
         final String tag = cfg.logTagOpt;
-        final File opt = dir(c), gen = new File(opt, "gen"), obj = new File(opt, "obj"), tccObj = new File(opt, "tcc-obj");
+        final File opt = dir(c, cfg), gen = new File(opt, "gen"), obj = new File(opt, "obj"), tccObj = new File(opt, "tcc-obj");
         // With a hot list (config/<code>/hot.txt -> hot_*.c), only the hot files and the function table are compiled again;
         // TinyCC's objects of the rest are linked in as they are. Else every file.
         final File[] hot = gen.listFiles((d, n) -> n.startsWith("hot_") && n.endsWith(".c"));

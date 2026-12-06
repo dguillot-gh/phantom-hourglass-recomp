@@ -2,8 +2,13 @@
 #include <cctype>
 
 #include "game.hpp"
+#include "ntr/game_registry.hpp"
 
-namespace ntr::game {
+namespace ntr {
+#ifdef NTR_SUITE_BUILD
+std::span<const KnownRom> known_roms() { return st::known_roms(); }
+#endif
+namespace game {
 
 // USA (bkie), Europe (bkip), Europe Revision 1 (bkip1: its overlays differ).
 std::string recompiler_config(const KnownRom& rom) {
@@ -16,4 +21,5 @@ std::string recompiler_config(const KnownRom& rom) {
 bool achievements(AchievementsSnapshot&) { return false; }
 void reset_achievements() {}
 
-}  // namespace ntr::game
+}  // namespace game
+}  // namespace ntr

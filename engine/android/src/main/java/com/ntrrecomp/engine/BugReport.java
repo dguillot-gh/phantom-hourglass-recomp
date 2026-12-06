@@ -46,12 +46,16 @@ final class BugReport {
     private static final long BUILD_LOG_MAX = 256 * 1024;
 
     /** A line of the on-device game build's output: to logcat and files/build-log.txt (for the report). */
-    static synchronized void buildLog(Context c, String line) {
-        final GameConfig cfg = GameConfig.of(c);
+    static void buildLog(Context c, String line) { buildLog(c, GameConfig.of(c), line); }
+
+    static synchronized void buildLog(Context c, GameConfig cfg, String line) {
         Log.i(cfg.logTagOpt, line);
-        final File log = new File(c.getFilesDir(), "build-log.txt");
+        final File files = GameRegistry.filesDir(c, cfg);
+        //noinspection ResultOfMethodCallIgnored
+        files.mkdirs();
+        final File log = new File(files, "build-log.txt");
         if (log.length() > BUILD_LOG_MAX) {
-            final File old = new File(c.getFilesDir(), "build-log.old.txt");
+            final File old = new File(files, "build-log.old.txt");
             //noinspection ResultOfMethodCallIgnored
             old.delete();
             //noinspection ResultOfMethodCallIgnored
@@ -66,14 +70,15 @@ final class BugReport {
     }
 
     /** Gathers the report (a moment: the ROM's SHA-1) and opens the share sheet with it. */
-    static void share(Activity a) {
-        final GameConfig cfg = GameConfig.of(a);
+    static void share(Activity a) { share(a, GameConfig.of(a)); }
+
+    static void share(Activity a, GameConfig cfg) {
         Toast.makeText(a, "Gathering the bug report\u2026", Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             File report = null;
             String error = null;
             try {
-                report = write(a);
+                report = write(a, cfg);
             } catch (IOException e) {
                 error = e.getMessage();
             }
@@ -105,10 +110,11 @@ final class BugReport {
     }
 
     /** cache/reports/bug-report-<date>.txt (the older ones are removed). */
-    static File write(Context c) throws IOException {
-        final GameConfig cfg = GameConfig.of(c);
+    static File write(Context c) throws IOException { return write(c, GameConfig.of(c)); }
+
+    static File write(Context c, GameConfig cfg) throws IOException {
         final StringBuilder out = new StringBuilder();
-        final File files = c.getFilesDir();
+        final File files = GameRegistry.filesDir(c, cfg);
         out.append(cfg.reportGameName).append(" bug report\n");
         out.append("Written:  ").append(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date())).append('\n');
         out.append("App:      ").append(cfg.versionLabel()).append(", version code ").append(cfg.versionCode)

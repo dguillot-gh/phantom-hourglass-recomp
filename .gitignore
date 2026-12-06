@@ -66,6 +66,7 @@ user/
 /suite/out/
 /suite/android/.gradle/
 /suite/android/**/build/
+/suite/android/app/.cxx/
 /suite/android/local.properties
 *.obj
 *.o

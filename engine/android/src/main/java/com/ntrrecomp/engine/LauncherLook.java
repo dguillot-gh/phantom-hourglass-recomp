@@ -46,7 +46,7 @@ final class LauncherLook {
     private static final int MENU_WIDTH_DP = 440;
 
     private final Activity a;
-    private final GameConfig cfg;
+    private GameConfig cfg;
     final FrameLayout root;
 
     LauncherLook(Activity a, GameConfig cfg) {
@@ -55,6 +55,10 @@ final class LauncherLook {
         root = new FrameLayout(a);
         root.setBackgroundColor(Color.BLACK);
     }
+
+    void setGameConfig(GameConfig cfg) { this.cfg = cfg; }
+
+    private File filesDir() { return GameRegistry.filesDir(a, cfg); }
 
     int dp(float v) {
         return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, a.getResources().getDisplayMetrics()));
@@ -264,7 +268,7 @@ final class LauncherLook {
     void settings(SharedPreferences p, boolean gpuDefault, Runnable changed) {
         final boolean gpu = p.getBoolean("gpu", gpuDefault);
         final int scale = Math.max(1, Math.min(4, p.getInt("scale", 2)));
-        final boolean eur = isEuropeRom(a.getFilesDir(), cfg.romRelPath, cfg.europeGameCode);
+        final boolean eur = isEuropeRom(filesDir(), cfg.romRelPath, cfg.europeGameCode);
         final String[] langValues = eur ? EUR_LANG_VALUES : USA_LANG_VALUES;
         final String[] langLabels = eur ? EUR_LANG_LABELS : USA_LANG_LABELS;
         final int lang = langIndex(langValues, p.getString("language", "auto"));
@@ -355,11 +359,11 @@ final class LauncherLook {
 
     // ---- background picture ----
 
-    boolean hasCustomBackground() { return new File(a.getFilesDir(), BG_FILE).isFile(); }
+    boolean hasCustomBackground() { return new File(filesDir(), BG_FILE).isFile(); }
 
     void clearBackground() {
         //noinspection ResultOfMethodCallIgnored
-        new File(a.getFilesDir(), BG_FILE).delete();
+        new File(filesDir(), BG_FILE).delete();
     }
 
     void pickBackground() {
@@ -375,7 +379,10 @@ final class LauncherLook {
 
     /** Copies the picked picture into app storage if it decodes; returns an error message or null. */
     String importBackground(Uri uri) {
-        File tmp = new File(a.getFilesDir(), BG_FILE + ".tmp");
+        final File dir = filesDir();
+        //noinspection ResultOfMethodCallIgnored
+        dir.mkdirs();
+        File tmp = new File(dir, BG_FILE + ".tmp");
         try (InputStream in = a.getContentResolver().openInputStream(uri); OutputStream out = new FileOutputStream(tmp)) {
             if (in == null) throw new IOException("can't open the file");
             byte[] buf = new byte[1 << 16];
@@ -395,7 +402,7 @@ final class LauncherLook {
             return "That file isn't a picture this phone can read.";
         }
         //noinspection ResultOfMethodCallIgnored
-        tmp.renameTo(new File(a.getFilesDir(), BG_FILE));
+        tmp.renameTo(new File(filesDir(), BG_FILE));
         return null;
     }
 
@@ -415,16 +422,17 @@ final class LauncherLook {
 
     /** Picked picture, else the Continue screenshot, else the title card in the app (res/drawable-nodpi/launcher_cover). */
     private Bitmap background() {
-        Bitmap b = decode(new File(a.getFilesDir(), BG_FILE));
+        final File dir = filesDir();
+        Bitmap b = decode(new File(dir, BG_FILE));
         if (b != null) return b;
-        if ((b = decode(new File(a.getFilesDir(), "states/resume.png"))) != null) return b;
+        if ((b = decode(new File(dir, "states/resume.png"))) != null) return b;
         int id = a.getResources().getIdentifier("launcher_cover", "drawable", a.getPackageName());
         return id != 0 ? BitmapFactory.decodeResource(a.getResources(), id) : null;
     }
 
     private boolean isCover(Bitmap pic) {
         if (hasCustomBackground()) return pic.getWidth() < pic.getHeight() * 1.2f;
-        return !new File(a.getFilesDir(), "states/resume.png").isFile()
+        return !new File(filesDir(), "states/resume.png").isFile()
                 && a.getResources().getIdentifier("launcher_cover", "drawable", a.getPackageName()) != 0;
     }
 

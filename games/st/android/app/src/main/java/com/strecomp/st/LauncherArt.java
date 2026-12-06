@@ -18,12 +18,12 @@ import android.graphics.drawable.Drawable;
  * clouds, green hills with a stone tower in the distance, a tree at the edge, and a little steam engine coming down a
  * winding track towards you, its stack puffing. (Our own drawing; nothing from the game.)
  */
-final class LauncherArt extends Drawable {
+public final class LauncherArt extends Drawable {
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
 
-    LauncherArt() {
+    public LauncherArt() {
         line.setStyle(Paint.Style.STROKE);
         line.setStrokeCap(Paint.Cap.ROUND);
         line.setStrokeJoin(Paint.Join.ROUND);

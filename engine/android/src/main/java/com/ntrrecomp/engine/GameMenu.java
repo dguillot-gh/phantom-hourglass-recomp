@@ -54,6 +54,8 @@ final class GameMenu {
         this.dp = activity.getResources().getDisplayMetrics().density;
     }
 
+    private File gameFilesDir() { return GameRegistry.filesDir(activity, cfg); }
+
     boolean isOpen() { return root != null; }
 
     void close() {
@@ -305,7 +307,7 @@ final class GameMenu {
         } else {
             section(list, "Game");
             list.addView(label("Language", "Takes effect next time you start from the title screen (not Continue)."));
-            final boolean eur = LauncherLook.isEuropeRom(activity.getFilesDir(), cfg.romRelPath, cfg.europeGameCode);
+            final boolean eur = LauncherLook.isEuropeRom(gameFilesDir(), cfg.romRelPath, cfg.europeGameCode);
             final String[] langValues = eur ? new String[] {"auto", "en", "fr", "de", "it", "es"}
                                             : new String[] {"auto", "en", "fr", "es"};
             final String[] langChips = eur ? new String[] {"Auto", "EN", "FR", "DE", "IT", "ES"}
@@ -318,11 +320,11 @@ final class GameMenu {
                 refresh();
             }, null);
             if (cfg.achievementsHandler != null) {
-                final File achFile = new File(activity.getFilesDir(), "saves/achievements.txt");
+                final File achFile = new File(gameFilesDir(), "saves/achievements.txt");
                 row(list, cfg.achievementsHandler.menuLabel(achFile, true), () ->
                         cfg.achievementsHandler.show(activity, achFile, true, this::refresh));
             }
-            row(list, "Report a bug", () -> BugReport.share(activity));
+            row(list, "Report a bug", () -> BugReport.share(activity, cfg));
             row(list, "Quit the game", () -> {
                 close();
                 activity.onBackPressed();
@@ -346,7 +348,7 @@ final class GameMenu {
 
     // ---- save states ------------------------------------------------------------------------------------------------
     private File slotFile(int slot, String ext) {
-        return new File(new File(activity.getFilesDir(), "states"), String.format(java.util.Locale.US, "slot-%02d.%s", slot, ext));
+        return new File(new File(gameFilesDir(), "states"), String.format(java.util.Locale.US, "slot-%02d.%s", slot, ext));
     }
 
     /** When the slot was saved, or null if it is empty. */

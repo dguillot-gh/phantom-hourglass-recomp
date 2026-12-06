@@ -1,0 +1,125 @@
+plugins {
+    id 'com.android.application'
+}
+
+def suiteRoot = projectDir.parentFile.parentFile  // suite/
+def repoRoot = suiteRoot.parentFile.canonicalFile
+def engine = new File(repoRoot, 'engine').canonicalFile
+def suiteMeta = new groovy.json.JsonSlurper().parse(new File(suiteRoot, 'scripts/suite.json'))
+def slashes = { String s -> s.replace('\\', '/') }
+
+def sdlSource = slashes(project.findProperty('suiteSdlSource')
+        ?: new File(repoRoot, 'games/ph/build/release/_deps/sdl3-src').path)
+def cmakeVersion = project.findProperty('suiteCmakeVersion') ?: '3.31.6'
+def ninja = project.findProperty('suiteNinja')
+def keystore = project.findProperty('suiteKeystore')
+def versionCodeProp = (project.findProperty('suiteVersionCode') ?: '1') as int
+def versionNameProp = project.findProperty('suiteVersionName') ?: '0.1.0'
+def updateRepo = project.findProperty('suiteUpdateRepo') ?: ''
+def commit = project.findProperty('suiteCommit') ?: {
+    try { ['git', '-C', repoRoot.path, 'rev-parse', '--short=7', 'HEAD'].execute().text.trim() ?: 'local' }
+    catch (Exception ignored) { 'local' }
+}()
+
+android {
+    namespace = suiteMeta.package
+    compileSdkVersion 35
+    ndkVersion = suiteMeta.build.ndkVersion
+
+    defaultConfig {
+        applicationId suiteMeta.package
+        if (project.findProperty('suiteAppSuffix')) applicationIdSuffix project.findProperty('suiteAppSuffix')
+        manifestPlaceholders = [appLabel: project.findProperty('suiteAppLabel')
+                ?: (project.findProperty('suiteAppSuffix') ? 'Phantom Tracks (test)' : '@string/app_name')]
+        minSdkVersion 26
+        targetSdkVersion 35
+        versionCode versionCodeProp
+        versionName versionNameProp
+        buildConfigField "String", "UPDATE_REPO", "\"${updateRepo}\""
+        buildConfigField "String", "COMMIT", "\"${commit}\""
+        externalNativeBuild {
+            cmake {
+                arguments "-DANDROID_STL=c++_static", "-DANDROID_PLATFORM=android-26",
+                        "-DFFCC_BUILD_TESTS=OFF",
+                        "-DFETCHCONTENT_SOURCE_DIR_SDL3=${sdlSource}", "-DFETCHCONTENT_FULLY_DISCONNECTED=ON"
+                if (ninja) arguments "-DCMAKE_MAKE_PROGRAM=${slashes(ninja)}"
+                abiFilters 'arm64-v8a'
+                targets 'ntrbuild', 'ph_main', 'st_main'
+            }
+        }
+    }
+
+    if (keystore) {
+        signingConfigs {
+            releaseKey {
+                storeFile file(keystore)
+                storePassword project.findProperty('suiteKeystorePassword')
+                keyAlias project.findProperty('suiteKeyAlias')
+                keyPassword project.findProperty('suiteKeyPassword')
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            if (keystore) signingConfig signingConfigs.releaseKey
+            externalNativeBuild { cmake { arguments "-DCMAKE_BUILD_TYPE=Release" } }
+        }
+        release {
+            minifyEnabled false
+        }
+    }
+
+    sourceSets {
+        main {
+            java {
+                srcDir new File(repoRoot, 'games/ph/android/app/src/main/java')
+                srcDir new File(repoRoot, 'games/st/android/app/src/main/java')
+                exclude 'com/phrecomp/ph/PhApplication.java', 'com/phrecomp/ph/LauncherActivity.java', 'com/phrecomp/ph/GameActivity.java',
+                        'com/strecomp/st/StApplication.java', 'com/strecomp/st/LauncherActivity.java', 'com/strecomp/st/GameActivity.java'
+            }
+            assets.srcDirs += layout.buildDirectory.dir('ntrbuild-assets')
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path '../../CMakeLists.txt'
+            version cmakeVersion
+        }
+    }
+
+    if (project.findProperty('suiteDeviceClang')) {
+        def clangJni = layout.buildDirectory.dir('device-clang-jni').get().asFile
+        copy {
+            from(project.findProperty('suiteDeviceClang')) { include '*.so'; rename 'llvm', 'libllvm.so' }
+            from(project.findProperty('suiteDeviceClang')) { include 'llvm'; rename 'llvm', 'libllvm.so' }
+            into new File(clangJni, 'arm64-v8a')
+        }
+        sourceSets { main { jniLibs.srcDirs += clangJni } }
+        packaging { jniLibs { useLegacyPackaging = true } }
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    lint {
+        abortOnError = false
+    }
+}
+
+tasks.register('ntrBuildAssets', Copy) {
+    def out = layout.buildDirectory.dir('ntrbuild-assets/ntrbuild')
+    into out
+    from(new File(engine, 'third_party/tinycc/include')) { into 'tcc/include' }
+    from(new File(engine, 'tools/ondevice')) { include '*.h'; into 'tcc/include' }
+    from(new File(engine, 'runtime/include')) { into 'rt' }
+    from(new File(repoRoot, 'games/ph/frontend/config')) { into 'config/ph' }
+    from(new File(repoRoot, 'games/st/frontend/config')) { into 'config/st' }
+}
+preBuild.dependsOn 'ntrBuildAssets'
+
+dependencies {
+    implementation project(':engine')
+}
