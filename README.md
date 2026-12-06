@@ -11,13 +11,13 @@ statically recompiled to C and compiled ahead of time instead of emulated; the r
 
 ## The games
 
-| Game | Folder | Program | Android app |
+| Game / App | Folder | Program | Android app |
 |---|---|---|---|
-| Phantom Hourglass | [`games/ph`](games/ph/README.md) | `PhantomHourglass.exe` | `PhantomHourglass.apk` |
-| Spirit Tracks | [`games/st`](games/st/README.md) | `SpiritTracks.exe` | `SpiritTracks.apk` |
+| **Phantom Tracks** (Universal Suite) | [`suite`](suite/README.md) | `PhantomTracks.exe` / `.AppImage` | `PhantomTracks.apk` |
+| Phantom Hourglass (standalone) | [`games/ph`](games/ph/README.md) | `PhantomHourglass.exe` | `PhantomHourglass.apk` |
+| Spirit Tracks (standalone) | [`games/st`](games/st/README.md) | `SpiritTracks.exe` | `SpiritTracks.apk` |
 
-Each game keeps its own program, app, data folder and saves; installing one does not touch the other. Each game's
-README covers downloads, controls, settings and building it.
+The **Phantom Tracks** suite runs both games from one launcher while keeping each game optional, its saves/states isolated under `games/ph/` and `games/st/`, and its runtime in a separate process. Standalone per-game builds remain supported.
 
 ## The repository
 
@@ -27,6 +27,7 @@ engine/        what both games share: the runtime, the recompiler, melonDS and t
                library module (engine/android/), the build CLI, tools and tests
 games/ph/      Phantom Hourglass: its game.json, recompiler configs, game code (ph_*), thin Android app (:app), tests, docs
 games/st/      Spirit Tracks: the same for Spirit Tracks (st_*)
+suite/         Phantom Tracks universal launcher (PC & Android), bundling both games optionally with isolated data
 docs/          the plan that brought the two projects together (ENGINE-PLAN.md)
 ```
 

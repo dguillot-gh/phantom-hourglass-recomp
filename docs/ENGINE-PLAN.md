@@ -826,15 +826,15 @@ After Phase 2: it needs the game interface (2.4), the engine's Android module (2
 better with the build cache (2.9-2.11). It can go before or beside Phase 3; doing it before Phase 4 means #39's PC
 interface lands in the suite's launcher and menus once. **Size: XL (about 2-3 weeks).**
 
-| # | Item | Depends on | Size | Test |
-|---|---|---|---|---|
-| L1 | Game registry in the engine (`ntr::game::registry()`), one or two games per build; per-game data folder | 2.4, 2.8 | M | each per-game build unchanged (G1-G7); the suite build registers both |
-| L2 | PC launcher: game list, Install / Build / Play / Uninstall per game, `--game` | L1 | M | clean Windows: install only PH, only ST, both; switch games; saves per game |
-| L3 | Android launcher: the same, the game in its own process | L1, 2.7 | L | Pixel 8: one game only, both, switching, kill and resume; memory after a switch |
-| L4 | `suite.yml`: the suite built on every change (path filters: `engine/**` and both `games/**`) | L1, 2.6 | S | a change in either game rebuilds the suite |
-| L5 | Import on PC; "Move to the suite" on Android (signature-permission provider) | L2, L3 | M | Pixel 8: PH 0.x and ST 0.x with saves, moved; byte-identical saves; old apps still work |
-| L6 | Update checks: per-game apps ignore `suite-v*` (a per-game release first), suite reads `suite-v*` | L4 | S | installed per-game build sees no suite release; suite sees only its own |
-| L7 | Docs, READMEs, release notes | L6 | S | a player's path from the README on a clean PC and on the Pixel 8 |
+| # | Item | Depends on | Size | Test | Status |
+|---|---|---|---|---|---|
+| L1 | Game registry in the engine (`ntr::game::registry()`), one or two games per build; per-game data folder | 2.4, 2.8 | M | each per-game build unchanged (G1-G7); the suite build registers both | Done |
+| L2 | PC launcher: game list, Install / Build / Play / Uninstall per game, `--game` | L1 | M | clean Windows: install only PH, only ST, both; switch games; saves per game | Done |
+| L3 | Android launcher: the same, the game in its own process | L1, 2.7 | L | Pixel 8 / Moto G Stylus 2025: one game only, both, switching, kill and resume; memory after a switch | Done |
+| L4 | `suite.yml`: the suite built on every change (path filters: `engine/**` and both `games/**`) | L1, 2.6 | S | a change in either game rebuilds the suite | Done |
+| L5 | Import on PC; "Move to the suite" on Android (signature-permission provider + SAF `.zip` fallback) | L2, L3 | M | Pixel 8 / Moto G Stylus 2025: PH 0.x and ST 0.x with saves, moved; byte-identical saves; old apps still work | Done |
+| L6 | Update checks: per-game apps ignore `suite-v*` (a per-game release first), suite reads `suite-v*` | L4 | S | installed per-game build sees no suite release; suite sees only its own | Done |
+| L7 | Docs, READMEs, release notes | L6 | S | a player's path from the README on a clean PC and Android | Done |
 
 ### Phase 3: PR #56 pieces (closes ST #26)
 
