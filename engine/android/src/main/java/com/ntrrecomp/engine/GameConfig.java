@@ -36,6 +36,11 @@ public final class GameConfig {
         }
     }
 
+    public final String gameId;
+    public final int accentColor;
+    public final String mainLibName;
+    public final String builderAssetDir;
+
     public final boolean shell;
     public final int versionCode;
     public final String versionName;
@@ -79,6 +84,11 @@ public final class GameConfig {
     public final AchievementsHandler achievementsHandler;
 
     private GameConfig(Builder b) {
+        this.gameId = b.gameId != null ? b.gameId : "";
+        this.accentColor = b.accentColor;
+        this.mainLibName = b.mainLibName != null && !b.mainLibName.isEmpty() ? b.mainLibName : "main";
+        this.builderAssetDir = b.builderAssetDir != null && !b.builderAssetDir.isEmpty()
+                ? b.builderAssetDir : b.builderLibName;
         this.shell = b.shell;
         this.versionCode = b.versionCode;
         this.versionName = b.versionName;
@@ -181,6 +191,11 @@ public final class GameConfig {
     }
 
     public static final class Builder {
+        private String gameId = "";
+        private int accentColor = 0xFFF5A524;
+        private String mainLibName = "main";
+        private String builderAssetDir = "";
+
         private boolean shell;
         private int versionCode;
         private String versionName = "0.1.0";
@@ -222,6 +237,11 @@ public final class GameConfig {
         private Class<? extends NtrGameActivity> gameActivityClass;
         private BackgroundFactory backgroundFactory;
         private AchievementsHandler achievementsHandler;
+
+        public Builder gameId(String v) { gameId = v; return this; }
+        public Builder accentColor(int v) { accentColor = v; return this; }
+        public Builder mainLibName(String v) { mainLibName = v; return this; }
+        public Builder builderAssetDir(String v) { builderAssetDir = v; return this; }
 
         public Builder shell(boolean v) { shell = v; return this; }
         public Builder versionCode(int v) { versionCode = v; return this; }

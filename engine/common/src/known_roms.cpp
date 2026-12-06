@@ -26,6 +26,7 @@ std::string crc32_hex(uint32_t crc) {
     return buf;
 }
 
+#ifndef NTR_SUITE_BUILD
 // The lookups. The table is the game's: known_roms() is defined in game/known_roms.cpp.
 const KnownRom* find_known_rom(const Sha1Digest& digest) {
     std::string hex = to_hex(digest);
@@ -41,5 +42,6 @@ const KnownRom* find_known_rom(std::span<const uint8_t> rom) {
         if (!*r.sha1_hex && crc == r.crc32_hex && rom.size() == r.size) return &r;
     return nullptr;
 }
+#endif
 
 }  // namespace ntr

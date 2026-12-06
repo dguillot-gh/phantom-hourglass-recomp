@@ -38,6 +38,12 @@ static const KnownRom kKnownRoms[] = {
      "The Legend of Zelda - Spirit Tracks (Europe) (En,Fr,De,Es,It) (Rev 1)", true, 1},
 };
 
+namespace st {
 std::span<const KnownRom> known_roms() { return kKnownRoms; }
+}  // namespace st
+
+#ifndef NTR_SUITE_BUILD
+std::span<const KnownRom> known_roms() { return st::known_roms(); }
+#endif
 
 }  // namespace ntr
