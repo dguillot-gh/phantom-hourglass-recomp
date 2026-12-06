@@ -1,10 +1,13 @@
 # Builds SpiritTracks.exe the way a player downloads it: the program only (recompiler + TinyCC + its build files
 # inside), no ROM and no game. On first run it asks for the player's own ROM and builds the game itself.
 name: Build Spirit Tracks (Windows, Linux, Android)
-# Phantom Tracks: this game's builds, from games/st/ (the engine from engine/). Runs only when asked: the
-# "Run workflow" button (Actions tab). The tag triggers (build-*, v*, fastcc-*) come back, one prefix per game,
-# with the release stage: both games' workflows are in one repository now.
+# Phantom Tracks: this game's builds, from games/st/ (the engine from engine/). Runs on st-v* / st-fastcc-* tags
+# or when asked via the "Run workflow" button (Actions tab).
 on:
+  push:
+    tags:
+      - 'st-v*'
+      - 'st-fastcc-*'
   workflow_dispatch:
 defaults:
   run:
@@ -42,9 +45,9 @@ jobs:
           echo "ST_PC_CLANG_DIR=$(cygpath -m "$P")" >> "$GITHUB_ENV"
       - name: Configure
         run: |
-          # The version the exe shows: the tag without its v (v0.2.1 -> 0.2.1), as the APK; else the project's.
-          ver=""; [[ "$GITHUB_REF" == refs/tags/v* ]] && ver="-DST_VERSION=${GITHUB_REF_NAME#v}"
-          [[ "$GITHUB_REF" == refs/tags/fastcc-* ]] && ver="-DST_DATA_NAME=SpiritTracksFast"
+          # The version the exe shows: the tag without its st-v (st-v0.5.8 -> 0.5.8), as the APK; else the project's.
+          ver=""; [[ "$GITHUB_REF" == refs/tags/st-v* ]] && ver="-DST_VERSION=${GITHUB_REF_NAME#st-v}"
+          [[ "$GITHUB_REF" == refs/tags/st-fastcc-* ]] && ver="-DST_DATA_NAME=SpiritTracksFast"
           # -static: bake libc++ and libunwind into the exe so players don't need libc++.dll / libunwind.dll.
           cmake -S . -B build/ci -G Ninja -DCMAKE_BUILD_TYPE=Release $ver \
             -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_RC_COMPILER=windres \
@@ -93,18 +96,18 @@ jobs:
           ST_KEYSTORE_B64: ${{ secrets.ST_KEYSTORE_B64 }}
         run: |
           # versionCode: minutes since 2026-01-01, so every build is newer than the last (Android installs updates only
-          # when it grows). versionName: the tag without its v (v0.2.0 -> 0.2.0), else 0.0.0-<commit>.
+          # when it grows). versionName: the tag without its st-v (st-v0.5.8 -> 0.5.8), else 0.0.0-<commit>.
           code=$(( ($(date +%s) - 1767225600) / 60 ))
-          name="0.0.0-${GITHUB_SHA::7}"; [[ "$GITHUB_REF" == refs/tags/v* ]] && name="${GITHUB_REF_NAME#v}"
+          name="0.0.0-${GITHUB_SHA::7}"; [[ "$GITHUB_REF" == refs/tags/st-v* ]] && name="${GITHUB_REF_NAME#st-v}"
           echo "code=$code" >> "$GITHUB_OUTPUT"
           args="-PstVersionCode=$code -PstVersionName=$name -PstUpdateRepo=$GITHUB_REPOSITORY -PstCommit=${GITHUB_SHA::7}"
-          # fastcc-* tags: a test app beside the release one (own package and data, no update check)
-          [[ "$GITHUB_REF" == refs/tags/fastcc-* ]] && args="-PstVersionCode=$code -PstVersionName=$name -PstCommit=${GITHUB_SHA::7} -PstAppSuffix=.fastcc"
+          # st-fastcc-* tags: a test app beside the release one (own package and data, no update check)
+          [[ "$GITHUB_REF" == refs/tags/st-fastcc-* ]] && args="-PstVersionCode=$code -PstVersionName=$name -PstCommit=${GITHUB_SHA::7} -PstAppSuffix=.fastcc"
           # The release key (repo secrets): every APK signed the same, so updates install over each other.
           if [ -n "$ST_KEYSTORE_B64" ]; then
             echo "$ST_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
             args="$args -PstKeystore=$RUNNER_TEMP/release.jks"
-          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+          elif [[ "$GITHUB_REF" == refs/tags/st-v* ]]; then
             # Never publish a release with a throwaway key: it could not update, nor be updated.
             echo "::error::No ST_KEYSTORE_B64 secret reached this job (Settings > Secrets and variables > Actions > Repository secrets)."
             exit 1
@@ -186,8 +189,8 @@ jobs:
           CC: gcc-12
           CXX: g++-12
         run: |
-          # The version the AppImage shows: the tag without its v (v0.2.1 -> 0.2.1), as the exe and the APK.
-          ver=""; [[ "$GITHUB_REF" == refs/tags/v* ]] && ver="-DST_VERSION=${GITHUB_REF_NAME#v}"
+          # The version the AppImage shows: the tag without its st-v (st-v0.5.8 -> 0.5.8), as the exe and the APK.
+          ver=""; [[ "$GITHUB_REF" == refs/tags/st-v* ]] && ver="-DST_VERSION=${GITHUB_REF_NAME#st-v}"
           cmake --preset linux-release $ver
           cmake --build --preset linux-release --target SpiritTracks
       - name: AppImage
@@ -232,8 +235,8 @@ jobs:
           name: SpiritTracks-linux
           path: games/st/out
   release:
-    # Only for v* tags: one Release per version, the files attached as they are (no zip), no game data in either.
-    if: startsWith(github.ref, 'refs/tags/v')
+    # Only for st-v* tags: one Release per version, the files attached as they are (no zip), no game data in either.
+    if: startsWith(github.ref, 'refs/tags/st-v')
     needs: [windows, android, linux]
     runs-on: ubuntu-latest
     permissions:
@@ -267,7 +270,7 @@ jobs:
             echo "<!-- versionCode: ${{ needs.android.outputs.version_code }} -->"
           } > notes.md
           # Safe to run again (a re-run, or an upload retried after it had gone through): create once, then overwrite.
-          pre=""; [[ "$GITHUB_REF_NAME" == *-* ]] && pre="--prerelease"
+          pre=""; [[ "${GITHUB_REF_NAME#st-v}" == *-* ]] && pre="--prerelease"
           gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1 ||
-            gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --title "Spirit Tracks Recomp $GITHUB_REF_NAME" --notes-file notes.md $pre
+            gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --title "Spirit Tracks Recomp ${GITHUB_REF_NAME#st-}" --notes-file notes.md $pre
           gh release upload "$GITHUB_REF_NAME" out/* -R "$GITHUB_REPOSITORY" --clobber
