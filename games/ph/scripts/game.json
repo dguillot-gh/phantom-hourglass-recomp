@@ -7,7 +7,7 @@
   "logDir": "logs",
   "romFile": "azee.nds",
   "saveFile": "azee.sav",
-  "github": "dguillot-gh/phantom-hourglass-recomp",
+  "github": "dguillot-gh/phantom-tracks",
   "romDirs": [
     "roms",
     "roms/The_Legend_of_Zelda_Phantom_Hourglass_USA_DPAD-Patch"

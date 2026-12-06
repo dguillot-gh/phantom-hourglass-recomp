@@ -45,7 +45,7 @@ public final class StApplication extends NtrApplication {
                 .title("The Legend of Zelda\nSpirit Tracks")
                 .shortTitle("Spirit Tracks")
                 .reportGameName("Spirit Tracks Recomp")
-                .issuesUrl("https://github.com/dguillot-gh/spirit-tracks-recomp/issues/new")
+                .issuesUrl("https://github.com/dguillot-gh/phantom-tracks/issues/new")
                 .updaterApkName("SpiritTracks.apk")
                 .updaterTagPrefix("st-v")
                 .updaterUserAgent("SpiritTracksRecomp-updater")

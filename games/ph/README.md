@@ -1,10 +1,10 @@
 # Phantom Hourglass Recomp
 
-[![Build](https://github.com/dguillot-gh/phantom-hourglass-recomp/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/dguillot-gh/phantom-hourglass-recomp/actions/workflows/build.yml)
-[![Latest release](https://img.shields.io/github/v/release/dguillot-gh/phantom-hourglass-recomp?include_prereleases&label=release)](https://github.com/dguillot-gh/phantom-hourglass-recomp/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/dguillot-gh/phantom-hourglass-recomp/total)](https://github.com/dguillot-gh/phantom-hourglass-recomp/releases)
-[![Open issues](https://img.shields.io/github/issues/dguillot-gh/phantom-hourglass-recomp)](https://github.com/dguillot-gh/phantom-hourglass-recomp/issues)
-[![License](https://img.shields.io/github/license/dguillot-gh/phantom-hourglass-recomp)](LICENSE)
+[![Build](https://github.com/dguillot-gh/phantom-tracks/actions/workflows/build-ph.yml/badge.svg?branch=main)](https://github.com/dguillot-gh/phantom-tracks/actions/workflows/build-ph.yml)
+[![Latest release](https://img.shields.io/github/v/release/dguillot-gh/phantom-tracks?include_prereleases&label=release)](https://github.com/dguillot-gh/phantom-tracks/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/dguillot-gh/phantom-tracks/total)](https://github.com/dguillot-gh/phantom-tracks/releases)
+[![Open issues](https://img.shields.io/github/issues/dguillot-gh/phantom-tracks)](https://github.com/dguillot-gh/phantom-tracks/issues)
+[![License](https://img.shields.io/github/license/dguillot-gh/phantom-tracks)](../../LICENSE)
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/P3nqgTarW)
 [![Roadmap](https://img.shields.io/badge/roadmap-project%20board-2ea44f?logo=github)](https://github.com/users/dguillot-gh/projects/3)
 

@@ -32,7 +32,7 @@ public final class PhApplication extends NtrApplication {
                 .title("The Legend of Zelda\nPhantom Hourglass")
                 .shortTitle("Phantom Hourglass")
                 .reportGameName("Phantom Hourglass Recomp")
-                .issuesUrl("https://github.com/dguillot-gh/phantom-hourglass-recomp/issues/new")
+                .issuesUrl("https://github.com/dguillot-gh/phantom-tracks/issues/new")
                 .updaterApkName("PhantomHourglass.apk")
                 .updaterTagPrefix("ph-v")
                 .updaterUserAgent("PhantomHourglassRecomp-updater")
