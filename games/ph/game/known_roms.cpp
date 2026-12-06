@@ -24,6 +24,12 @@ static const KnownRom kKnownRoms[] = {
      "The Legend of Zelda - Phantom Hourglass (Europe) (D-pad patch)", true},
 };
 
+namespace ph {
 std::span<const KnownRom> known_roms() { return kKnownRoms; }
+}  // namespace ph
+
+#ifndef NTR_SUITE_BUILD
+std::span<const KnownRom> known_roms() { return ph::known_roms(); }
+#endif
 
 }  // namespace ntr

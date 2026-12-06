@@ -16,6 +16,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- One-time migration from standalone PH/ST apps to the Phantom Tracks suite (when keys match). -->
+    <permission
+        android:name="com.ntrrecomp.permission.MIGRATE_DATA"
+        android:protectionLevel="signature" />
+
     <application>
         <service
             android:name="com.ntrrecomp.engine.OptimizeService"
@@ -28,6 +33,13 @@
             android:authorities="${applicationId}.reports"
             android:exported="false"
             android:grantUriPermissions="true" />
+
+        <!-- Read-only migration provider (LegacyExportProvider.java) for moving saves to Phantom Tracks. -->
+        <provider
+            android:name="com.ntrrecomp.engine.LegacyExportProvider"
+            android:authorities="${applicationId}.migrate"
+            android:exported="true"
+            android:permission="com.ntrrecomp.permission.MIGRATE_DATA" />
 
         <!-- Android's installer reports back here during an app update (UpdateCheck). -->
         <receiver

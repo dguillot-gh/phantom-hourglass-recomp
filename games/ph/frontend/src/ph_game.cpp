@@ -2,8 +2,13 @@
 #include <cctype>
 
 #include "game.hpp"
+#include "ntr/game_registry.hpp"
 
-namespace ntr::game {
+namespace ntr {
+#ifdef NTR_SUITE_BUILD
+std::span<const KnownRom> known_roms() { return ph::known_roms(); }
+#endif
+namespace game {
 
 // USA (azee) or Europe (azep).
 std::string recompiler_config(const KnownRom& rom) {
@@ -12,4 +17,5 @@ std::string recompiler_config(const KnownRom& rom) {
     return code;
 }
 
-}  // namespace ntr::game
+}  // namespace game
+}  // namespace ntr

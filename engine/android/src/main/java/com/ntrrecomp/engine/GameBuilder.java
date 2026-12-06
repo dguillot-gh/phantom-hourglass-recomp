@@ -22,6 +22,9 @@ public final class GameBuilder {
     private static native String build(String rom, String assets, String out, String work, String keepC,
                                        boolean compile);
 
+    private static native String buildForGame(String gameId, String rom, String assets, String out, String work,
+                                              String keepC, boolean compile);
+
     /** 0-100 while build() runs. */
     static native int progress();
 
@@ -29,26 +32,33 @@ public final class GameBuilder {
      *  native method then ends the app). */
     static int progressSafe() { return loaded ? progress() : 0; }
 
+    static String run(Context c, File rom, File out, boolean tcc) {
+        return run(c, GameConfig.of(c), rom, out, tcc);
+    }
+
     /**
      * Recompiles the ROM to C; with `tcc`, also compiles it with TinyCC into `out` (the quick build, and the fallback
      * when clang fails). Without `tcc`, the C and its headers are left in GameOptimizer.dir for clang. Returns null when
      * done, else a message for the player. Call off the UI thread.
      */
-    static String run(Context c, File rom, File out, boolean tcc) {
-        final GameConfig cfg = GameConfig.of(c);
+    static String run(Context c, GameConfig cfg, File rom, File out, boolean tcc) {
+        final File files = GameRegistry.filesDir(c, cfg);
+        final boolean suite = GameRegistry.of(c).isSuite();
         try {
             if (!loaded) {
                 System.loadLibrary(cfg.builderLibName);
                 loaded = true;
             }
-            final File assets = new File(c.getFilesDir(), cfg.builderLibName);
+            final File assets = new File(files, cfg.builderAssetDir);
             deleteTree(assets);
-            unpack(c.getAssets(), cfg.builderLibName, assets);
-            final File opt = GameOptimizer.dir(c);
+            unpack(c.getAssets(), cfg.builderAssetDir, assets);
+            final File opt = GameOptimizer.dir(c, cfg);
             deleteTree(opt);
-            final String error = build(rom.getPath(), assets.getPath(), out.getPath(),
-                    new File(c.getCacheDir(), cfg.builderLibName + "-work").getPath(),
-                    tcc ? null : new File(opt, "gen").getPath(), tcc);
+            final String work = new File(c.getCacheDir(), cfg.builderLibName + "-" + cfg.gameId + "-work").getPath();
+            final String keepC = tcc ? null : new File(opt, "gen").getPath();
+            final String error = suite
+                    ? buildForGame(cfg.gameId, rom.getPath(), assets.getPath(), out.getPath(), work, keepC, tcc)
+                    : build(rom.getPath(), assets.getPath(), out.getPath(), work, keepC, tcc);
             if (error == null && !tcc) {
                 if (!new File(assets, "tcc/include").renameTo(new File(opt, "inc"))
                         || !new File(assets, "rt").renameTo(new File(opt, "rt"))) {
@@ -74,9 +84,11 @@ public final class GameBuilder {
         }
     }
 
-    /** Writes files/game/built-for.txt for the game just built. */
-    static void stamp(Context c) {
-        try (FileOutputStream out = new FileOutputStream(new File(c.getFilesDir(), "game/built-for.txt"))) {
+    static void stamp(Context c) { stamp(c, GameConfig.of(c)); }
+
+    /** Writes <filesDir>/game/built-for.txt for the game just built. */
+    static void stamp(Context c, GameConfig cfg) {
+        try (FileOutputStream out = new FileOutputStream(new File(GameRegistry.filesDir(c, cfg), "game/built-for.txt"))) {
             out.write(appStamp(c).getBytes("UTF-8"));
         } catch (IOException ignored) {
             // (no stamp: the module is taken as current)

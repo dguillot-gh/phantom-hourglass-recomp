@@ -32,22 +32,28 @@ import java.util.Locale;
  * a dated backup next to it.
  */
 public class NtrLauncherActivity extends Activity {
-    private static final int PICK_ROM = 1, PICK_SAVE = 2, EXPORT_SAVE = 3, PICK_MODULE = 4, PICK_OLD_ROM = 5;
+    private static final int PICK_ROM = 1, PICK_SAVE = 2, EXPORT_SAVE = 3, PICK_MODULE = 4, PICK_OLD_ROM = 5,
+            EXPORT_SUITE_BUNDLE = 6, IMPORT_SUITE_BUNDLE = 7;
 
     private static final String MODULE_HELP = "The game is compiled from your ROM on this phone once, so nothing from "
             + "the game is downloaded. It takes a few minutes, once.";
 
+    private static final String SUITE_PREFS = "suite_prefs", PREF_SELECTED_GAME = "selected_game";
+
+    private GameRegistry registry;
     private GameConfig cfg;
     private LauncherLook look;
     private boolean building;
 
-    private File rom() { return new File(getFilesDir(), cfg.romRelPath); }
+    private File gameFiles() { return GameRegistry.filesDir(this, cfg); }
+
+    private File rom() { return new File(gameFiles(), cfg.romRelPath); }
 
     /** The recompiled game, for a shell APK (cfg.shell): frontend main.cpp loads it from here when present. */
-    private File module() { return new File(getFilesDir(), "game/" + cfg.moduleLibName); }
+    private File module() { return new File(gameFiles(), "game/" + cfg.moduleLibName); }
 
     /** Which app install the game module was built by (lastUpdateTime:versionCode); a newer app rebuilds it. */
-    private File moduleStamp() { return new File(getFilesDir(), "game/built-for.txt"); }
+    private File moduleStamp() { return new File(gameFiles(), "game/built-for.txt"); }
 
     private String appStamp() { return GameBuilder.appStamp(this); }
 
@@ -63,10 +69,10 @@ public class NtrLauncherActivity extends Activity {
         }
     }
 
-    private File save() { return new File(getFilesDir(), cfg.saveRelPath); }
+    private File save() { return new File(gameFiles(), cfg.saveRelPath); }
 
     /** The resume state the game writes when it quits or goes to the background (frontend main.cpp). */
-    private File resume(String ext) { return new File(getFilesDir(), "states/resume." + ext); }
+    private File resume(String ext) { return new File(gameFiles(), "states/resume." + ext); }
 
     /** Intent extra from the game (NtrGameActivity.restartWithResume): continue it again at once, in a fresh process. */
     static final String EXTRA_RELAUNCH = "relaunch";
@@ -89,15 +95,32 @@ public class NtrLauncherActivity extends Activity {
             getWindow().getDecorView().postDelayed(() -> relaunchWhenGameGone(until), 100);
             return;
         }
-        startActivity(new Intent(this, cfg.gameActivityClass).putExtra(NtrGameActivity.EXTRA_CONTINUE, true));
+        startActivity(new Intent(this, cfg.gameActivityClass)
+                .putExtra(NtrGameActivity.EXTRA_GAME_ID, cfg.gameId)
+                .putExtra(NtrGameActivity.EXTRA_CONTINUE, true));
+    }
+
+    private void launchGame(Intent intent) {
+        intent.putExtra(NtrGameActivity.EXTRA_GAME_ID, cfg.gameId);
+        startActivity(intent);
     }
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        cfg = GameConfig.of(this);
+        registry = GameRegistry.of(this);
+        final String savedId = getSharedPreferences(SUITE_PREFS, MODE_PRIVATE).getString(PREF_SELECTED_GAME, "");
+        cfg = registry.byId(savedId);
         look = new LauncherLook(this, cfg);
         setContentView(look.root);
+        refresh();
+    }
+
+    private void selectGame(GameConfig next) {
+        if (next == cfg) return;
+        cfg = next;
+        getSharedPreferences(SUITE_PREFS, MODE_PRIVATE).edit().putString(PREF_SELECTED_GAME, cfg.gameId).apply();
+        look.setGameConfig(cfg);
         refresh();
     }
 
@@ -107,9 +130,11 @@ public class NtrLauncherActivity extends Activity {
         look.hideSystemBars();
         refresh();
         UpdateCheck.maybeCheck(this, cfg, prefs(), this::refresh);
-        if (cfg.shell && !building && OptimizeService.running()) buildGame(false);  // (the build goes on)
+        if (cfg.shell && !building && OptimizeService.running()) {
+            if (!registry.isSuite() || cfg.gameId.equals(OptimizeService.activeGameId)) buildGame(false);
+        }
         // (a migration's build of another ROM, left when its game ended without quitting: not needed any more)
-        if (!building && !migrationReady) GameBuilder.deleteTree(Migrate.module(getFilesDir(), cfg).getParentFile());
+        if (!building && !migrationReady) GameBuilder.deleteTree(Migrate.module(gameFiles(), cfg).getParentFile());
         // Benchmark from adb (the game activity is not exported): am start -n <pkg>/<LauncherActivity>
         //   --ei bench_frames 1320 [--ez bench_continue true]  ->  the game unpaced, quits after N frames, log "bench:".
         if (getIntent() != null && getIntent().getIntExtra("bench_frames", 0) > 0) {
@@ -118,7 +143,7 @@ public class NtrLauncherActivity extends Activity {
             getIntent().removeExtra("bench_frames");
             // (--ez bench_paced true: at the DS's 60 fps like normal play, to see whether it holds and at what CPU cost)
             final boolean paced = getIntent().getBooleanExtra("bench_paced", false);
-            startActivity(new Intent(this, cfg.gameActivityClass).putExtra("unpaced", !paced).putExtra("exit_after", n)
+            launchGame(new Intent(this, cfg.gameActivityClass).putExtra("unpaced", !paced).putExtra("exit_after", n)
                     .putExtra(NtrGameActivity.EXTRA_CONTINUE, cont));
         }
         if (getIntent() != null && getIntent().getBooleanExtra(EXTRA_RELAUNCH, false)) {
@@ -144,12 +169,27 @@ public class NtrLauncherActivity extends Activity {
     private void refresh() {
         final LinearLayout column = look.begin(cfg.title, cfg.subtitle,
                 cfg.backgroundFactory != null ? cfg.backgroundFactory.create(this) : null);
+        if (registry.isSuite()) {
+            final LinearLayout switcher = look.row(column);
+            for (GameConfig g : registry.games()) {
+                final File gf = GameRegistry.filesDir(this, g);
+                final boolean hasRom = new File(gf, g.romRelPath).isFile();
+                final boolean hasMod = !g.shell || new File(gf, "game/" + g.moduleLibName).isFile();
+                final String badge = hasRom && hasMod ? " \u00b7 Ready" : hasRom ? " \u00b7 Build" : "";
+                look.tab(switcher, g.shortTitle + badge, g == cfg, () -> selectGame(g));
+            }
+        }
         if (!rom().isFile()) {
-            column.addView(look.text("First-time setup", 20, Color.WHITE, true));
-            final TextView info = look.text(cfg.romHelpText(), 15, 0xFFDDDDDD, false);
-            info.setPadding(0, look.dp(8), 0, look.dp(20));
+            column.addView(look.text("First-time setup", 16f, Color.WHITE, true));
+            final TextView info = look.text(cfg.romHelpText(), 12.5f, 0xFFDDDDDD, false);
+            info.setPadding(0, look.dp(4), 0, look.dp(10));
             column.addView(info);
             look.button(column, "Choose game ROM (.nds)\u2026", null, () -> pick(PICK_ROM)).requestFocus();
+            if (registry.isSuite() && !SuiteImporter.isImported(gameFiles())) {
+                look.button(column, "Move from standalone app",
+                        "Copy saves & settings from existing " + cfg.shortTitle + " app",
+                        this::moveFromStandalone);
+            }
             return;
         }
         if (cfg.shell && !module().isFile()) {
@@ -168,14 +208,14 @@ public class NtrLauncherActivity extends Activity {
         final View first;
         if (resume("state").isFile()) {
             first = look.button(column, "Continue", "Where you last quit \u00b7 " + resumeTime(), () ->
-                    startActivity(new Intent(this, cfg.gameActivityClass).putExtra(NtrGameActivity.EXTRA_CONTINUE, true)));
+                    launchGame(new Intent(this, cfg.gameActivityClass).putExtra(NtrGameActivity.EXTRA_CONTINUE, true)));
             look.button(column, "Start game", "From the title screen (in-game saves)",
-                    () -> startActivity(new Intent(this, cfg.gameActivityClass)));
+                    () -> launchGame(new Intent(this, cfg.gameActivityClass)));
         } else {
             first = look.button(column, "Start game", "From the title screen",
-                    () -> startActivity(new Intent(this, cfg.gameActivityClass)));
+                    () -> launchGame(new Intent(this, cfg.gameActivityClass)));
         }
-        final int foreign = Migrate.foreign(getFilesDir(), rom()).size();
+        final int foreign = Migrate.foreign(gameFiles(), rom()).size();
         if (foreign > 0)
             look.button(column, "Migrate save states", foreign + (foreign == 1 ? " state" : " states")
                     + " made with another ROM: open one with it, then save in the game", this::migrate);
@@ -187,13 +227,20 @@ public class NtrLauncherActivity extends Activity {
         look.small(row, "Save file", this::saveFile);
         look.small(row, "Trophies", () -> {
             if (cfg.achievementsHandler != null) {
-                final File achFile = new File(getFilesDir(), "saves/achievements.txt");
+                final File achFile = new File(gameFiles(), "saves/achievements.txt");
                 cfg.achievementsHandler.show(this, achFile, false, this::refresh);
             }
         });
         look.small(row, "Settings", () -> look.settings(prefs(), cfg.gpuDefault, this::refresh));
         look.small(row, "Game ROM", this::gameRom);
-        look.small(look.row(column), "Report a bug", () -> BugReport.share(this));
+        final LinearLayout row2 = look.row(column);
+        look.small(row2, "Report a bug", () -> BugReport.share(this, cfg));
+        if (registry.isSuite()) {
+            if (!SuiteImporter.isImported(gameFiles())) look.small(row2, "Move saves", this::moveFromStandalone);
+            look.small(row2, "Uninstall", this::uninstallGame);
+        } else {
+            look.small(row2, "Move to suite", this::exportSuiteBundle);
+        }
         look.note(column, LauncherLook.summary(prefs(), cfg.gpuDefault) + "  \u00b7  Save states: in the game's \u2261 menu");
         first.requestFocus();
     }
@@ -229,8 +276,9 @@ public class NtrLauncherActivity extends Activity {
     /** How the game was built, for the Game ROM dialog (GameOptimizer writes game/optimised.txt). */
     private String optimisedText() {
         if (!GameOptimizer.available(this)) return "";
-        if (OptimizeService.running()) return "\n\nBuilding: " + OptimizeService.progress() + "%";
-        final File done = new File(getFilesDir(), "game/optimised.txt");
+        if (OptimizeService.running() && (!registry.isSuite() || cfg.gameId.equals(OptimizeService.activeGameId)))
+            return "\n\nBuilding: " + OptimizeService.progress() + "%";
+        final File done = new File(gameFiles(), "game/optimised.txt");
         if (done.isFile()) {
             try (BufferedReader r = new BufferedReader(new FileReader(done))) {
                 return "\n\nBuilt with " + r.readLine();
@@ -278,7 +326,19 @@ public class NtrLauncherActivity extends Activity {
                 else if (request == PICK_ROM) message = importRom(uri);
                 else if (request == PICK_MODULE) message = importModule(uri);
                 else if (request == PICK_SAVE) message = importSave(uri);
-                else message = exportSave(uri);
+                else if (request == EXPORT_SUITE_BUNDLE) {
+                    try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+                        if (out == null) throw new IOException("cannot write bundle");
+                        final int n = SuiteImporter.exportBundle(gameFiles(), prefsXmlFile(), out);
+                        message = "Exported " + n + " files for Phantom Tracks (ROM excluded).";
+                    }
+                } else if (request == IMPORT_SUITE_BUNDLE) {
+                    try (InputStream in = getContentResolver().openInputStream(uri)) {
+                        if (in == null) throw new IOException("cannot open bundle");
+                        final SuiteImporter.ImportResult res = SuiteImporter.importBundle(in, gameFiles(), prefsXmlFile());
+                        message = res.message;
+                    }
+                } else message = exportSave(uri);
             } catch (IOException e) {
                 message = "That did not work: " + e.getMessage();
             }
@@ -331,11 +391,11 @@ public class NtrLauncherActivity extends Activity {
             //noinspection ResultOfMethodCallIgnored
             module().delete();
             //noinspection ResultOfMethodCallIgnored
-            new File(getFilesDir(), "game/optimised.txt").delete();
+            new File(gameFiles(), "game/optimised.txt").delete();
         }
         if (clang && !attach) {
             if (Build.VERSION.SDK_INT >= 33) requestPermissions(new String[] {"android.permission.POST_NOTIFICATIONS"}, 3);
-            OptimizeService.start(this);
+            OptimizeService.start(this, cfg);
         }
         final Runnable tick = new Runnable() {
             @Override
@@ -357,12 +417,88 @@ public class NtrLauncherActivity extends Activity {
         tick.run();
         if (clang) return;
         new Thread(() -> {
-            final String error = GameBuilder.run(this, rom(), module(), true);
-            if (error == null) GameBuilder.stamp(this);
+            final String error = GameBuilder.run(this, cfg, rom(), module(), true);
+            if (error == null) GameBuilder.stamp(this, cfg);
             final long ms = System.currentTimeMillis() - start;
-            BugReport.buildLog(this, "TinyCC build " + (error == null ? "done" : "failed: " + error) + " in " + ms + " ms");
+            BugReport.buildLog(this, cfg, "TinyCC build " + (error == null ? "done" : "failed: " + error) + " in " + ms + " ms");
             runOnUiThread(() -> finishBuild(dialog, error, ms));
         }).start();
+    }
+
+    private File prefsXmlFile() {
+        return new File(getApplicationInfo().dataDir + "/shared_prefs", cfg.prefsName + ".xml");
+    }
+
+    private void exportSuiteBundle() {
+        final Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("application/zip");
+        i.putExtra(Intent.EXTRA_TITLE, cfg.gameId.isEmpty() ? "phantom-tracks-saves.zip" : cfg.gameId + "-saves.zip");
+        startActivityForResult(i, EXPORT_SUITE_BUNDLE);
+    }
+
+    private void moveFromStandalone() {
+        final String authority = SuiteImporter.findLegacyAuthority(this, cfg.gameId);
+        if (authority != null) {
+            new Thread(() -> {
+                final SuiteImporter.ImportResult res = SuiteImporter.importFromProvider(
+                        this, authority, gameFiles(), prefsXmlFile());
+                runOnUiThread(() -> {
+                    refresh();
+                    if (res.ok) {
+                        look.dialog().setTitle("Migration complete").setMessage(res.message)
+                                .setPositiveButton("OK", null).show();
+                    } else if (res.keyMismatch) {
+                        promptImportBundle("Your standalone " + cfg.shortTitle
+                                + " app uses a different signing key. In the standalone app, tap \"Move to suite\" "
+                                + "to save a .zip bundle, then import it here.");
+                    } else {
+                        look.dialog().setTitle("Migration").setMessage(res.message)
+                                .setPositiveButton("OK", null).show();
+                    }
+                });
+            }).start();
+            return;
+        }
+        promptImportBundle("No standalone " + cfg.shortTitle + " app was detected on this device. "
+                + "If you exported a save bundle (.zip) from it, you can import it here.");
+    }
+
+    private void promptImportBundle(String message) {
+        look.dialog().setTitle("Move from standalone app")
+                .setMessage(message)
+                .setPositiveButton("Import .zip bundle\u2026", (d, w) -> {
+                    final Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                    i.addCategory(Intent.CATEGORY_OPENABLE);
+                    i.setType("*/*");
+                    startActivityForResult(i, IMPORT_SUITE_BUNDLE);
+                })
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    private void uninstallGame() {
+        final android.widget.CheckBox deleteSaves = new android.widget.CheckBox(this);
+        deleteSaves.setText("Also delete saves and save states");
+        deleteSaves.setChecked(false);
+        final int pad = look.dp(16);
+        deleteSaves.setPadding(pad, pad / 2, pad, 0);
+        look.dialog().setTitle("Uninstall " + cfg.shortTitle)
+                .setMessage("Removes the ROM and built game module for " + cfg.shortTitle
+                        + ". Saves and save states are kept unless checked below.")
+                .setView(deleteSaves)
+                .setPositiveButton("Uninstall", (d, w) -> {
+                    final File gf = gameFiles();
+                    GameBuilder.deleteTree(new File(gf, "rom"));
+                    GameBuilder.deleteTree(new File(gf, "game"));
+                    GameBuilder.deleteTree(new File(gf, "opt"));
+                    GameBuilder.deleteTree(new File(gf, "migrate"));
+                    if (deleteSaves.isChecked()) {
+                        GameBuilder.deleteTree(new File(gf, "saves"));
+                        GameBuilder.deleteTree(new File(gf, "states"));
+                    }
+                    refresh();
+                })
+                .setNegativeButton("Cancel", null).show();
     }
 
     // ---- Migrate (Migrate.java): a save state made with another ROM of the game ----
@@ -371,7 +507,7 @@ public class NtrLauncherActivity extends Activity {
     private boolean migrationReady;     // its build is done and "Open slot" is asked (onResume keeps the build)
 
     private void migrate() {
-        final java.util.List<Migrate.Foreign> states = Migrate.foreign(getFilesDir(), rom());
+        final java.util.List<Migrate.Foreign> states = Migrate.foreign(gameFiles(), rom());
         if (states.isEmpty()) return;
         final String[] items = new String[states.size()];
         for (int i = 0; i < items.length; i++) items[i] = "Slot " + states.get(i).slot + " (" + states.get(i).when + ")";
@@ -381,7 +517,7 @@ public class NtrLauncherActivity extends Activity {
     }
 
     private void migrateSlot(Migrate.Foreign f) {
-        final File old = Migrate.romFor(getFilesDir(), f.id, rom());
+        final File old = Migrate.romFor(gameFiles(), f.id, rom());
         if (old != null) {
             buildMigration(f, old);
             return;
@@ -398,7 +534,7 @@ public class NtrLauncherActivity extends Activity {
     private String importOldRom(Uri uri) throws IOException {
         final Migrate.Foreign f = migrating;
         if (f == null) return "Pick the save state again.";
-        final File dir = Migrate.previousDir(getFilesDir()), tmp = new File(dir, "picked.tmp");
+        final File dir = Migrate.previousDir(gameFiles()), tmp = new File(dir, "picked.tmp");
         //noinspection ResultOfMethodCallIgnored
         dir.mkdirs();
         final String sha1 = copy(uri, tmp);
@@ -447,11 +583,11 @@ public class NtrLauncherActivity extends Activity {
         };
         tick.run();
         new Thread(() -> {
-            final File module = Migrate.module(getFilesDir(), cfg);
+            final File module = Migrate.module(gameFiles(), cfg);
             GameBuilder.deleteTree(module.getParentFile());
             //noinspection ResultOfMethodCallIgnored
             module.getParentFile().mkdirs();
-            final String error = GameBuilder.run(this, old, module, true);
+            final String error = GameBuilder.run(this, cfg, old, module, true);
             runOnUiThread(() -> {
                 building = false;
                 dialog.dismiss();
@@ -472,7 +608,7 @@ public class NtrLauncherActivity extends Activity {
                         .setMessage("The game now opens at slot " + f.slot + " with that ROM (a quick build: it may run "
                                 + "slower). Save in the game (Menu, Save), then quit. Your save file then has that "
                                 + "progress, for your current ROM: load it with Start game.")
-                        .setPositiveButton("Open slot " + f.slot, (d, w) -> startActivity(
+                        .setPositiveButton("Open slot " + f.slot, (d, w) -> launchGame(
                                 new Intent(this, cfg.gameActivityClass).putExtra(NtrGameActivity.EXTRA_MIGRATE_SLOT, f.slot)
                                         .putExtra(NtrGameActivity.EXTRA_MIGRATE_ROM, old.getAbsolutePath())))
                         .setNegativeButton("Back", null).show();
@@ -490,7 +626,7 @@ public class NtrLauncherActivity extends Activity {
                         : error.startsWith("Built") ? error + "\n\nThe game is ready. Press Start game." : error)
                 .setPositiveButton("OK", null)
                 .setNeutralButton(error != null && !error.startsWith("Built") ? "Report a bug" : null,
-                        (d, w) -> BugReport.share(this))
+                        (d, w) -> BugReport.share(this, cfg))
                 .show();
     }
 
@@ -513,7 +649,7 @@ public class NtrLauncherActivity extends Activity {
         }
         if (dest.exists() && !dest.delete()) throw new IOException("cannot replace the game module");
         if (!tmp.renameTo(dest)) throw new IOException("cannot store the game module");
-        GameBuilder.stamp(this);
+        GameBuilder.stamp(this, cfg);
         return "Game module ready (" + (dest.length() >> 20) + " MB). Press Start game.";
     }
 
@@ -523,7 +659,7 @@ public class NtrLauncherActivity extends Activity {
         dest.getParentFile().mkdirs();
         final String sha1 = copy(uri, tmp);
         if (cfg.isSupportedRom(sha1)) {
-            if (dest.isFile()) Migrate.keepPrevious(getFilesDir(), dest, sha1);  // (for Migrate)
+            if (dest.isFile()) Migrate.keepPrevious(gameFiles(), dest, sha1);  // (for Migrate)
             if (dest.exists() && !dest.delete()) throw new IOException("cannot replace the ROM");
             if (!tmp.renameTo(dest)) throw new IOException("cannot store the ROM");
             return "Game ROM ready. Press Play.";

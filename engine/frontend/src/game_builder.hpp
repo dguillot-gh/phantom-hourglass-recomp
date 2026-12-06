@@ -16,4 +16,10 @@ namespace ntr {
 std::string build_game(const std::string& rom_path, const std::string& assets, const std::string& out_module,
                        const std::string& work, std::atomic<int>& progress, const std::string& keep_c = "", bool compile = true);
 
+// Multi-game suite variant: resolves known ROMs, recompiler config (assets/config/<game_id>/<release>/),
+// and error messages from ntr::game::find_game(game_id).
+std::string build_game_for(const std::string& game_id, const std::string& rom_path, const std::string& assets,
+                           const std::string& out_module, const std::string& work, std::atomic<int>& progress,
+                           const std::string& keep_c = "", bool compile = true);
+
 }  // namespace ntr

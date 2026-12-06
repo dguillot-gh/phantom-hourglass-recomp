@@ -56,12 +56,18 @@ user/
 /result
 /result-*
 /cmake-build-*/
-# (each game builds in its own folder: games/<game>/build/)
+# (each game builds in its own folder: games/<game>/build/, and suite/build/)
 /games/*/build/
 /games/*/build-*/
 /games/*/result
 /games/*/result-*
 /games/*/cmake-build-*/
+/suite/build/
+/suite/out/
+/suite/android/.gradle/
+/suite/android/**/build/
+/suite/android/app/.cxx/
+/suite/android/local.properties
 *.obj
 *.o
 *.pdb

@@ -23,7 +23,9 @@ import java.io.File;
 public class OptimizeService extends Service {
     private static final String CHANNEL = "optimise";
     private static final int ID = 7;
+    static final String EXTRA_GAME_ID = "game_id";
     private static volatile boolean running;
+    static volatile String activeGameId = "";
     /** The last result: null while none, "" when done with clang, else what happened (TinyCC fallback or error). */
     static volatile String result;
     /** How long the last build took (ms), for the launcher's message. */
@@ -31,12 +33,15 @@ public class OptimizeService extends Service {
     /** What it is doing, for the dialog and the notification. */
     static volatile String stage = "";
 
-    static void start(Context c) {
+    static void start(Context c) { start(c, GameConfig.of(c)); }
+
+    static void start(Context c, GameConfig cfg) {
         if (running) return;
         running = true;  // (set here so the launcher's dialog sees it at once)
+        activeGameId = cfg.gameId;
         result = null;
         stage = "Recompiling your ROM\u2026";
-        final Intent i = new Intent(c, OptimizeService.class);
+        final Intent i = new Intent(c, OptimizeService.class).putExtra(EXTRA_GAME_ID, cfg.gameId);
         if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i);
         else c.startService(i);
     }
@@ -52,8 +57,7 @@ public class OptimizeService extends Service {
     @Override
     public IBinder onBind(Intent intent) { return null; }
 
-    private Notification note(String text, boolean ongoing, int progress) {
-        final GameConfig cfg = GameConfig.of(this);
+    private Notification note(GameConfig cfg, String text, boolean ongoing, int progress) {
         final Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CHANNEL)
                 : new Notification.Builder(this);
         b.setSmallIcon(android.R.drawable.stat_sys_download).setContentTitle(cfg.shortTitle).setContentText(text)
@@ -64,11 +68,13 @@ public class OptimizeService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        final GameConfig cfg = GameConfig.of(this);
+        final String gid = intent != null ? intent.getStringExtra(EXTRA_GAME_ID) : activeGameId;
+        final GameConfig cfg = GameRegistry.of(this).byId(gid);
+        activeGameId = cfg.gameId;
         final NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (Build.VERSION.SDK_INT >= 26)
             nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Game build", NotificationManager.IMPORTANCE_LOW));
-        final Notification first = note("Building the game\u2026", true, 0);
+        final Notification first = note(cfg, "Building the game\u2026", true, 0);
         if (Build.VERSION.SDK_INT >= 29) startForeground(ID, first, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
         else startForeground(ID, first);
         if (intent == null) {  // (restarted by Android after a kill: nothing in flight)
@@ -82,44 +88,45 @@ public class OptimizeService extends Service {
             @Override
             public void run() {
                 if (!running) return;
-                nm.notify(ID, note(stage + " " + progress() + "%", true, progress()));
+                nm.notify(ID, note(cfg, stage + " " + progress() + "%", true, progress()));
                 ui.postDelayed(this, 2000);
             }
         };
         ui.postDelayed(tick, 2000);
         new Thread(() -> {
             final long t0 = System.currentTimeMillis();
-            final File rom = new File(getFilesDir(), cfg.romRelPath);
-            final File module = new File(getFilesDir(), "game/" + cfg.moduleLibName);
+            final File files = GameRegistry.filesDir(this, cfg);
+            final File rom = new File(files, cfg.romRelPath);
+            final File module = new File(files, "game/" + cfg.moduleLibName);
             //noinspection ResultOfMethodCallIgnored
             module.getParentFile().mkdirs();
             String outcome;
-            String error = GameBuilder.run(this, rom, module, false);
+            String error = GameBuilder.run(this, cfg, rom, module, false);
             final long recompiled = System.currentTimeMillis();
-            BugReport.buildLog(this, "recompile " + (error == null ? "done" : "failed: " + error) + " in " + (recompiled - t0) + " ms");
+            BugReport.buildLog(this, cfg, "recompile " + (error == null ? "done" : "failed: " + error) + " in " + (recompiled - t0) + " ms");
             if (error == null) {
                 stage = "Compiling the game with clang\u2026";
-                error = GameOptimizer.run(this, module);
+                error = GameOptimizer.run(this, cfg, module);
             }
             if (error == null) {
                 outcome = "";
             } else {
-                BugReport.buildLog(this, "clang build failed, TinyCC instead: " + error);
+                BugReport.buildLog(this, cfg, "clang build failed, TinyCC instead: " + error);
                 stage = "Compiling the game (quick compiler)\u2026";
-                final String tcc = GameBuilder.run(this, rom, module, true);
+                final String tcc = GameBuilder.run(this, cfg, rom, module, true);
                 outcome = tcc == null ? "Built with the quick compiler (clang failed: " + error + ")"
                         : "The game could not be built: " + tcc;
             }
-            GameBuilder.deleteTree(GameOptimizer.dir(this));
-            if (module.isFile() && (outcome.isEmpty() || outcome.startsWith("Built"))) GameBuilder.stamp(this);
+            GameBuilder.deleteTree(GameOptimizer.dir(this, cfg));
+            if (module.isFile() && (outcome.isEmpty() || outcome.startsWith("Built"))) GameBuilder.stamp(this, cfg);
             millis = System.currentTimeMillis() - t0;
-            BugReport.buildLog(this, "game build finished in " + millis + " ms: " + (outcome.isEmpty() ? "clang" : outcome));
+            BugReport.buildLog(this, cfg, "game build finished in " + millis + " ms: " + (outcome.isEmpty() ? "clang" : outcome));
             final String done = outcome;
             ui.post(() -> {
                 result = done;
                 running = false;
                 stopForeground(true);
-                nm.notify(ID, note(done.isEmpty() ? "The game is ready (built in " + (millis / 1000) + " s)."
+                nm.notify(ID, note(cfg, done.isEmpty() ? "The game is ready (built in " + (millis / 1000) + " s)."
                         : done, false, -1));
                 stopSelf();
             });

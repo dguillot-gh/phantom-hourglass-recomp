@@ -16,6 +16,8 @@ https://discord.gg/P3nqgTarW - discord link here
 
 For anyone who wants to join. 
 
+> **Universal Launcher:** Want Phantom Hourglass and Spirit Tracks in one app? See [Phantom Tracks (`suite/`)](../../suite/README.md) — you can import your existing saves with one click.
+
 > **No game data is included.** The game is built from your own dump, on your own PC or phone. The downloads
 > (`PhantomHourglass.exe`, `PhantomHourglass.apk`) contain only the program. If you build it yourself (below), please
 > don't share what you make: that game folder and APK contain the game.

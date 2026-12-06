@@ -1,12 +1,15 @@
 #include "game_builder.hpp"
+#ifndef NTR_SUITE_BUILD
 #include "game.hpp"
 #include "game_info.hpp"
+#endif
 
 #include <filesystem>
 #include <fstream>
 #include <vector>
 
 #include "libtcc.h"
+#include "ntr/game_registry.hpp"
 #include "ntr/rom.hpp"
 #include "recomp/recomp.hpp"
 
@@ -38,8 +41,9 @@ std::string u8(const fs::path& p) {
 
 }  // namespace
 
-std::string build_game(const std::string& rom_path, const std::string& assets, const std::string& out_module,
-                       const std::string& work, std::atomic<int>& progress, const std::string& keep_c, bool compile) {
+std::string build_game_impl(const std::string& game_id, const std::string& rom_path, const std::string& assets,
+                            const std::string& out_module, const std::string& work, std::atomic<int>& progress,
+                            const std::string& keep_c, bool compile) {
     progress = 0;
     std::error_code ec;
     const fs::path gen = fs::u8path(work) / "gen", obj = fs::u8path(work) / "obj";
@@ -50,12 +54,28 @@ std::string build_game(const std::string& rom_path, const std::string& assets, c
     // ---- 1. recompile (ntr-recomp's steps) ----
     try {
         ntr::Rom rom = ntr::Rom::open(rom_path);
-        const ntr::KnownRom* known = ntr::find_known_rom(rom.bytes());  // (a patched dump without its SHA-1 listed: by CRC-32 and size)
-        if (!known || !known->supported) return "This ROM is not a supported " NTR_GAME_TITLE " dump.";
+        const ntr::KnownRom* known = nullptr;
+        std::string config;
+        if (!game_id.empty()) {
+            const ntr::GameDescriptor* desc = ntr::game::find_game(game_id);
+            if (!desc) return "Unknown game: " + game_id + ".";
+            known = ntr::game::find_known_rom_in(desc->known_roms, rom.bytes());
+            if (!known || !known->supported) return std::string("This ROM is not a supported ") + desc->title + " dump.";
+            const std::string cfg_code = desc->recompiler_config(*known);
+            config = assets + "/config/" + game_id + "/" + cfg_code;
+            if (!fs::is_directory(fs::u8path(config), ec)) config = assets + "/config/" + cfg_code;
+        } else {
+#ifndef NTR_SUITE_BUILD
+            known = ntr::find_known_rom(rom.bytes());  // (a patched dump without its SHA-1 listed: by CRC-32 and size)
+            if (!known || !known->supported) return "This ROM is not a supported " NTR_GAME_TITLE " dump.";
+            config = assets + "/config/" + ntr::game::recompiler_config(*known);
+#else
+            return "No game id specified.";
+#endif
+        }
         recomp::Program program = recomp::load_program(rom);
         program.rom_sha1 = ntr::to_hex(rom.sha1());
         // One recompiler config per release (config/<azee|azep>, config/<bkie|bkip|bkip1>): the game picks it.
-        const std::string config = assets + "/config/" + ntr::game::recompiler_config(*known);
         if (!fs::is_directory(fs::u8path(config), ec)) return "No recompiler config for " + std::string(known->game_code) + ".";
         recomp::load_regions(program, config);
         program.config = recomp::load_config(program, config);
@@ -150,6 +170,17 @@ std::string build_game(const std::string& rom_path, const std::string& assets, c
     fs::remove_all(fs::u8path(work), ec);
     progress = 100;
     return "";
+}
+
+std::string build_game(const std::string& rom_path, const std::string& assets, const std::string& out_module,
+                       const std::string& work, std::atomic<int>& progress, const std::string& keep_c, bool compile) {
+    return build_game_impl("", rom_path, assets, out_module, work, progress, keep_c, compile);
+}
+
+std::string build_game_for(const std::string& game_id, const std::string& rom_path, const std::string& assets,
+                           const std::string& out_module, const std::string& work, std::atomic<int>& progress,
+                           const std::string& keep_c, bool compile) {
+    return build_game_impl(game_id, rom_path, assets, out_module, work, progress, keep_c, compile);
 }
 
 }  // namespace ntr

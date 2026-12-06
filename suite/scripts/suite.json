@@ -1,0 +1,13 @@
+{
+  "name": "Phantom Tracks",
+  "package": "com.phantomtracks.app",
+  "stem": "PhantomTracks",
+  "github": "dguillot-gh/phantom-tracks",
+  "games": ["ph", "st"],
+  "build": {
+    "ndkVersion": "28.2.13676358",
+    "sdlVersion": "release-3.4.22",
+    "buildToolsVersion": "35.0.0",
+    "llvmVersion": "20.1.8"
+  }
+}

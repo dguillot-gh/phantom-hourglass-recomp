@@ -1,0 +1,233 @@
+name: Build Phantom Tracks Suite (Windows, Linux, Android)
+on:
+  push:
+    tags:
+      - 'suite-v*'
+    paths:
+      - 'engine/**'
+      - 'games/ph/**'
+      - 'games/st/**'
+      - 'suite/**'
+      - '.github/workflows/build-suite.yml'
+  pull_request:
+    paths:
+      - 'engine/**'
+      - 'games/ph/**'
+      - 'games/st/**'
+      - 'suite/**'
+      - '.github/workflows/build-suite.yml'
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: llvm-mingw 20261020 (UCRT, x86_64)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download 20261020 -R mstorsjo/llvm-mingw -p '*-ucrt-x86_64.zip' -D "$RUNNER_TEMP"
+          7z x -y -o"$RUNNER_TEMP" "$RUNNER_TEMP"/llvm-mingw-*-ucrt-x86_64.zip > /dev/null
+          echo "$(cygpath -w "$(ls -d "$RUNNER_TEMP"/llvm-mingw-*-ucrt-x86_64 | head -1)")\\bin" >> "$GITHUB_PATH"
+      - name: clang + lld for optimised game builds
+        run: |
+          L="$(ls -d "$RUNNER_TEMP"/llvm-mingw-*-ucrt-x86_64 | head -1)"; P="$RUNNER_TEMP/clang-pack"; mkdir -p "$P"
+          cp "$(ls "$L"/bin/clang-[0-9]*.exe | head -1)" "$P/clang.exe"
+          cp "$L"/bin/ld.lld.exe "$L"/bin/libLLVM-*.dll "$L"/bin/libclang-cpp.dll "$L"/bin/libc++.dll "$L"/bin/libunwind.dll "$P/"
+          "$L"/bin/llvm-dlltool -m i386:x86-64 -d engine/third_party/tinycc/win32/lib/msvcrt.def -l "$P/libmsvcrt.a"
+          cp engine/tools/ondevice/dllstart.c engine/tools/ondevice/chkstk_ms.S "$P/"
+          echo "NTR_PC_CLANG_DIR=$(cygpath -m "$P")" >> "$GITHUB_ENV"
+      - name: Configure and build suite + lean runtimes
+        run: |
+          ver=""; [[ "$GITHUB_REF" == refs/tags/suite-v* ]] && ver="-DSUITE_VERSION=${GITHUB_REF_NAME#suite-v}"
+          cmake -S suite -B suite/build/ci -G Ninja -DCMAKE_BUILD_TYPE=Release $ver \
+            -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_RC_COMPILER=windres \
+            "-DCMAKE_CXX_FLAGS=-include algorithm" "-DCMAKE_EXE_LINKER_FLAGS=-static" \
+            -DFFCC_BUILD_TESTS=ON "-DNTR_PC_CLANG_DIR=$NTR_PC_CLANG_DIR"
+          cmake --build suite/build/ci -j 4
+          ctest --test-dir suite/build/ci --output-on-failure
+          for g in ph st; do
+            cmake -S "games/$g" -B "suite/build/ci/runtime-$g" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_RC_COMPILER=windres \
+              "-DCMAKE_CXX_FLAGS=-include algorithm" "-DCMAKE_EXE_LINKER_FLAGS=-static" \
+              -DFFCC_BUILD_TESTS=OFF -DNTR_RUNTIME_ONLY=ON \
+              "-DFETCHCONTENT_SOURCE_DIR_SDL3=$(pwd)/suite/build/ci/_deps/sdl3-src"
+          done
+          cmake --build suite/build/ci/runtime-ph --target PhantomHourglass -j 4
+          cmake --build suite/build/ci/runtime-st --target SpiritTracks -j 4
+      - name: Package and verify DLL imports
+        run: |
+          mkdir -p suite/out/PhantomTracks
+          cp suite/build/ci/frontend/PhantomTracks.exe suite/out/PhantomTracks/
+          cp suite/build/ci/runtime-ph/frontend/PhantomHourglass.exe suite/out/PhantomTracks/
+          cp suite/build/ci/runtime-st/frontend/SpiritTracks.exe suite/out/PhantomTracks/
+          for exe in suite/out/PhantomTracks/*.exe; do
+            imports=$(llvm-objdump -p "$exe" | grep "DLL Name" | sort -u || true)
+            if echo "$imports" | grep -Eiq 'libc\+\+|libunwind|libgcc|libwinpthread'; then
+              echo "::error::$exe dynamically imports compiler runtime DLLs"
+              exit 1
+            fi
+          done
+          (cd suite/out && 7z a -tzip PhantomTracks-windows.zip PhantomTracks)
+      - uses: actions/upload-artifact@v6
+        with:
+          name: PhantomTracks-windows
+          path: suite/out/PhantomTracks-windows.zip
+
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - name: Tools and libraries
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q ninja-build gcc-12 g++-12 file xvfb imagemagick \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev libxtst-dev \
+            libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev libegl1-mesa-dev libgl1-mesa-dev \
+            libgles2-mesa-dev libasound2-dev libpulse-dev libdbus-1-dev libudev-dev libfuse2
+          pip install -q cmake==3.31.6
+      - name: Build suite + lean runtimes
+        env:
+          CC: gcc-12
+          CXX: g++-12
+        run: |
+          ver=""; [[ "$GITHUB_REF" == refs/tags/suite-v* ]] && ver="-DSUITE_VERSION=${GITHUB_REF_NAME#suite-v}"
+          cmake -S suite -B suite/build/linux -G Ninja -DCMAKE_BUILD_TYPE=Release $ver -DFFCC_BUILD_TESTS=ON
+          cmake --build suite/build/linux -j 4
+          ctest --test-dir suite/build/linux --output-on-failure
+          for g in ph st; do
+            cmake -S "games/$g" -B "suite/build/linux/runtime-$g" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+              -DFFCC_BUILD_TESTS=OFF -DNTR_RUNTIME_ONLY=ON \
+              "-DFETCHCONTENT_SOURCE_DIR_SDL3=$(pwd)/suite/build/linux/_deps/sdl3-src"
+          done
+          cmake --build suite/build/linux/runtime-ph --target PhantomHourglass -j 4
+          cmake --build suite/build/linux/runtime-st --target SpiritTracks -j 4
+      - name: AppImage
+        run: |
+          mkdir -p suite/AppDir/usr/bin suite/AppDir/usr/share/icons/hicolor/256x256/apps suite/AppDir/usr/share/applications
+          cp suite/build/linux/frontend/PhantomTracks suite/AppDir/usr/bin/PhantomTracks
+          cp suite/build/linux/runtime-ph/frontend/PhantomHourglass suite/AppDir/usr/bin/PhantomHourglass
+          cp suite/build/linux/runtime-st/frontend/SpiritTracks suite/AppDir/usr/bin/SpiritTracks
+          convert 'games/ph/frontend/res/app.ico[0]' -resize 256x256 suite/AppDir/usr/share/icons/hicolor/256x256/apps/phantomtracks.png
+          cat > suite/AppDir/usr/share/applications/phantomtracks.desktop <<'DESKTOP'
+          [Desktop Entry]
+          Type=Application
+          Name=Phantom Tracks
+          Exec=PhantomTracks
+          Icon=phantomtracks
+          Categories=Game;
+          DESKTOP
+          sed -i 's/^ *//' suite/AppDir/usr/share/applications/phantomtracks.desktop
+          wget -q https://github.com/linuxdeploy/linuxdeploy/releases/download/1-alpha-20250213-2/linuxdeploy-x86_64.AppImage
+          chmod +x linuxdeploy-x86_64.AppImage
+          export APPIMAGE_EXTRACT_AND_RUN=1
+          ./linuxdeploy-x86_64.AppImage --appdir suite/AppDir --output appimage \
+            -d suite/AppDir/usr/share/applications/phantomtracks.desktop \
+            -i suite/AppDir/usr/share/icons/hicolor/256x256/apps/phantomtracks.png
+          mkdir -p suite/out
+          mv ./*.AppImage suite/out/PhantomTracks-x86_64.AppImage
+          rm -f linuxdeploy-x86_64.AppImage
+      - uses: actions/upload-artifact@v6
+        with:
+          name: PhantomTracks-linux
+          path: suite/out/PhantomTracks-x86_64.AppImage
+
+  android:
+    runs-on: ubuntu-latest
+    outputs:
+      version_code: ${{ steps.version.outputs.code }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Version and signing key
+        id: version
+        env:
+          SUITE_KEYSTORE_B64: ${{ secrets.SUITE_KEYSTORE_B64 }}
+          PH_KEYSTORE_B64: ${{ secrets.PH_KEYSTORE_B64 }}
+        run: |
+          code=$(( ($(date +%s) - 1767225600) / 60 ))
+          name="0.0.0-${GITHUB_SHA::7}"; [[ "$GITHUB_REF" == refs/tags/suite-v* ]] && name="${GITHUB_REF_NAME#suite-v}"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          args="-PsuiteVersionCode=$code -PsuiteVersionName=$name -PsuiteUpdateRepo=$GITHUB_REPOSITORY -PsuiteCommit=${GITHUB_SHA::7}"
+          KEY_B64="${SUITE_KEYSTORE_B64:-$PH_KEYSTORE_B64}"
+          if [ -n "$KEY_B64" ]; then
+            echo "$KEY_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            args="$args -PsuiteKeystore=$RUNNER_TEMP/release.jks"
+          elif [[ "$GITHUB_REF" == refs/tags/suite-v* ]]; then
+            echo "::error::No SUITE_KEYSTORE_B64 or PH_KEYSTORE_B64 secret available for suite-v* release."
+            exit 1
+          fi
+          echo "SUITE_GRADLE_ARGS=$args" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: SDL source and device clang
+        run: |
+          git clone --depth 1 -b release-3.4.22 https://github.com/libsdl-org/SDL.git "$RUNNER_TEMP/sdl3-src"
+          python3 engine/tools/ondevice/fetch_termux_clang.py "$RUNNER_TEMP/device-clang"
+      - name: Unit tests and suite APK
+        env:
+          suiteKeystorePassword: ${{ secrets.SUITE_KEYSTORE_PASSWORD || secrets.PH_KEYSTORE_PASSWORD }}
+          suiteKeyAlias: ${{ secrets.SUITE_KEY_ALIAS || secrets.PH_KEY_ALIAS }}
+          suiteKeyPassword: ${{ secrets.SUITE_KEY_PASSWORD || secrets.PH_KEY_PASSWORD }}
+        run: |
+          chmod +x suite/android/gradlew
+          bash suite/android/gradlew -p suite/android --no-daemon :engine:testDebugUnitTest
+          bash suite/android/gradlew -p suite/android --no-daemon assembleDebug $SUITE_GRADLE_ARGS \
+            -PsuiteSdlSource="$RUNNER_TEMP/sdl3-src" -PsuiteDeviceClang="$RUNNER_TEMP/device-clang" \
+            -PsuiteKeystorePassword="$suiteKeystorePassword" -PsuiteKeyAlias="$suiteKeyAlias" -PsuiteKeyPassword="$suiteKeyPassword"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: PhantomTracks-android
+          path: suite/android/app/build/outputs/apk/debug/app-debug.apk
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/suite-v')
+    needs: [windows, linux, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          path: art
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p out
+          cp art/PhantomTracks-windows/PhantomTracks-windows.zip out/PhantomTracks-windows.zip
+          cp art/PhantomTracks-linux/PhantomTracks-x86_64.AppImage out/PhantomTracks-x86_64.AppImage
+          cp art/PhantomTracks-android/app-debug.apk out/PhantomTracks.apk
+          (cd out && sha256sum PhantomTracks-windows.zip PhantomTracks-x86_64.AppImage PhantomTracks.apk > SHA256SUMS.txt)
+          {
+            echo "Phantom Tracks universal suite (Phantom Hourglass + Spirit Tracks). Bring your own ROM(s): no game data is included."
+            echo
+            echo "- Windows: extract PhantomTracks-windows.zip and run PhantomTracks.exe."
+            echo "- Linux (x86-64): chmod +x PhantomTracks-x86_64.AppImage and run it."
+            echo "- Android: install PhantomTracks.apk."
+            echo
+            echo "Built from commit ${GITHUB_SHA::7}."
+            echo
+            echo "<!-- versionCode: ${{ needs.android.outputs.version_code }} -->"
+          } > notes.md
+          pre=""; [[ "${GITHUB_REF_NAME#suite-v}" == *-* ]] && pre="--prerelease"
+          gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --title "Phantom Tracks ${GITHUB_REF_NAME#suite-}" --notes-file notes.md $pre
+          gh release upload "$GITHUB_REF_NAME" out/* -R "$GITHUB_REPOSITORY" --clobber

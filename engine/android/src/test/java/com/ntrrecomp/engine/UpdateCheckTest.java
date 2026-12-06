@@ -57,5 +57,10 @@ public class UpdateCheckTest {
         assertTrue(UpdateCheck.tagMatches("ph-v0.5.0", "ph-v"));
         assertFalse(UpdateCheck.tagMatches("st-v0.5.0", "ph-v"));
         assertFalse(UpdateCheck.tagMatches("suite-v1.0.0", "ph-v"));
+
+        assertTrue(UpdateCheck.tagMatches("suite-v1.0.0", "suite-v"));
+        assertFalse(UpdateCheck.tagMatches("v0.4.7", "suite-v"));
+        assertFalse(UpdateCheck.tagMatches("ph-v0.5.0", "suite-v"));
+        assertFalse(UpdateCheck.tagMatches("st-v0.5.0", "suite-v"));
     }
 }

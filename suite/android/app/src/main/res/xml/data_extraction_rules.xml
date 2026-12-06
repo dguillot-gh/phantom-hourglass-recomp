@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="file" path="games/" />
+        <include domain="sharedpref" path="." />
+        <exclude domain="file" path="games/ph/rom/" />
+        <exclude domain="file" path="games/ph/game/" />
+        <exclude domain="file" path="games/ph/opt/" />
+        <exclude domain="file" path="games/ph/migrate/" />
+        <exclude domain="file" path="games/st/rom/" />
+        <exclude domain="file" path="games/st/game/" />
+        <exclude domain="file" path="games/st/opt/" />
+        <exclude domain="file" path="games/st/migrate/" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="file" path="games/" />
+        <include domain="sharedpref" path="." />
+        <exclude domain="file" path="games/ph/rom/" />
+        <exclude domain="file" path="games/ph/game/" />
+        <exclude domain="file" path="games/ph/opt/" />
+        <exclude domain="file" path="games/ph/migrate/" />
+        <exclude domain="file" path="games/st/rom/" />
+        <exclude domain="file" path="games/st/game/" />
+        <exclude domain="file" path="games/st/opt/" />
+        <exclude domain="file" path="games/st/migrate/" />
+    </device-transfer>
+</data-extraction-rules>
