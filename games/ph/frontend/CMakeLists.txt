@@ -155,7 +155,8 @@ target_link_libraries(PhantomHourglass PRIVATE ntr_runtime ntr_common SDL3::SDL3
 # ---- first-run setup: the program builds ph_game from the player's ROM itself (game_builder.cpp: the recompiler +
 # TinyCC, LGPL), into the data folder. Its headers and the recompiler configs (both releases) are packed into the
 # program. ----
-if(WIN32 OR (UNIX AND NOT APPLE))  # (Windows and desktop Linux; Android returned above)
+option(NTR_RUNTIME_ONLY "Build lean runtime exe without embedded launcher/TinyCC/clang" OFF)
+if((WIN32 OR (UNIX AND NOT APPLE)) AND NOT NTR_RUNTIME_ONLY)  # (Windows and desktop Linux; Android returned above)
   set(TCC_DIR ${NTR_ENGINE_DIR}/third_party/tinycc)
   target_sources(PhantomHourglass PRIVATE ${NTR_ENGINE_SRC}/game_builder.cpp ${NTR_ENGINE_SRC}/pc_launcher.cpp ${TCC_DIR}/libtcc.c)
   if(WIN32)

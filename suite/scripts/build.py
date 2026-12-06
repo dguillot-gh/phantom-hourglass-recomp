@@ -30,6 +30,13 @@ def cmd_pc(args: argparse.Namespace) -> None:
     ]
     if args.generator:
         cfg_args.extend(["-G", args.generator])
+    sdl_src = args.sdl_source
+    if not sdl_src:
+        cached = REPO_DIR / "games" / "ph" / "build" / "release" / "_deps" / "sdl3-src"
+        if cached.is_dir():
+            sdl_src = str(cached)
+    if sdl_src:
+        cfg_args.append(f"-DFETCHCONTENT_SOURCE_DIR_SDL3={sdl_src}")
     if args.clang_dir:
         cfg_args.append(f"-DNTR_PC_CLANG_DIR={args.clang_dir}")
     run(cfg_args)
@@ -39,6 +46,7 @@ def cmd_pc(args: argparse.Namespace) -> None:
 
     # Also build lean runtime executables for PH and ST
     if args.with_runtimes:
+        use_clang_cl = os.name == "nt" and shutil.which("clang-cl") is not None
         for game, exe_name in [("ph", "PhantomHourglass"), ("st", "SpiritTracks")]:
             g_build = build_dir / f"runtime-{game}"
             g_src = REPO_DIR / "games" / game
@@ -48,8 +56,16 @@ def cmd_pc(args: argparse.Namespace) -> None:
                 "-DFFCC_BUILD_TESTS=OFF",
                 "-DNTR_RUNTIME_ONLY=ON",
             ]
+            if use_clang_cl:
+                g_cfg.extend([
+                    "-DCMAKE_C_COMPILER=clang-cl",
+                    "-DCMAKE_CXX_COMPILER=clang-cl",
+                    "-DCMAKE_LINKER=lld-link",
+                ])
             if args.generator:
                 g_cfg.extend(["-G", args.generator])
+            if sdl_src:
+                g_cfg.append(f"-DFETCHCONTENT_SOURCE_DIR_SDL3={sdl_src}")
             run(g_cfg)
             run(["cmake", "--build", str(g_build), "--config", args.config, "--target", exe_name, "--parallel"])
 
@@ -87,6 +103,7 @@ def main() -> int:
     pc.add_argument("--config", default="Release")
     pc.add_argument("--generator", default="Ninja")
     pc.add_argument("--clang-dir", default="")
+    pc.add_argument("--sdl-source", default="")
     pc.add_argument("--stage-dir", default="")
     pc.add_argument("--tests", action="store_true", default=False)
     pc.add_argument("--with-runtimes", action="store_true", default=False)

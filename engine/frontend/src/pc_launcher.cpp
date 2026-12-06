@@ -402,15 +402,23 @@ void Window::draw(const View& v, const std::vector<Stop>& stops) {
         const Stop& s = stops[i];
         const bool focus = keys_ && int(i) == focus_, hover = int(i) == hover_ || focus;
         if (s.rail) {
-            const bool on = s.rail_page == page_;
-            if (focus) round_rect({s.at.x - 3, s.at.y - 3, s.at.w + 6, s.at.h + 6}, 12, v.accent);
-            if (hover || on || focus) round_rect(s.at, 10, focus ? kChip : kChip, on || focus ? 255 : 160);
-            if (on) round_rect({2, s.at.y + 10, 4, s.at.h - 20}, 2, v.accent);
+            const bool is_game_tile = s.rail_game >= 0 && !v.games.empty();
+            const bool on = is_game_tile ? (page_ == 0 && s.rail_game == v.selected_game) : (s.rail_page == page_);
+            const uint32_t tile_accent = is_game_tile ? v.games[size_t(s.rail_game)].accent : v.accent;
+            if (focus) round_rect({s.at.x - 3, s.at.y - 3, s.at.w + 6, s.at.h + 6}, 12, tile_accent);
+            if (hover || on || focus) round_rect(s.at, 10, kChip, on || focus ? 255 : 160);
+            if (on) round_rect({2, s.at.y + 10, 4, s.at.h - 20}, 2, tile_accent);
             const float cx = s.at.x + s.at.w / 2, cy = s.at.y + s.at.h / 2;
             const uint32_t ink = on || hover ? kText : kGrey;
-            if (s.rail_page == 0) {  // the game's tile
-                round_rect({cx - 15, cy - 15, 30, 30}, 7, on ? v.accent : 0x374151);
-                text(cx - text_width(v.short_name, kSmall) / 2, cy - 8, v.short_name, kSmall, on ? kInk : kText);
+            if (s.rail_page == 0) {  // a game's tile
+                const std::string& sname = is_game_tile ? v.games[size_t(s.rail_game)].short_name : v.short_name;
+                round_rect({cx - 15, cy - 15, 30, 30}, 7, on ? tile_accent : 0x374151);
+                text(cx - text_width(sname, kSmall) / 2, cy - 8, sname, kSmall, on ? kInk : kText);
+                if (is_game_tile) {
+                    const auto& ge = v.games[size_t(s.rail_game)];
+                    const uint32_t dot = ge.can_play ? kGood : ge.installed ? ge.accent : kDim;
+                    round_rect({cx + 11, cy + 11, 8, 8}, 4, dot);
+                }
             } else if (s.rail_page == 1) {  // a cog: a ring with teeth
                 std::vector<SDL_Vertex> vs;
                 std::vector<int> idx;
@@ -438,12 +446,15 @@ void Window::draw(const View& v, const std::vector<Stop>& stops) {
     }
 
     const float cx0 = kRail;
+    const bool suite = !v.games.empty();
+    const bool installed = !suite || v.games[size_t(std::clamp(v.selected_game, 0, int(v.games.size()) - 1))].installed;
     if (page_ == 0) {
         // The title, bottom left; the buttons, bottom right.
         text(cx0 + 44, h_ - 196, v.series, kNote, v.accent);
         text(cx0 + 42, h_ - 176, v.title, kTitle, 0xFFFFFF);
-        const std::string line = (v.rom_line.empty() ? std::string("No ROM yet") : "ROM  " + v.rom_line) + "   \xC2\xB7   " +
-                                 (v.can_play ? "Game built" : "Game not built yet");
+        const std::string status_right = !installed ? "Not installed" : (v.can_play ? "Game built" : "Game not built yet");
+        const std::string line = (v.rom_line.empty() ? std::string("No ROM yet (pick or drop .nds)") : "ROM  " + v.rom_line) +
+                                 "   \xC2\xB7   " + status_right;
         // (these lines stop before the buttons on their right, which are at the same height)
         float buttons_x = w_;
         for (const Stop& s : stops)
@@ -519,16 +530,25 @@ void Window::draw(const View& v, const std::vector<Stop>& stops) {
     }
     if (page_ == 1 && tab_ == 1) {  // the Game files rows' titles and details
         const float px = kRail + 28 + 28;
-        const std::array<std::pair<std::string, std::string>, 5> rows = {{
+        std::vector<std::pair<std::string, std::string>> rows = {
             {"Game ROM", v.rom_line.empty() ? "None kept yet" : v.rom_line},
             {"Game build", v.game_line},
             {"Data folder", v.data_dir},
             {"Bug report", "A text file with the logs and versions, then GitHub"},
             {"Save states from another ROM", v.can_migrate ? v.migrate_line : "None"},
-        }};
+        };
+        if (!v.games.empty()) {
+            const auto& ge = v.games[size_t(std::clamp(v.selected_game, 0, int(v.games.size()) - 1))];
+            if (ge.installed) {
+                rows.push_back({"Uninstall game", "Removes ROM and built game; saves and states are kept"});
+            } else if (ge.can_import_legacy) {
+                rows.push_back({"Import existing install", ge.legacy_import_line});
+            }
+        }
+        const float pitch = files_pitch(int(rows.size()));
         for (size_t r = 0; r < rows.size(); r++) {
-            const float y = kHeader + 24 + 76 + float(r) * files_pitch();
-            const SDL_FRect card{px - 12, y - 10, w_ - px - 56 - 4, files_pitch() - 16};
+            const float y = kHeader + 24 + 76 + float(r) * pitch;
+            const SDL_FRect card{px - 12, y - 10, w_ - px - 56 - 4, pitch - 16};
             round_rect(card, 8, kChip, 110);
             text(px + 4, y + 4, rows[r].first, kBody, kText);
             std::string detail = rows[r].second;
@@ -556,25 +576,45 @@ void Window::draw(const View& v, const std::vector<Stop>& stops) {
 
 std::vector<Window::Stop> Window::layout(const View& v) const {
     std::vector<Stop> stops;
-    const auto rail_item = [&](float y, int page, Action a) {
+    const auto rail_item = [&](float y, int page, Action a, int game_idx = -1) {
         Stop s;
-        s.rail = true, s.rail_page = page, s.action = a;
+        s.rail = true, s.rail_page = page, s.rail_game = game_idx, s.action = a;
         s.at = {12, y, kRail - 24, kRail - 24};
         stops.push_back(s);
     };
-    rail_item(kHeader + 14, 0, Action::None);
+    if (!v.games.empty()) {
+        for (size_t i = 0; i < v.games.size(); i++) {
+            rail_item(kHeader + 14 + float(i) * (kRail - 16), 0, Action::SelectGame, int(i));
+        }
+    } else {
+        rail_item(kHeader + 14, 0, Action::None);
+    }
     rail_item(h_ - 2 * (kRail - 24) - 28, 1, Action::None);
     rail_item(h_ - (kRail - 24) - 16, -1, Action::Quit);
 
     if (page_ == 0) {
         const float bh = 58, by = h_ - 44 - bh;
+        const bool suite = !v.games.empty();
+        const GameEntry* ge = suite ? &v.games[size_t(std::clamp(v.selected_game, 0, int(v.games.size()) - 1))] : nullptr;
         Stop play;
         play.primary = true;
         play.at = {w_ - 44 - 240, by, 240, bh};
-        if (!v.can_play) play.text = "BUILD GAME", play.action = Action::Rebuild;
-        else if (!v.resume_time.empty()) play.text = "CONTINUE", play.action = Action::Continue;
-        else play.text = "PLAY", play.action = Action::Play;
-        if (v.can_play && !v.resume_time.empty()) {
+        if (ge && !ge->installed) {
+            play.text = "INSTALL", play.action = Action::Install;
+            if (ge->can_import_legacy) {
+                Stop imp;
+                imp.at = {play.at.x - 14 - 200, by, 200, bh};
+                imp.text = "Import existing", imp.action = Action::ImportLegacy;
+                stops.push_back(imp);
+            }
+        } else if (!v.can_play) {
+            play.text = "BUILD GAME", play.action = Action::Rebuild;
+        } else if (!v.resume_time.empty()) {
+            play.text = "CONTINUE", play.action = Action::Continue;
+        } else {
+            play.text = "PLAY", play.action = Action::Play;
+        }
+        if ((!ge || ge->installed) && v.can_play && !v.resume_time.empty()) {
             Stop fresh;
             fresh.at = {play.at.x - 14 - 180, by, 180, bh};
             fresh.text = "Start game", fresh.action = Action::Play;
@@ -614,14 +654,20 @@ std::vector<Window::Stop> Window::layout(const View& v) const {
             y += pitch;
         }
     } else {
-        const std::pair<const char*, Action> rows[] = {
+        std::vector<std::pair<const char*, Action>> rows = {
             {"Change ROM\xE2\x80\xA6", Action::ChangeRom}, {"Rebuild game", Action::Rebuild}, {"Open folder", Action::OpenFolder},
             {"Report a bug", Action::ReportBug}, {"Migrate\xE2\x80\xA6", Action::Migrate}};
-        for (int r = 0; r < 5; r++) {
+        if (!v.games.empty()) {
+            const auto& ge = v.games[size_t(std::clamp(v.selected_game, 0, int(v.games.size()) - 1))];
+            if (ge.installed) rows.push_back({"Uninstall", Action::Uninstall});
+            else if (ge.can_import_legacy) rows.push_back({"Import", Action::ImportLegacy});
+        }
+        const float pitch = files_pitch(int(rows.size()));
+        for (int r = 0; r < int(rows.size()); r++) {
             Stop s;
-            s.text = rows[r].first, s.action = rows[r].second;
-            s.enabled = rows[r].second != Action::Migrate || v.can_migrate;
-            const float y = kHeader + 24 + 76 + float(r) * files_pitch();
+            s.text = rows[size_t(r)].first, s.action = rows[size_t(r)].second;
+            s.enabled = rows[size_t(r)].second != Action::Migrate || v.can_migrate;
+            const float y = kHeader + 24 + 76 + float(r) * pitch;
             s.at = {panel.x + panel.w - 28 - 6 - 180, y + 9, 180, 38};
             stops.push_back(s);
         }
@@ -641,6 +687,13 @@ Action Window::activate(View& v, const std::vector<Stop>& stops, int index) {
     const Stop& s = stops[size_t(index)];
     if (!s.enabled) return Action::None;
     if (s.rail && s.rail_page >= 0) {
+        if (s.rail_game >= 0 && !v.games.empty() && s.rail_game != v.selected_game) {
+            v.selected_game = s.rail_game;
+            page_ = 0;
+            tab_ = 0;
+            focus_ = index;
+            return Action::SelectGame;
+        }
         if (page_ != s.rail_page) page_ = s.rail_page, tab_ = 0;
         focus_ = index;
         return Action::None;
@@ -771,12 +824,25 @@ Action Window::run(View& v) {
                         case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER:
                         case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER:
                             if (page_ == 1) tab_ ^= 1, focus_ = -1;
+                            else if (!v.games.empty()) {
+                                const int dir = e.gbutton.button == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER ? 1 : -1;
+                                const int n = int(v.games.size());
+                                v.selected_game = (v.selected_game + dir + n) % n;
+                                focus_ = -1;
+                                return Action::SelectGame;
+                            }
                             break;
                         case SDL_GAMEPAD_BUTTON_DPAD_UP: a = move(v, stops, -1, 0); break;
                         case SDL_GAMEPAD_BUTTON_DPAD_DOWN: a = move(v, stops, 1, 0); break;
                         case SDL_GAMEPAD_BUTTON_DPAD_LEFT: a = move(v, stops, 0, -1); break;
                         case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: a = move(v, stops, 0, 1); break;
                         default: break;
+                    }
+                    break;
+                case SDL_EVENT_DROP_FILE:
+                    if (e.drop.data && !v.games.empty()) {
+                        v.dropped_rom_path = e.drop.data;
+                        return Action::Install;
                     }
                     break;
                 case SDL_EVENT_MOUSE_MOTION:

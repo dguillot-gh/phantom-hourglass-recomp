@@ -17,7 +17,40 @@
 
 namespace ntr::launcher {
 
-enum class Action { None, Play, Continue, ChangeRom, Rebuild, OpenFolder, ReportBug, Migrate, Quit, Changed };
+enum class Action {
+    None,
+    Play,
+    Continue,
+    ChangeRom,
+    Rebuild,
+    OpenFolder,
+    ReportBug,
+    Migrate,
+    Quit,
+    Changed,
+    SelectGame,
+    Install,
+    Uninstall,
+    ImportLegacy
+};
+
+struct GameEntry {
+    std::string id;
+    std::string short_name;
+    std::string series;
+    std::string title;
+    int art = 0;
+    uint32_t accent = 0xF5A524;
+    bool installed = false;
+    bool can_play = false;
+    std::string rom_line;
+    std::string game_line;
+    std::string resume_time;
+    std::string migrate_line;
+    bool can_migrate = false;
+    std::string legacy_import_line;
+    bool can_import_legacy = false;
+};
 
 // A setting: its label and a line of choices (a disabled choice is greyed out and cannot be chosen).
 struct Option {
@@ -43,6 +76,10 @@ struct View {
     std::string migrate_line; // save states made with another ROM of this game ("" = none)
     bool can_migrate = false; // there are some: Migrate opens one with its ROM
     std::vector<Option> options;
+    // Universal suite mode: when non-empty, renders SafeHouse-style multi-game rail + per-game Install/Uninstall.
+    std::vector<GameEntry> games;
+    int selected_game = 0;
+    std::string dropped_rom_path;
 };
 
 class Window {
@@ -65,6 +102,7 @@ private:
         SDL_FRect at{};
         Action action = Action::None;
         int rail_page = -1;  // a rail item: the page it shows
+        int rail_game = -1;  // a rail item: game index when suite mode is active
         int tab = -1;        // a settings tab
         int option = -1;     // a setting's row
         std::string text;
@@ -72,8 +110,8 @@ private:
         std::vector<SDL_FRect> chips;
     };
     std::vector<Stop> layout(const View& view) const;
-    // The Game files rows' spacing: five rows between the tabs and the panel's note line.
-    float files_pitch() const { return std::min(92.0f, (h_ - 48 - 48 - 44 - 76) / 5.0f); }
+    // The Game files rows' spacing: up to six rows between the tabs and the panel's note line.
+    float files_pitch(int rows = 5) const { return std::min(92.0f, (h_ - 48 - 48 - 44 - 76) / float(std::max(1, rows))); }
     void draw(const View& view, const std::vector<Stop>& stops);
     void draw_background(const View& view);
     void round_rect(const SDL_FRect& r, float radius, uint32_t rgb, int alpha = 255);
