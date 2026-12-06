@@ -2,9 +2,9 @@ name: Build tooling tests
 # Phantom Tracks: the build CLI and CMake checks (ROM-free), for each game (games/<game>, the engine from engine/).
 on:
   push:
-    paths: ['engine/scripts/**', 'engine/cmake/**', 'engine/engine.cmake', 'engine/tests/**', 'games/*/CMakeLists.txt', 'games/*/CMakePresets.json', 'games/*/scripts/**', 'games/*/frontend/CMakeLists.txt', 'games/*/tests/**', '.github/workflows/build-tools.yml']
+    paths: ['engine/scripts/**', 'engine/cmake/**', 'engine/engine.cmake', 'engine/tests/**', 'engine/android/**', 'games/*/CMakeLists.txt', 'games/*/CMakePresets.json', 'games/*/scripts/**', 'games/*/frontend/CMakeLists.txt', 'games/*/tests/**', 'games/*/android/**', '.github/workflows/build-tools.yml']
   pull_request:
-    paths: ['engine/scripts/**', 'engine/cmake/**', 'engine/engine.cmake', 'engine/tests/**', 'games/*/CMakeLists.txt', 'games/*/CMakePresets.json', 'games/*/scripts/**', 'games/*/frontend/CMakeLists.txt', 'games/*/tests/**', '.github/workflows/build-tools.yml']
+    paths: ['engine/scripts/**', 'engine/cmake/**', 'engine/engine.cmake', 'engine/tests/**', 'engine/android/**', 'games/*/CMakeLists.txt', 'games/*/CMakePresets.json', 'games/*/scripts/**', 'games/*/frontend/CMakeLists.txt', 'games/*/tests/**', 'games/*/android/**', '.github/workflows/build-tools.yml']
   workflow_dispatch:
 jobs:
   tooling:
@@ -38,3 +38,24 @@ jobs:
         run: cmake --build --preset tools-check --parallel 2
       - name: C++ and Python integration tests
         run: ctest --preset tools-check
+  android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: games/ph/android
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+      - name: SDL3 Java sources (for NtrGameActivity)
+        working-directory: ${{ github.workspace }}
+        run: |
+          git clone --depth 1 -b release-3.4.22 --filter=blob:none --sparse https://github.com/libsdl-org/SDL.git "$RUNNER_TEMP/sdl3-src"
+          git -C "$RUNNER_TEMP/sdl3-src" sparse-checkout set android-project/app/src/main/java/org/libsdl/app
+          mkdir -p engine/android/src/main/java/org/libsdl/app
+          cp "$RUNNER_TEMP/sdl3-src/android-project/app/src/main/java/org/libsdl/app/"*.java engine/android/src/main/java/org/libsdl/app/
+      - name: Engine Android unit tests
+        run: bash ./gradlew :engine:testDebugUnitTest

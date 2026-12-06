@@ -47,6 +47,7 @@ public final class StApplication extends NtrApplication {
                 .reportGameName("Spirit Tracks Recomp")
                 .issuesUrl("https://github.com/dguillot-gh/spirit-tracks-recomp/issues/new")
                 .updaterApkName("SpiritTracks.apk")
+                .updaterTagPrefix("st-v")
                 .updaterUserAgent("SpiritTracksRecomp-updater")
                 .logTagOpt("STOpt")
                 .logTagGame("STGame")

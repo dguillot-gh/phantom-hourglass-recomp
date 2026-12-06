@@ -81,11 +81,23 @@ final class UpdateCheck {
         }).start();
     }
 
+    static boolean tagMatches(String tag, String tagPrefix) {
+        if (tag == null || tag.isEmpty()) return false;
+        if (tag.startsWith("v")) return true;
+        return tagPrefix != null && !tagPrefix.isEmpty() && tag.startsWith(tagPrefix);
+    }
+
     static Release findRelease(String json, String apkName, boolean takePre) throws Exception {
+        return findRelease(json, apkName, "", takePre);
+    }
+
+    static Release findRelease(String json, String apkName, String tagPrefix, boolean takePre) throws Exception {
         final JSONArray list = new JSONArray(json);
         for (int i = 0; i < list.length(); i++) {
             final JSONObject r = list.getJSONObject(i);
             if (r.optBoolean("draft") || (r.optBoolean("prerelease") && !takePre)) continue;
+            final String tag = r.optString("tag_name");
+            if (!tagMatches(tag, tagPrefix)) continue;
             final Matcher m = VERSION_CODE.matcher(r.optString("body"));
             String url = null;
             final JSONArray assets = r.optJSONArray("assets");
@@ -94,17 +106,18 @@ final class UpdateCheck {
                     if (apkName.equals(assets.getJSONObject(j).optString("name")))
                         url = assets.getJSONObject(j).optString("browser_download_url");
             if (!m.find() || url == null) continue;  // (not a release this check understands)
-            return new Release(Long.parseLong(m.group(1)), r.optString("tag_name"), url);
+            return new Release(Long.parseLong(m.group(1)), tag, url);
         }
         return null;
     }
 
     private static void check(GameConfig cfg, SharedPreferences p) throws Exception {
         final String json = new String(get(cfg, "https://api.github.com/repos/" + cfg.updateRepo
-                + "/releases?per_page=10"), "UTF-8");
+                + "/releases?per_page=50"), "UTF-8");
         // Test builds (a version with "-", from a v0.2.0-test tag) also take pre-releases; real releases only take
         // real releases.
-        final Release found = findRelease(json, cfg.updaterApkName, cfg.versionName.contains("-"));
+        final Release found = findRelease(json, cfg.updaterApkName, cfg.updaterTagPrefix,
+                cfg.versionName.contains("-"));
         if (found != null) {
             p.edit().putLong(PREF_CODE, found.code).putString(PREF_TAG, found.tag)
                     .putString(PREF_URL, found.url).apply();
