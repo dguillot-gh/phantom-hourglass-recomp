@@ -163,7 +163,7 @@ jobs:
           unzip -l android/app/build/outputs/apk/debug/app-debug.apk | grep -E "\.so$"
           "$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)"/apksigner verify --print-certs android/app/build/outputs/apk/debug/app-debug.apk | grep -i "SHA-256" || true
       - name: Android engine unit tests
-        run: ./android/gradlew -p android --no-daemon :engine:testDebugUnitTest
+        run: bash ./android/gradlew -p android --no-daemon :engine:testDebugUnitTest
       - uses: actions/upload-artifact@v6
         with:
           name: SpiritTracks-android-shell
