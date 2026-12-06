@@ -50,5 +50,12 @@ jobs:
           distribution: temurin
           java-version: 17
           cache: gradle
+      - name: SDL3 Java sources (for NtrGameActivity)
+        working-directory: ${{ github.workspace }}
+        run: |
+          git clone --depth 1 -b release-3.4.22 --filter=blob:none --sparse https://github.com/libsdl-org/SDL.git "$RUNNER_TEMP/sdl3-src"
+          git -C "$RUNNER_TEMP/sdl3-src" sparse-checkout set android-project/app/src/main/java/org/libsdl/app
+          mkdir -p engine/android/src/main/java/org/libsdl/app
+          cp "$RUNNER_TEMP/sdl3-src/android-project/app/src/main/java/org/libsdl/app/"*.java engine/android/src/main/java/org/libsdl/app/
       - name: Engine Android unit tests
         run: bash ./gradlew :engine:testDebugUnitTest
