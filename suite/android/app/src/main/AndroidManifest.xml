@@ -2,6 +2,14 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     android:installLocation="auto">
 
+    <uses-permission android:name="com.ntrrecomp.permission.MIGRATE_DATA" />
+    <queries>
+        <package android:name="com.phrecomp.ph" />
+        <package android:name="com.phrecomp.ph.test" />
+        <package android:name="com.strecomp.st" />
+        <package android:name="com.strecomp.st.test" />
+    </queries>
+
     <application
         android:name=".SuiteApplication"
         android:label="${appLabel}"

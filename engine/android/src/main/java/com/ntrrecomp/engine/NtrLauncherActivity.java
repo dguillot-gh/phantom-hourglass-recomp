@@ -32,7 +32,8 @@ import java.util.Locale;
  * a dated backup next to it.
  */
 public class NtrLauncherActivity extends Activity {
-    private static final int PICK_ROM = 1, PICK_SAVE = 2, EXPORT_SAVE = 3, PICK_MODULE = 4, PICK_OLD_ROM = 5;
+    private static final int PICK_ROM = 1, PICK_SAVE = 2, EXPORT_SAVE = 3, PICK_MODULE = 4, PICK_OLD_ROM = 5,
+            EXPORT_SUITE_BUNDLE = 6, IMPORT_SUITE_BUNDLE = 7;
 
     private static final String MODULE_HELP = "The game is compiled from your ROM on this phone once, so nothing from "
             + "the game is downloaded. It takes a few minutes, once.";
@@ -185,6 +186,11 @@ public class NtrLauncherActivity extends Activity {
             info.setPadding(0, look.dp(8), 0, look.dp(20));
             column.addView(info);
             look.button(column, "Choose game ROM (.nds)\u2026", null, () -> pick(PICK_ROM)).requestFocus();
+            if (registry.isSuite() && !SuiteImporter.isImported(gameFiles())) {
+                look.button(column, "Move from standalone app",
+                        "Copy saves, save states, and settings from your existing " + cfg.shortTitle + " app",
+                        this::moveFromStandalone);
+            }
             return;
         }
         if (cfg.shell && !module().isFile()) {
@@ -230,7 +236,12 @@ public class NtrLauncherActivity extends Activity {
         look.small(row, "Game ROM", this::gameRom);
         final LinearLayout row2 = look.row(column);
         look.small(row2, "Report a bug", () -> BugReport.share(this, cfg));
-        if (registry.isSuite()) look.small(row2, "Uninstall", this::uninstallGame);
+        if (registry.isSuite()) {
+            if (!SuiteImporter.isImported(gameFiles())) look.small(row2, "Move saves", this::moveFromStandalone);
+            look.small(row2, "Uninstall", this::uninstallGame);
+        } else {
+            look.small(row2, "Move to suite", this::exportSuiteBundle);
+        }
         look.note(column, LauncherLook.summary(prefs(), cfg.gpuDefault) + "  \u00b7  Save states: in the game's \u2261 menu");
         first.requestFocus();
     }
@@ -316,7 +327,19 @@ public class NtrLauncherActivity extends Activity {
                 else if (request == PICK_ROM) message = importRom(uri);
                 else if (request == PICK_MODULE) message = importModule(uri);
                 else if (request == PICK_SAVE) message = importSave(uri);
-                else message = exportSave(uri);
+                else if (request == EXPORT_SUITE_BUNDLE) {
+                    try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+                        if (out == null) throw new IOException("cannot write bundle");
+                        final int n = SuiteImporter.exportBundle(gameFiles(), prefsXmlFile(), out);
+                        message = "Exported " + n + " files for Phantom Tracks (ROM excluded).";
+                    }
+                } else if (request == IMPORT_SUITE_BUNDLE) {
+                    try (InputStream in = getContentResolver().openInputStream(uri)) {
+                        if (in == null) throw new IOException("cannot open bundle");
+                        final SuiteImporter.ImportResult res = SuiteImporter.importBundle(in, gameFiles(), prefsXmlFile());
+                        message = res.message;
+                    }
+                } else message = exportSave(uri);
             } catch (IOException e) {
                 message = "That did not work: " + e.getMessage();
             }
@@ -401,6 +424,57 @@ public class NtrLauncherActivity extends Activity {
             BugReport.buildLog(this, cfg, "TinyCC build " + (error == null ? "done" : "failed: " + error) + " in " + ms + " ms");
             runOnUiThread(() -> finishBuild(dialog, error, ms));
         }).start();
+    }
+
+    private File prefsXmlFile() {
+        return new File(getApplicationInfo().dataDir + "/shared_prefs", cfg.prefsName + ".xml");
+    }
+
+    private void exportSuiteBundle() {
+        final Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("application/zip");
+        i.putExtra(Intent.EXTRA_TITLE, cfg.gameId.isEmpty() ? "phantom-tracks-saves.zip" : cfg.gameId + "-saves.zip");
+        startActivityForResult(i, EXPORT_SUITE_BUNDLE);
+    }
+
+    private void moveFromStandalone() {
+        final String authority = SuiteImporter.findLegacyAuthority(this, cfg.gameId);
+        if (authority != null) {
+            new Thread(() -> {
+                final SuiteImporter.ImportResult res = SuiteImporter.importFromProvider(
+                        this, authority, gameFiles(), prefsXmlFile());
+                runOnUiThread(() -> {
+                    refresh();
+                    if (res.ok) {
+                        look.dialog().setTitle("Migration complete").setMessage(res.message)
+                                .setPositiveButton("OK", null).show();
+                    } else if (res.keyMismatch) {
+                        promptImportBundle("Your standalone " + cfg.shortTitle
+                                + " app uses a different signing key. In the standalone app, tap \"Move to suite\" "
+                                + "to save a .zip bundle, then import it here.");
+                    } else {
+                        look.dialog().setTitle("Migration").setMessage(res.message)
+                                .setPositiveButton("OK", null).show();
+                    }
+                });
+            }).start();
+            return;
+        }
+        promptImportBundle("No standalone " + cfg.shortTitle + " app was detected on this device. "
+                + "If you exported a save bundle (.zip) from it, you can import it here.");
+    }
+
+    private void promptImportBundle(String message) {
+        look.dialog().setTitle("Move from standalone app")
+                .setMessage(message)
+                .setPositiveButton("Import .zip bundle\u2026", (d, w) -> {
+                    final Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                    i.addCategory(Intent.CATEGORY_OPENABLE);
+                    i.setType("*/*");
+                    startActivityForResult(i, IMPORT_SUITE_BUNDLE);
+                })
+                .setNegativeButton("Cancel", null).show();
     }
 
     private void uninstallGame() {
